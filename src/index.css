@@ -4,7 +4,7 @@
   --font-sans: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
   --color-plum-500: #8a6a7a;
   --color-plum-900: #4a2f3d;
-  --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+  --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 
   @keyframes pop {
     from {

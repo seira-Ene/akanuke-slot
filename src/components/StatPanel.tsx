@@ -12,6 +12,8 @@ interface Props {
   affinity: Affinity;
   /** 回した直後なら true（成長値をアニメーション表示する） */
   fresh: boolean;
+  /** 回した直後に成長値を出すまでの遅れ（ミリ秒）。停止音のタイミングに合わせる */
+  revealDelayMs: number;
 }
 
 const RANK_STYLE: Record<Rank, string> = {
@@ -34,7 +36,7 @@ const RARITY_STYLE: Record<Rarity, string> = {
 };
 
 /** ステータス 1 マス */
-export function StatPanel({ category, value, rank, gain, affinity, fresh }: Props) {
+export function StatPanel({ category, value, rank, gain, affinity, fresh, revealDelayMs }: Props) {
   return (
     <li
       aria-label={`${category.name}のステータス`}
@@ -69,6 +71,7 @@ export function StatPanel({ category, value, rank, gain, affinity, fresh }: Prop
           <span
             key={fresh ? 'fresh' : 'stale'}
             data-testid="gain"
+            style={fresh ? { animationDelay: `${revealDelayMs}ms` } : undefined}
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${RARITY_STYLE[gain.rarity]} ${
               fresh ? 'animate-pop' : 'opacity-70'
             }`}

@@ -19,9 +19,9 @@
 5. 新しい利用者シナリオには、受入基準を表す画面テスト（`src/App.test.tsx` などに Testing Library で）を追加する。
 6. 週の終わりに `docs/weekly/` に週次進捗報告を書く（テンプレ: [docs/weekly/TEMPLATE.md](docs/weekly/TEMPLATE.md)）。
 
-### 現在の週: 第 2 週（実装済み・公開待ち）
-「回す」と 3×2 の 6 マスに成長値（ノーマル／ゴールド／レインボー）が出て、ランク G〜S と数値が上がる。いちばん伸びたカテゴリのリアルアクションを「完了」か「スキップ」するまで次は回せない（完了で次の 1 回はレインボー確率 UP）。匿名サインインで Supabase に保存。
-次は第 3 週（季節・年数の進行バー、総合値、同世代順位、バランス調整）。仕様は変更計画書の 2.4・2.5 章。
+### 現在の週: 第 3 週（実装済み・公開待ち）
+第 2 週（3×2 の育成スロット、ランク G〜S、リアルアクションの完了／スキップ、匿名サインインで保存）に加えて、上部に「1年目 春」と卒業までの進行バー（3 スピン = 1 季節、12 スピン = 1 年、48 スピンで卒業 → 社会人）、下部に総合垢抜け値と同世代 10,000 人中の順位（前回からの伸びつき）を表示する。あわせて Web Audio API のシンセ効果音（スタート・回転・停止音（レアリティ別）・達成音・ランクアップのファンファーレ）と、上部の「効果音 ON / OFF」切り替え（localStorage に保存）を入れた。
+次は第 4 週（利用者検証とピボット）。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -35,6 +35,7 @@ npm run check      # 型検査 + lint + テスト（完了前に必須）
 npm run test       # テストのみ
 npm run build      # 本番ビルド（tsc + vite build）
 npm run db:seed    # src/data/sampleData.ts から supabase/seed.sql を再生成
+npm run sim        # バランス確認（完了率ごとの卒業時のランク・順位）
 ```
 
 ## ディレクトリと層の責務
@@ -46,6 +47,9 @@ src/
     rank.ts      ランク G〜S としきい値
     growth.ts    成長ロール（レアリティ確率・成長値の範囲・得意苦手の倍率）
     action.ts    いちばん伸びたカテゴリからリアルアクションを選ぶ
+    calendar.ts  turn → 学年・季節・卒業（toPeriod）
+    ranking.ts   同世代順位（正規分布モデル）
+    simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
     game.ts      newGame / canSpin / spin / applySpin / resolveAction（状態遷移）
     menu.ts      カテゴリの並べ替え・6 カテゴリそろっているかの検証
     random.ts    randomInt / pickOne
@@ -57,8 +61,12 @@ src/
     validate.ts        検証用の小さな関数
     sampleData.ts      初期データ（seed の元・DB 障害時の予備）
     seedSql.ts         seed SQL の生成
+  audio/       効果音（音声ファイルは使わず Web Audio API のシンセ音）
+    schedule.ts     いつ・どの高さの音を鳴らすか（Note[] を返す純粋関数。停止のタイミングは表示の遅延と共通）
+    soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版、テスト用の無音版
+    soundSetting.ts 効果音 ON / OFF の保存（localStorage）
   components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）
-  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng を props で受け取る
+  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
   migrations/  スキーマ変更 SQL（追記のみ。適用済みのファイルは書き換えない）
@@ -71,8 +79,9 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - カテゴリと保存先は必ず同じ `Backend` のものを組み合わせる（items の ID を保存に使うため）。
 - ゲームの計算は `src/domain/` の純粋関数だけで行う。DB は保存だけ（ロジックを SQL に書かない）。
 - 保存は「保存が成功してから画面の状態を進める」。失敗したらエラーを表示して状態は進めない。
+- 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。音の内容（音程・タイミング）を変えるときは `schedule.ts` を直し、`schedule.test.ts` で確かめる。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
-- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率）は `rank.ts`・`growth.ts`・`game.ts` の定数にまとめる。
+- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`calendar.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（完了率 70% で卒業時に A 以上 2〜3 個、完了するほど順位が良い 等）を満たすこと。**
 
 ## コーディング規約
 

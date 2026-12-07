@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "db:seed": "vite-node scripts/generate-seed.ts"
+    "db:seed": "vite-node scripts/generate-seed.ts",
+    "sim": "vite-node scripts/simulate-growth.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
