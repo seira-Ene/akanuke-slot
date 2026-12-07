@@ -1,0 +1,11 @@
+{
+  "name": "akanuke-slot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "垢抜ける女の子スロット - スロットを回して女の子を垢抜けさせるブラウザゲーム",
+  "scripts": {
+    "dev": "npx --yes serve -l 3000 .",
+    "test": "node scripts/check.js",
+    "sim": "node scripts/simulate.js"
+  }
+}

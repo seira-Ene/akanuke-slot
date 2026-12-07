@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>垢抜ける女の子スロット</title>
+  <meta name="description" content="スロットを回して、芋っぽい女の子をどんどん垢抜けさせよう！ヘア・目元・メイク・服・アクセを揃えて「垢抜け女神」を目指すブラウザゲーム。">
+  <meta name="theme-color" content="#ffb6cf">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="垢抜ける女の子スロット">
+  <meta property="og:description" content="スロットを回して、芋っぽい女の子をどんどん垢抜けさせよう！">
+  <meta property="og:url" content="https://akanuke-slot.vercel.app/">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-rank="0">
+  <main class="app">
+    <header class="hud">
+      <h1 class="logo">垢抜ける<span>女の子スロット</span></h1>
+      <div class="stats">
+        <div class="stat"><span class="stat-label">COIN</span><span id="coins" class="stat-value">100</span></div>
+        <div class="stat"><span class="stat-label">回転</span><span id="spins" class="stat-value">0</span></div>
+      </div>
+    </header>
+
+    <section class="girl-card" aria-label="女の子のようす">
+      <div class="rank">
+        <span id="rank-title" class="rank-title">芋女子</span>
+        <div class="meter" aria-hidden="true"><div id="meter-fill" class="meter-fill"></div></div>
+        <span id="score-text" class="score-text">0 / 15</span>
+      </div>
+      <div id="girl-stage" class="girl-stage">
+        <div id="girl" class="girl"></div>
+        <div id="bubble" class="bubble" aria-live="polite"></div>
+      </div>
+      <ul id="parts" class="parts"></ul>
+    </section>
+
+    <section class="machine" aria-label="スロットマシン">
+      <div class="machine-top"><span class="lamp"></span>AKANUKE SLOT<span class="lamp"></span></div>
+      <div class="reels-wrap">
+        <div class="reels">
+          <div class="reel"><div class="strip"></div></div>
+          <div class="reel"><div class="strip"></div></div>
+          <div class="reel"><div class="strip"></div></div>
+        </div>
+        <div class="payline" aria-hidden="true"></div>
+        <div id="reach" class="reach-banner" aria-live="polite"></div>
+        <div id="chance" class="chance" aria-hidden="true">✨ チャンス ✨</div>
+      </div>
+      <div class="stops">
+        <button class="stop-btn" type="button" disabled aria-label="左リールを止める">STOP</button>
+        <button class="stop-btn" type="button" disabled aria-label="中リールを止める">STOP</button>
+        <button class="stop-btn" type="button" disabled aria-label="右リールを止める">STOP</button>
+      </div>
+      <p id="message" class="message" aria-live="polite">BET 10枚でスピン！</p>
+      <div class="controls">
+        <button id="auto-btn" class="sub-btn" type="button" aria-pressed="false">AUTO<small>OFF</small></button>
+        <button id="spin-btn" class="spin-btn" type="button">SPIN<small>BET 10</small></button>
+        <button id="sound-btn" class="sub-btn" type="button" aria-label="ミュート">🔊</button>
+      </div>
+      <button id="baito-btn" class="baito-btn" type="button" hidden>💼 バイトする（＋50枚）</button>
+    </section>
+
+    <details class="paytable">
+      <summary>あそびかた・役一覧</summary>
+      <p>SPIN でリールが回るので、STOP で止めよう。中段 1 ライン、1 回 10 枚。</p>
+      <table>
+        <tbody>
+          <tr><th>👑👑👑</th><td><b>女神降臨！</b> 全パーツ垢抜け ＋150枚</td></tr>
+          <tr><th>💇💇💇 など</th><td>そのパーツが 1 段階垢抜け ＋20枚<br><small>（MAX のパーツなら ＋50枚）</small></td></tr>
+          <tr><th>🥔🥔🥔</th><td><b>芋化…</b> どれかのパーツが 1 段階戻る</td></tr>
+          <tr><th>👑 が 2 つ</th><td>＋20枚</td></tr>
+          <tr><th>同じ絵柄 2 つ</th><td>＋10枚（🥔 は 0 枚）</td></tr>
+        </tbody>
+      </table>
+      <p>5 パーツ × 3 段階、垢抜け度 15 で「垢抜け女神」に！コインがなくなったらバイトで稼げます。</p>
+      <p class="keys">⌨️ スペース / Enter：スピン・左から順に STOP　1・2・3：各リール STOP</p>
+    </details>
+
+    <footer class="footer">
+      <button id="share-now-btn" class="link-btn" type="button">𝕏 今の私をシェア</button>
+      <button id="reset-btn" class="link-btn" type="button">最初からやり直す</button>
+    </footer>
+  </main>
+
+  <div id="ending" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ending-title">
+      <p class="modal-kicker">CONGRATULATIONS</p>
+      <h2 id="ending-title">垢抜け完了！</h2>
+      <div id="ending-girl" class="ending-girl"></div>
+      <p id="ending-text" class="ending-text"></p>
+      <div class="modal-actions">
+        <a id="share-btn" class="btn btn-x" href="#" target="_blank" rel="noopener">𝕏 でシェア</a>
+        <button id="continue-btn" class="btn" type="button">このまま遊ぶ</button>
+        <button id="restart-btn" class="btn btn-ghost" type="button">芋からやり直す</button>
+      </div>
+    </div>
+  </div>
+  <div id="confetti" class="confetti" aria-hidden="true"></div>
+
+  <script src="js/logic.js"></script>
+  <script src="js/character.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
