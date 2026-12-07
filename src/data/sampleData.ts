@@ -1,4 +1,4 @@
-import type { Category } from '../domain/types';
+import type { Category, StatId } from '../domain/types';
 
 /**
  * 6 カテゴリの初期データ。
@@ -6,7 +6,7 @@ import type { Category } from '../domain/types';
  * - Supabase に接続できないときの予備データとしても使う。
  * 項目を増減したら必ず `npm run db:seed` を実行して seed.sql を作り直すこと（テストで差分を検出する）。
  */
-const RAW: ReadonlyArray<{ id: string; name: string; emoji: string; items: readonly string[] }> = [
+const RAW: ReadonlyArray<{ id: StatId; name: string; emoji: string; items: readonly string[] }> = [
   {
     id: 'skincare',
     name: 'スキンケア',

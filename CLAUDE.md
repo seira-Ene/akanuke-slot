@@ -4,11 +4,11 @@
 
 ## プロダクト
 
-**垢抜けスロット** — 6 つのスロット（スキンケア／ヘア／メイク／ファッション／ボディ／生活習慣）を回して「今日の垢抜けメニュー」を決め、達成を積み重ねて年単位で成長していく Web アプリ。
+**垢抜けスロット** — 6 つのステータス（スキンケア／ヘア／メイク／ファッション／ボディ／生活習慣）がスロットで成長していく育成ゲーム。回すたびに「今日のリアル垢抜けアクション」が 1 つ出て、現実でやって「完了」するとゲーム内でボーナスがもらえる。
 
 - 本番: https://akanuke-slot.vercel.app （`main` への push で Vercel が自動デプロイ）
 - リポジトリ: https://github.com/seira-Ene/akanuke-slot
-- 大学の「ソフトウェア開発演習」（8 週間・毎週リリース）の制作物。計画は [docs/plan.md](docs/plan.md)。
+- 大学の「ソフトウェア開発演習」（8 週間・毎週リリース）の制作物。計画は [docs/plan.md](docs/plan.md)、第2・3週の設計は [docs/plans/week02-03-growth-slot.md](docs/plans/week02-03-growth-slot.md)。
 
 ## 開発の進め方（演習のルール）
 
@@ -19,8 +19,9 @@
 5. 新しい利用者シナリオには、受入基準を表す画面テスト（`src/App.test.tsx` などに Testing Library で）を追加する。
 6. 週の終わりに `docs/weekly/` に週次進捗報告を書く（テンプレ: [docs/weekly/TEMPLATE.md](docs/weekly/TEMPLATE.md)）。
 
-### 現在の週: 第 1 週
-「回す」ボタンで Supabase から取得した 6 カテゴリの項目がランダムに 6 枠に表示される。（保存・達成チェックは第 2 週）
+### 現在の週: 第 2 週（実装済み・公開待ち）
+「回す」と 3×2 の 6 マスに成長値（ノーマル／ゴールド／レインボー）が出て、ランク G〜S と数値が上がる。いちばん伸びたカテゴリのリアルアクションを「完了」か「スキップ」するまで次は回せない（完了で次の 1 回はレインボー確率 UP）。匿名サインインで Supabase に保存。
+次は第 3 週（季節・年数の進行バー、総合値、同世代順位、バランス調整）。仕様は変更計画書の 2.4・2.5 章。
 
 ## 技術構成
 
@@ -41,15 +42,24 @@ npm run db:seed    # src/data/sampleData.ts から supabase/seed.sql を再生�
 ```
 src/
   domain/      純粋なドメインロジックと型。React・Supabase に依存しない（import 禁止）
-    types.ts     Category / MenuItem / SlotResult など、層をまたぐ型はここだけで定義
-    menu.ts      pickMenu（スロットを回す）など
-  data/        データ取得。外部の値は必ずここで検証してからドメイン型にする
-    menuRepository.ts  MenuRepository インターフェースと Supabase／サンプル実装
-    parseCategories.ts Supabase の応答（unknown）を検証して Category[] に変換
+    types.ts     StatId / Category / GameState / SpinRecord など層をまたぐ型。mapStatIds
+    rank.ts      ランク G〜S としきい値
+    growth.ts    成長ロール（レアリティ確率・成長値の範囲・得意苦手の倍率）
+    action.ts    いちばん伸びたカテゴリからリアルアクションを選ぶ
+    game.ts      newGame / canSpin / spin / applySpin / resolveAction（状態遷移）
+    menu.ts      カテゴリの並べ替え・6 カテゴリそろっているかの検証
+    random.ts    randomInt / pickOne
+  data/        データ取得・保存。外部の値は必ずここで検証してからドメイン型にする
+    backend.ts         Backend（カテゴリ取得 + ゲーム保存の組）。Supabase／端末内を環境変数で選ぶ
+    menuRepository.ts  カテゴリと項目の取得
+    gameRepository.ts  ゲーム状態の保存（Supabase 匿名サインイン／localStorage）
+    parseCategories.ts・parseGameState.ts  unknown を検証してドメイン型にする
+    validate.ts        検証用の小さな関数
     sampleData.ts      初期データ（seed の元・DB 障害時の予備）
     seedSql.ts         seed SQL の生成
-  components/  表示用コンポーネント
-  App.tsx      画面全体。repository と rng を props で受け取る（テストで差し替えるため）
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）
+  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng を props で受け取る
+  test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
   migrations/  スキーマ変更 SQL（追記のみ。適用済みのファイルは書き換えない）
   seed.sql     自動生成。直接編集しない
@@ -57,8 +67,12 @@ docs/          計画・週次報告・セットアップ手順
 legacy/        初期に作ったスロットゲームの試作（ビルド・lint・デプロイ対象外。参照用）
 ```
 
-- UI は `MenuRepository` インターフェースにだけ依存する。コンポーネントから `supabase` クライアントを直接呼ばない。
-- 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。
+- UI は `Backend`（`MenuRepository`・`GameRepository`）インターフェースにだけ依存する。コンポーネントから `supabase` クライアントを直接呼ばない。
+- カテゴリと保存先は必ず同じ `Backend` のものを組み合わせる（items の ID を保存に使うため）。
+- ゲームの計算は `src/domain/` の純粋関数だけで行う。DB は保存だけ（ロジックを SQL に書かない）。
+- 保存は「保存が成功してから画面の状態を進める」。失敗したらエラーを表示して状態は進めない。
+- 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
+- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率）は `rank.ts`・`growth.ts`・`game.ts` の定数にまとめる。
 
 ## コーディング規約
 
@@ -70,8 +84,10 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`（id text, name, emoji, sort_order）、`items`（id bigint, category_id → categories, title）。
-- **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** 第 1 週は読み取り専用（anon に select のみ）。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：turn・stats jsonb・strong・weak・boost）、`spins`（スピンの記録：gains jsonb・action_item_id・action_status）。
+- 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
+- **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」。delete ポリシーは作らない。
+- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_spin`・`resolve_action`）。`record_spin` は turn による楽観的ロックつき。
 - スキーマ変更は `supabase/migrations/` に新しいファイル（`YYYYMMDDHHMMSS_説明.sql`）を追加する。
 - スロットの項目を変えるときは `src/data/sampleData.ts` を編集 → `npm run db:seed`。`seed.sql` がずれているとテストが失敗する。
 - 手順の詳細: [docs/supabase-setup.md](docs/supabase-setup.md)
@@ -85,5 +101,6 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 ## 動作確認
 
 - `npm run check` が通ること。
-- 画面下の「データ：」表示で取得元（Supabase／サンプル）を確認できる。本番で **Supabase** になっていることが第 1 週の完了条件。
+- 画面下の「データ：」表示で取得元（Supabase／この端末内）を確認できる。本番で **Supabase** になっていることが毎週の完了条件。
+- RLS は自動テストで確かめられないので、手動で確認して週次報告に書く（手順: docs/supabase-setup.md の 5 章）。
 - 見た目の確認はヘッドレス Chrome のスクリーンショットでもできる（最小幅 512px のため、スマホ幅は 375px の iframe に入れて撮る）。

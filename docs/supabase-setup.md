@@ -5,14 +5,35 @@
 ## 1. Supabase プロジェクトを作る
 
 1. https://supabase.com にログインし、New project を作成（Region は Tokyo 推奨）。
-2. 左メニュー **SQL Editor** で、次の 2 つのファイルの中身を順番に貼り付けて Run する。
-   1. `supabase/migrations/20261207000000_create_menu_tables.sql`（テーブルと読み取り専用ポリシー）
-   2. `supabase/seed.sql`（6 カテゴリ × 8 項目の初期データ）
-3. **Table Editor** で `categories` に 6 行、`items` に 48 行あることを確認する。
+2. 左メニュー **SQL Editor** で、次のファイルの中身を **上から順番に** 貼り付けて Run する。
 
-## 2. 接続情報をローカルに設定する
+   | 順 | ファイル | 内容 |
+   |---|---|---|
+   | 1 | `supabase/migrations/20261207000000_create_menu_tables.sql` | 第1週：カテゴリと項目のテーブル（読み取り専用） |
+   | 2 | `supabase/seed.sql` | 6 カテゴリ × 8 項目の初期データ |
+   | 3 | `supabase/migrations/20261214000000_create_game_tables.sql` | 第2週：プレイヤー・スピンのテーブル、RLS、保存用の関数 |
 
-**Project Settings → API** から次の 2 つをコピーし、リポジトリ直下に `.env.local` を作って書く。
+3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が空で存在することを確認する。
+
+## 2. 匿名サインインを有効にする（第2週から必須）
+
+ゲームの状態は「端末ごとの見えないユーザー」に紐づけて保存します。ログイン画面はありません。
+
+1. Supabase ダッシュボードで対象のプロジェクトを開く。
+2. 左メニュー **Authentication** → **Sign In / Providers**（画面によっては **Providers**）を開く。
+3. **Anonymous Sign-Ins**（「Allow anonymous sign-ins」）のスイッチを **ON** にして **Save**。
+4. 確認：アプリを開いて 1 回回したあと、**Authentication → Users** に「Anonymous」と表示されたユーザーが 1 人増え、**Table Editor → players** にそのユーザーの行が 1 行できていれば成功。
+
+補足
+
+- 匿名ユーザーも Postgres 上では `authenticated` ロールになり、`auth.uid()` で本人を識別できます。RLS のポリシーで「自分の行だけ読み書きできる」ようにしてあります。
+- セッションはブラウザの localStorage に保存されるので、同じ端末・同じブラウザなら次回も同じユーザーで続きから遊べます。**ブラウザのデータを消す・別の端末やシークレットウィンドウで開くと、別のユーザー（最初から）になります。**
+- 匿名サインインは IP アドレスあたり 1 時間 30 回までの制限があります（Authentication → Rate Limits で確認可）。公開して不特定多数に使ってもらう段階になったら、CAPTCHA（Authentication → Attack Protection）の有効化を検討してください。
+- 匿名サインインが OFF のままだと、アプリは「データベースに接続できなかったため、この端末内に保存して遊んでいます（匿名サインインに失敗しました…）」と表示し、端末内保存で動きます。
+
+## 3. 接続情報をローカルに設定する
+
+**Project Settings → API**（または **Connect**）から次の 2 つをコピーし、リポジトリ直下に `.env.local` を作って書く。
 
 ```
 VITE_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
@@ -20,12 +41,12 @@ VITE_SUPABASE_ANON_KEY=（anon public キー）
 ```
 
 - `.env.local` は `.gitignore` 済み。**絶対にコミットしない**。
-- 使うのは **anon（public）キーだけ**。`service_role` キーはブラウザに出すと全データを書き換えられるので、フロントエンドには絶対に入れない。
-- anon キーはブラウザに配信される前提のキーで、守りは RLS（行単位セキュリティ）が担う。テーブルを追加するときは必ず RLS を有効にしてポリシーを書く。
+- 使うのは **anon（public）キーだけ**。`service_role` キーはブラウザに出すと RLS を無視して全データを書き換えられるので、フロントエンドには絶対に入れない。
+- anon キーはブラウザに配信される前提のキーで、守りは RLS が担う。テーブルを追加するときは必ず RLS を有効にしてポリシーを書く。
 
 `npm run dev` で開き、画面下の「データ：」が **Supabase** になっていれば接続成功。
 
-## 3. Vercel に公開する
+## 4. Vercel に公開する
 
 1. https://vercel.com で GitHub リポジトリ `seira-Ene/akanuke-slot` を Import（Framework Preset は Vite が自動選択される）。
 2. **Settings → Environment Variables** に `VITE_SUPABASE_URL` と `VITE_SUPABASE_ANON_KEY` を登録（Production / Preview 両方）。
@@ -33,8 +54,23 @@ VITE_SUPABASE_ANON_KEY=（anon public キー）
 4. 本番 URL を開き、画面下の「データ：」が **Supabase** になっていることを確認する。
    - 環境変数を後から追加した場合は **Redeploy** が必要（Vite はビルド時に値を埋め込むため）。
 
-## 4. スロットの項目を変えたいとき
+## 5. RLS の動作確認（第2週の完了条件・手動）
+
+自動テストでは本物の RLS までは確かめられないので、週に 1 回、手動で確認して週次報告に記録します。
+
+1. 通常のウィンドウとシークレットウィンドウで本番 URL を開き、それぞれ 1 回ずつ回す（＝匿名ユーザーが 2 人できる）。
+2. それぞれの画面のステータスが別々であること（片方で回しても、もう片方は変わらない）を確認する。
+3. SQL Editor で次を実行し、ポリシーが想定どおりであることを確認する。
+
+   ```sql
+   select tablename, policyname, cmd, roles from pg_policies
+   where schemaname = 'public' order by tablename, policyname;
+   ```
+
+   `players` と `spins` に select / insert / update の 3 つずつ（`authenticated` のみ）、delete がないこと。
+
+## 6. スロットの項目を変えたいとき
 
 1. `src/data/sampleData.ts` を編集
 2. `npm run db:seed` で `supabase/seed.sql` を再生成（テストが差分を検出するので忘れると CI が落ちる）
-3. 生成された `seed.sql` を Supabase の SQL Editor で実行（重複は無視されるので何度実行しても安全。※削除した項目は DB からは消えないので、消すときは手動で delete する）
+3. 生成された `seed.sql` を Supabase の SQL Editor で実行（重複は無視されるので何度実行しても安全。※削除した項目は DB からは消えない。スピンの記録が参照している項目は消せないので、消すときは注意）

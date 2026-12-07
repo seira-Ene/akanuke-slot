@@ -12,7 +12,7 @@ describe('seed SQL', () => {
 
   it('シングルクォートをエスケープする', () => {
     const sql = buildSeedSql([
-      { id: 'x', name: "It's", emoji: '✨', sortOrder: 1, items: [{ id: 1, title: "Don't" }] },
+      { id: 'skincare', name: "It's", emoji: '✨', sortOrder: 1, items: [{ id: 1, title: "Don't" }] },
     ]);
     expect(sql).toContain("'It''s'");
     expect(sql).toContain("'Don''t'");

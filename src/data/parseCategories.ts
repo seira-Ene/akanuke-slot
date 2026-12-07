@@ -1,4 +1,5 @@
-import type { Category, MenuItem } from '../domain/types';
+import { isRecord, requireNumber, requireString } from './validate';
+import { isStatId, type Category, type MenuItem } from '../domain/types';
 
 /**
  * Supabase から返ってきた値（型が保証されない）を検証して Category[] に変換する。
@@ -17,6 +18,7 @@ function parseCategory(row: unknown, index: number): Category {
   if (!isRecord(row)) throw new Error(`${where} がオブジェクトではありません`);
 
   const id = requireString(row.id, `${where}.id`);
+  if (!isStatId(id)) throw new Error(`${where}.id「${id}」は未知のカテゴリです`);
   const name = requireString(row.name, `${where}.name`);
   const emoji = requireString(row.emoji, `${where}.emoji`);
   const sortOrder = requireNumber(row.sort_order, `${where}.sort_order`);
@@ -31,18 +33,3 @@ function parseCategory(row: unknown, index: number): Category {
   return { id, name, emoji, sortOrder, items };
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function requireString(v: unknown, where: string): string {
-  if (typeof v !== 'string' || v.trim() === '') throw new Error(`${where} が空、または文字列ではありません`);
-  return v;
-}
-
-function requireNumber(v: unknown, where: string): number {
-  // Postgres の bigint は文字列で返ることがあるので数値文字列も受け付ける
-  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
-  if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(`${where} が数値ではありません`);
-  return n;
-}

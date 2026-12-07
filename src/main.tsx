@@ -1,16 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { createRepositoryFromEnv } from './data/menuRepository';
+import { GameScreen } from './GameScreen';
+import { createBackendFromEnv, createLocalBackend } from './data/backend';
 import './index.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root が見つかりません');
 
-const repository = createRepositoryFromEnv(import.meta.env);
+const backend = createBackendFromEnv(import.meta.env, window.localStorage);
+const fallback = createLocalBackend(window.localStorage);
 
 createRoot(root).render(
   <StrictMode>
-    <App repository={repository} />
+    <GameScreen backend={backend} fallback={fallback} />
   </StrictMode>,
 );
