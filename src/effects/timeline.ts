@@ -1,4 +1,4 @@
-import { STOP_LEAD, stopTime } from '../audio/schedule';
+import { STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
 import type { Pseudo } from '../domain/presentation';
 
 /**
@@ -6,7 +6,8 @@ import type { Pseudo } from '../domain/presentation';
  * - full：停止音と同じ時刻に左から 1 マスずつ止まり、最後のマスのあとにお祝い
  * - instant：待たずにすぐ結果とお祝いを出す（自動テスト・「視差効果を減らす」設定の利用者）
  *
- * full の流れ：（プレミアム）→ 回転 → 擬似連 ×2 →（×3）→ 左から停止 →（後告知：…… → 昇格!!）→ お祝い
+ * full の流れ：（プレミアム／シャッター）→ 回転 → 擬似連 ×2 →（×3）→ 左から停止（発展ビューの回はビューの中で一度に）
+ *   →（後告知：…… → 昇格!!）→ お祝い →（光のカーテン）→（ミッションの帯）→ 前兆のオーラ
  */
 export type AnimationMode = 'full' | 'instant';
 
@@ -30,6 +31,21 @@ export const PROMOTE_SHOW = 0.8;
 export const MISSION_LEAD = 0.15;
 /** ミッションの帯を出している長さ */
 export const MISSION_DURATION = 1.4;
+/** シャッター（チャンスゾーンの回。「回す」を押してから閉じて開くまで。開いてから最初のマスが止まる） */
+export const SHUTTER_DURATION = 0.8;
+/** お祝い（カットインがあればその後）から、光のカーテンを出すまで */
+export const CURTAIN_LEAD = 0.1;
+/** 光のカーテンの長さ */
+export const CURTAIN_DURATION = 1.2;
+/** カーテンが出てから、画面のステージが切り替わるまで（光の帯が画面を覆う時刻） */
+export const CURTAIN_SHIFT = 0.5;
+/** 発展ビュー：暗転とフラッシュで切り替え → 見出しの煽り → 6 マスが「ドン！」→（決めの文字）→ 閉じる */
+export const DEVELOP_OPEN = 0.4;
+export const DEVELOP_TEASE = 0.8;
+export const DEVELOP_REVEAL = 0.6;
+/** 「ドン！」から決めの文字が出るまで */
+export const DEVELOP_FINISH_LEAD = 0.3;
+export const DEVELOP_CLOSE = 0.4;
 
 /** その回の演出のうち、時間割りに関わるもの */
 export interface RevealPlan {
@@ -40,6 +56,19 @@ export interface RevealPlan {
   readonly cutIn?: boolean;
   /** ミッションの発生・達成・失敗がある回か */
   readonly mission?: boolean;
+  /** チャンスゾーンの回でシャッターを出すか（プレミアムの回は出さない） */
+  readonly shutter?: boolean;
+  /** 全画面の発展ビューの回か（6 マスはビューの中で一度に止まる。後告知は使わない） */
+  readonly develop?: boolean;
+  /** 年代の節目で光のカーテンを出す回か */
+  readonly curtain?: boolean;
+}
+
+/** 保存が終わったあと、最初のマスを止めるまで待つ長さの基準（「回す」を押した時点から） */
+export function holdOf(plan: RevealPlan): number {
+  if (plan.premium) return PREMIUM_DURATION;
+  if (plan.shutter) return SHUTTER_DURATION;
+  return WHIRR_DURATION;
 }
 
 export const PLAIN_REVEAL: RevealPlan = { premium: false, pseudo: 1, promote: false };
@@ -59,6 +88,20 @@ export interface Timeline {
   readonly confettiEnd: number;
   /** ミッションの帯を出す・消す時刻（ミッションの出来事がなければ null） */
   readonly mission: { readonly start: number; readonly end: number } | null;
+  /** シャッターを消す時刻（シャッターなしなら 0） */
+  readonly shutterEnd: number;
+  /** 発展ビュー：開く・煽り・ドン！（6 マスが止まる）・決めの文字・閉じる時刻（発展なしなら null） */
+  readonly develop: {
+    readonly start: number;
+    readonly tease: number;
+    readonly reveal: number;
+    readonly finish: number;
+    readonly end: number;
+  } | null;
+  /** 光のカーテン：出す・ステージが切り替わる・消す時刻（カーテンなしなら null） */
+  readonly curtain: { readonly start: number; readonly shift: number; readonly end: number } | null;
+  /** 演出がすべて終わる時刻（前兆のオーラを出し、チャンスステージから年代のステージに戻る） */
+  readonly end: number;
 }
 
 /**
@@ -76,21 +119,35 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
       cutInEnd: CUT_IN_DURATION,
       confettiEnd: CONFETTI_DURATION,
       mission: plan.mission ? { start: 0, end: MISSION_DURATION } : null,
+      shutterEnd: 0,
+      develop: null,
+      curtain: null,
+      end: 0,
     };
   }
   const pseudoSteps = Array.from({ length: plan.pseudo - 1 }, (_, k) => delay + k * PSEUDO_STEP);
   const stopStart = delay + (plan.pseudo - 1) * PSEUDO_STEP;
-  const stops = Array.from({ length: panels }, (_, i) => stopTime(i, stopStart));
-  const last = stops.at(-1) ?? stopStart;
+  let develop: Timeline['develop'] = null;
+  if (plan.develop) {
+    const tease = stopStart + DEVELOP_OPEN;
+    const reveal = tease + DEVELOP_TEASE;
+    develop = { start: stopStart, tease, reveal, finish: reveal + DEVELOP_FINISH_LEAD, end: reveal + DEVELOP_REVEAL + DEVELOP_CLOSE };
+  }
+  const stops = Array.from({ length: panels }, (_, i) => (develop ? develop.reveal : stopTime(i, stopStart)));
+  const last = develop ? develop.end : (stops.at(-1) ?? stopStart);
   let promote: Timeline['promote'] = null;
   let celebrate = last + CELEBRATE_LEAD;
-  if (plan.promote) {
+  if (plan.promote && !develop) {
     const start = last + PROMOTE_LEAD;
     const promoted = start + PROMOTE_DARK;
     promote = { start, promoted, end: promoted + PROMOTE_SHOW };
     celebrate = promote.end;
   }
-  const missionStart = (plan.cutIn ? celebrate + CUT_IN_DURATION : celebrate) + MISSION_LEAD;
+  const afterCutIn = plan.cutIn ? celebrate + CUT_IN_DURATION : celebrate;
+  const curtainStart = afterCutIn + CURTAIN_LEAD;
+  const curtain = plan.curtain ? { start: curtainStart, shift: curtainStart + CURTAIN_SHIFT, end: curtainStart + CURTAIN_DURATION } : null;
+  const missionStart = (curtain ? curtain.end : afterCutIn) + MISSION_LEAD;
+  const mission = plan.mission ? { start: missionStart, end: missionStart + MISSION_DURATION } : null;
   return {
     pseudoSteps,
     stops,
@@ -100,6 +157,10 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     shakeEnd: celebrate + SHAKE_DURATION,
     cutInEnd: celebrate + CUT_IN_DURATION,
     confettiEnd: celebrate + CONFETTI_DURATION,
-    mission: plan.mission ? { start: missionStart, end: missionStart + MISSION_DURATION } : null,
+    mission,
+    shutterEnd: plan.shutter ? Math.max(0, delay - STOP_LEAD) : 0,
+    develop,
+    curtain,
+    end: mission ? mission.end : curtain ? curtain.end : celebrate,
   };
 }

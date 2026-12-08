@@ -71,9 +71,13 @@ export function stopNotes(rarity: Rarity, i: number, at: number): Note[] {
     case 'rainbow':
       return [
         thunk,
-        ...[0, 4, 7, 12, 16].map(
-          (n, k): Note => ({ at: at + k * 0.035, freq: semitone(semitone(base, 12), n), dur: 0.12, type: 'triangle', gain: 0.055 }),
-        ),
+        ...[0, 4, 7, 12, 16].map((n, k): Note => ({
+          at: at + k * 0.035,
+          freq: semitone(semitone(base, 12), n),
+          dur: 0.12,
+          type: 'triangle',
+          gain: 0.055,
+        })),
         { at: at + 0.18, freq: semitone(base, 36), dur: 0.25, type: 'sine', gain: 0.04 },
       ];
   }
@@ -106,7 +110,7 @@ export function cutInNotes(): Note[] {
   ];
 }
 
-/** 演出の合図の音（予告・先告知・プレミアム・擬似連・後告知） */
+/** 演出の合図の音（予告・先告知・プレミアム・擬似連・後告知・ミッション・ステージ移行・発展ビュー） */
 export type Cue =
   | 'flash-blue'
   | 'flash-yellow'
@@ -122,13 +126,25 @@ export type Cue =
   | 'zone'
   | 'mission-issued'
   | 'mission-success'
-  | 'mission-failure';
+  | 'mission-failure'
+  | 'shutter'
+  | 'curtain'
+  | 'develop'
+  | 'don';
 
 const C6 = 1046.5;
 const C5 = 523.25;
 
 /** 上がっていくアルペジオ */
-function arpeggio(base: number, steps: readonly number[], at: number, step: number, type: OscillatorType, gain: number, dur = 0.12): Note[] {
+function arpeggio(
+  base: number,
+  steps: readonly number[],
+  at: number,
+  step: number,
+  type: OscillatorType,
+  gain: number,
+  dur = 0.12,
+): Note[] {
   return steps.map((n, k): Note => ({ at: at + k * step, freq: semitone(base, n), dur, type, gain }));
 }
 
@@ -156,10 +172,19 @@ export function cueNotes(cue: Cue): Note[] {
       // 低い「ドン」と、警報のように鳴る高い音
       return [
         { at: 0, freq: 110, dur: 0.3, type: 'square', gain: 0.06, slideTo: 55 },
-        ...[0, 1, 2, 3, 4, 5].map((k): Note => ({ at: 0.05 + k * 0.075, freq: k % 2 === 0 ? 1568 : 2093, dur: 0.06, type: 'triangle', gain: 0.045 })),
+        ...[0, 1, 2, 3, 4, 5].map((k): Note => ({
+          at: 0.05 + k * 0.075,
+          freq: k % 2 === 0 ? 1568 : 2093,
+          dur: 0.06,
+          type: 'triangle',
+          gain: 0.045,
+        })),
       ];
     case 'flash-rainbow':
-      return [...arpeggio(C6, [0, 2, 4, 7, 9, 12, 16, 19], 0, 0.045, 'triangle', 0.05), { at: 0.36, freq: semitone(C6, 24), dur: 0.6, type: 'sine', gain: 0.03 }];
+      return [
+        ...arpeggio(C6, [0, 2, 4, 7, 9, 12, 16, 19], 0, 0.045, 'triangle', 0.05),
+        { at: 0.36, freq: semitone(C6, 24), dur: 0.6, type: 'sine', gain: 0.03 },
+      ];
     case 'kyuin':
       // キュイン！：高く滑り上がる 2 本と、きらめき
       return [
@@ -226,6 +251,38 @@ export function cueNotes(cue: Cue): Note[] {
       return [
         { at: 0, freq: 392, dur: 0.2, type: 'triangle', gain: 0.045 },
         { at: 0.22, freq: 330, dur: 0.35, type: 'triangle', gain: 0.045, slideTo: 300 },
+      ];
+    case 'shutter':
+      // シャッター：閉じる「ガシャン」と、開く「シャッ」
+      return [
+        { at: 0, freq: 2400, dur: 0.18, type: 'noise', gain: 0.07, slideTo: 300 },
+        { at: 0.22, freq: 130, dur: 0.12, type: 'square', gain: 0.06, slideTo: 60 },
+        { at: 0.24, freq: 5000, dur: 0.1, type: 'noise', gain: 0.05, slideTo: 1200 },
+        ...arpeggio(C6, [0, 7, 12], 0.3, 0.06, 'triangle', 0.04, 0.1),
+        { at: 0.52, freq: 600, dur: 0.22, type: 'noise', gain: 0.05, slideTo: 5000 },
+      ];
+    case 'curtain':
+      // 光のカーテン：シャラーン（上から下りてくる鈴の音と、やわらかい和音）
+      return [
+        ...arpeggio(semitone(C6, 24), [0, -3, -5, -8, -12, -15, -17, -20], 0, 0.05, 'triangle', 0.035, 0.18),
+        ...[0, 4, 7, 11].map((n): Note => ({ at: 0.42, freq: semitone(C5, n + 12), dur: 0.7, type: 'sine', gain: 0.04 })),
+      ];
+    case 'develop':
+      // 発展ビューに切り替わる：吸い込まれるような上昇音と、心臓の鼓動
+      return [
+        { at: 0, freq: 300, dur: 0.4, type: 'noise', gain: 0.05, slideTo: 6000 },
+        { at: 0, freq: 110, dur: 0.4, type: 'sawtooth', gain: 0.03, slideTo: 440 },
+        { at: 0.5, freq: 70, dur: 0.12, type: 'sine', gain: 0.08 },
+        { at: 0.68, freq: 70, dur: 0.12, type: 'sine', gain: 0.08 },
+        { at: 0.95, freq: 70, dur: 0.12, type: 'sine', gain: 0.08 },
+        { at: 1.05, freq: 70, dur: 0.12, type: 'sine', gain: 0.08 },
+      ];
+    case 'don':
+      // ドン！：低い爆発音と、6 マスぶんの華やかな和音
+      return [
+        { at: 0, freq: 3000, dur: 0.5, type: 'noise', gain: 0.09, slideTo: 120 },
+        { at: 0, freq: 100, dur: 0.45, type: 'sine', gain: 0.09, slideTo: 35 },
+        ...[0, 4, 7, 12, 16, 19].map((n): Note => ({ at: 0.06, freq: semitone(C5, n + 12), dur: 0.5, type: 'triangle', gain: 0.035 })),
       ];
   }
 }

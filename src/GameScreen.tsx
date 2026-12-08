@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { revealDelay, WHIRR_DURATION, type Cue } from './audio/schedule';
+import { revealDelay, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AudioToggle } from './components/AudioToggle';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
+import { DevelopView, type DevelopPhase } from './components/DevelopView';
 import { HeartLamp } from './components/HeartLamp';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
 import { SpinMarks } from './components/SpinMarks';
+import { StageBackdrop, StageLabel } from './components/Stage';
+import { CurtainTransition, ShutterTransition } from './components/StageTransitions';
 import { PeriodHeader } from './components/PeriodHeader';
 import { ResultCard, type CopyStatus } from './components/ResultCard';
 import { SpinButton } from './components/SpinButton';
@@ -30,9 +33,10 @@ import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presen
 import { peerRank } from './domain/ranking';
 import { resultOf } from './domain/result';
 import { luckyShareText, resultShareText, tweetUrlOf, type LuckyMoment } from './domain/share';
+import { curtainOf, developFinish, developOf, lifeStageIdOf, stageOf, withDevelop, type DevelopKind, type StageId } from './domain/stage';
 import { lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
-import { PREMIUM_DURATION, revealTimeline, type AnimationMode } from './effects/timeline';
+import { holdOf, revealTimeline, type AnimationMode } from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
 
 type Phase =
@@ -97,9 +101,22 @@ interface Show extends SpinShow {
   readonly auraVisible: boolean;
   /** 神引きの回（PREMIUM 確定・S ランク到達）。お祝いのあとで小さなシェアボタンを出す */
   readonly lucky: LuckyMoment | null;
+  /** 今見せている画面のステージ（チャンスゾーンの回はチャンスステージ、節目ではカーテンで切り替わる） */
+  readonly stage: StageId;
+  /** 演出が終わったあとのステージ（回したあとの年代のステージ） */
+  readonly stageAfter: StageId;
+  /** チャンスゾーンの回のシャッターを出している */
+  readonly shutterVisible: boolean;
+  /** 発展ビューの種類（なければ null）と、今の段階 */
+  readonly develop: DevelopKind | null;
+  readonly developPhase: DevelopPhase | 'none';
+  /** 光のカーテンで移る先のステージ（節目でなければ null）と、出しているか */
+  readonly curtain: StageId | null;
+  readonly curtainVisible: boolean;
 }
 
-function rollingShow(before: GameState, presentation: Presentation): Show {
+function rollingShow(before: GameState, presentation: Presentation, develop: DevelopKind | null, shutter: boolean): Show {
+  const stage = stageOf(before.turn, before.chance !== null);
   return {
     before,
     saved: false,
@@ -125,6 +142,13 @@ function rollingShow(before: GameState, presentation: Presentation): Show {
     missionSettled: false,
     auraVisible: false,
     lucky: null,
+    stage,
+    stageAfter: stage,
+    shutterVisible: shutter,
+    develop,
+    developPhase: 'none',
+    curtain: null,
+    curtainVisible: false,
   };
 }
 
@@ -147,13 +171,17 @@ function finalShow(s: Show, panels: number): Show {
     missionVisible: false,
     missionSettled: true,
     auraVisible: true,
+    stage: s.stageAfter,
+    shutterVisible: false,
+    developPhase: 'none',
+    curtainVisible: false,
   };
 }
 
 /** 演出の途中か（スキップできるか） */
 function inProgress(show: Show | null, panels: number): boolean {
   if (show === null) return false;
-  if (!show.saved) return show.premiumVisible;
+  if (!show.saved) return show.premiumVisible || show.shutterVisible;
   return (
     show.stopped < panels ||
     !show.celebrated ||
@@ -165,6 +193,9 @@ function inProgress(show: Show | null, panels: number): boolean {
     show.confetti ||
     show.barFlash ||
     show.missionVisible ||
+    show.shutterVisible ||
+    show.developPhase !== 'none' ||
+    show.curtainVisible ||
     !show.missionSettled ||
     !show.auraVisible
   );
@@ -248,8 +279,8 @@ export function GameScreen({
     skipRequested.current = true;
     setShow((s) => {
       if (s === null) return s;
-      // 保存中（プレミアムを出している間）なら、プレミアムだけ消して、保存が終わりしだい結果を出す
-      return s.saved ? finalShow(s, STAT_IDS.length) : { ...s, premiumVisible: false };
+      // 保存中（プレミアム・シャッターを出している間）なら、それだけ消して、保存が終わりしだい結果を出す
+      return s.saved ? finalShow(s, STAT_IDS.length) : { ...s, premiumVisible: false, shutterVisible: false };
     });
   }
 
@@ -412,20 +443,27 @@ export function GameScreen({
     try {
       // 先に結果を抽選し、結果に合わせて演出を選ぶ（演出は別の乱数なので結果に影響しない）
       const next = spin(current, rng);
-      const p = presentationOf(current, next, effectRng);
-      // 押した瞬間の演出（先バレ）：プレミアム／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
-      setShow(rollingShow(current, p));
+      const instant = animation === 'instant';
+      // 発展ビュー（確定ステージ・激アツ発展・ミッション決着）の回は、後告知を使わずビューの中で結果を一度に出す
+      const raw = presentationOf(current, next, effectRng);
+      const develop = developOf(raw, next.lastSpin?.missionResult ?? null);
+      const p = withDevelop(raw, develop);
+      // チャンスゾーンの回は、シャッターが閉じて開くとチャンスステージ（プレミアムの回はプレミアムを優先）
+      const shutter = current.chance !== null && !p.premium && !instant;
+      // 押した瞬間の演出（先バレ）：プレミアム／シャッター／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
+      setShow(rollingShow(current, p, develop, shutter));
       if (soundOn) {
         // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
         sound.unlock();
         sound.startSpin();
         if (p.premium) sound.cue('premium');
         else if (p.lamp) sound.cue('kyuin');
+        else if (shutter) sound.cue('shutter');
         else if (current.chance !== null) sound.cue('zone');
         else if (p.flash) sound.cue(FLASH_CUE[p.flash]);
       }
       await active.game.saveSpin(next);
-      const delay = revealDelay(nowSeconds() - clickedAt, p.premium ? PREMIUM_DURATION : WHIRR_DURATION);
+      const delay = revealDelay(nowSeconds() - clickedAt, holdOf({ premium: p.premium, pseudo: p.pseudo, promote: false, shutter }));
       setGame(next);
       setPrevious({ total, peerRank: peerRank(total, current.turn) });
       const last = next.lastSpin;
@@ -437,19 +475,26 @@ export function GameScreen({
       const rarities = categories.map((c) => last.gains[c.id].rarity);
       const cutIn = cutInOf(current, next, categories);
       const debut = debutOf(current.turn, next.turn);
+      const curtainTo = curtainOf(current.turn, next.turn);
       const promote = hasPromotion(p);
-      const instant = animation === 'instant';
       const issued = next.mission !== null && next.mission.issuedTurn === next.turn ? next.mission : null;
-      const missionEvent =
-        last.missionResult !== null || issued !== null ? { result: last.missionResult, bonus: last.bonus, issued } : null;
+      // ミッションの帯：成否を発展ビュー（ミッション決着）で見せた回は、新しい発生だけを帯で知らせる
+      const resultInView = develop === 'mission' && !instant;
+      const bannerResult = resultInView ? null : last.missionResult;
+      const missionEvent = bannerResult !== null || issued !== null ? { result: bannerResult, bonus: last.bonus, issued } : null;
       const t = revealTimeline(categories.length, delay, animation, {
         premium: p.premium,
         pseudo: p.pseudo,
         promote,
         cutIn: cutIn !== null,
         mission: missionEvent !== null,
+        shutter,
+        develop: develop !== null,
+        curtain: curtainTo !== null,
       });
-      if (soundOn) {
+      const dv = t.develop;
+      // 発展ビューの回は、1 マスずつの停止音の代わりにビューの音と「ドン！」（下でタイマーに入れる）
+      if (soundOn && !dv) {
         // 停止音は止まった時点で見せるレアリティで鳴らす（昇格は昇格の音で）。
         // カットイン・プレミアム・昇格の回はファンファーレを鳴らさない（音が重ならないように）
         sound.revealSpin(
@@ -528,8 +573,14 @@ export function GameScreen({
 
       // 演出：（プレミアム）→ 擬似連 → 左から停止 →（後告知）→ お祝い（カットイン・シェイク・紙吹雪・バーの光・ランクアップ）
       const party = cutIn !== null || rarities.includes('rainbow');
+      const stageAfter = lifeStageIdOf(next.turn);
+      const rolling = rollingShow(current, p, develop, shutter);
       const saved: Show = {
-        ...rollingShow(current, p),
+        ...rolling,
+        // instant では、チャンスゾーンの回はチャンスステージのまま、それ以外はすぐ新しい年代のステージ
+        stage: instant && current.chance === null ? stageAfter : rolling.stage,
+        stageAfter,
+        curtain: curtainTo,
         saved: true,
         rankUps,
         seed: next.cycle * 100 + next.turn,
@@ -547,6 +598,23 @@ export function GameScreen({
       }
       setShow(saved);
       if (p.premium) schedule(t.premiumEnd, () => setShow((s) => s && { ...s, premiumVisible: false }));
+      if (shutter) schedule(t.shutterEnd, () => setShow((s) => s && { ...s, shutterVisible: false }));
+      if (dv) {
+        schedule(dv.start, () => {
+          setShow((s) => s && { ...s, developPhase: 'open', pseudoStep: 0 });
+          if (soundOn) sound.cue('develop');
+        });
+        schedule(dv.tease, () => setShow((s) => s && { ...s, developPhase: 'tease' }));
+        schedule(dv.reveal, () => {
+          setShow((s) => s && { ...s, developPhase: 'reveal' });
+          if (soundOn) sound.cue('don');
+        });
+        schedule(dv.finish, () => {
+          setShow((s) => s && { ...s, developPhase: 'finish' });
+          if (soundOn && resultInView) sound.cue(last.missionResult === 'success' ? 'mission-success' : 'mission-failure');
+        });
+        schedule(dv.end, () => setShow((s) => s && { ...s, developPhase: 'none' }));
+      }
       t.pseudoSteps.forEach((at, k) => {
         const step = k === 0 ? 2 : 3;
         schedule(at, () => {
@@ -592,6 +660,16 @@ export function GameScreen({
       schedule(t.shakeEnd, () => setShow((s) => s && { ...s, shake: false }));
       schedule(t.cutInEnd, () => setShow((s) => s && { ...s, cutInVisible: false }));
       schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, barFlash: false }));
+      // 光のカーテン：帯が画面を覆ったところで新しいステージに切り替える
+      const ct = t.curtain;
+      if (ct && curtainTo) {
+        schedule(ct.start, () => {
+          setShow((s) => s && { ...s, curtainVisible: true });
+          if (soundOn) sound.cue('curtain');
+        });
+        schedule(ct.shift, () => setShow((s) => s && { ...s, stage: curtainTo }));
+        schedule(ct.end, () => setShow((s) => s && { ...s, curtainVisible: false }));
+      }
       // ミッション：帯を出して、カードと値（ごほうび）を反映する。instant で上の帯を出した回は、帯を出さずに反映だけ
       const m = t.mission;
       const showMissionBanner = missionEvent !== null && (!instant || (!p.premium && !promote && cutIn === null));
@@ -603,9 +681,9 @@ export function GameScreen({
         }
       });
       if (m) schedule(m.end, () => setShow((s) => s && { ...s, missionVisible: false }));
-      // 前兆のオーラは最後に（instant はすぐ）
-      schedule(instant ? 0 : m ? m.end : t.celebrate, () => {
-        setShow((s) => s && { ...s, auraVisible: true });
+      // 前兆のオーラは最後に（instant はすぐ）。チャンスステージから年代のステージに戻す（instant はこの回の間チャンスステージのまま）
+      schedule(t.end, () => {
+        setShow((s) => s && { ...s, auraVisible: true, stage: instant ? s.stage : s.stageAfter });
         if (next.chance !== null && soundOn && !(instant && showMissionBanner)) sound.cue('omen');
       });
     } catch (e) {
@@ -654,9 +732,12 @@ export function GameScreen({
   // ミッションのカード：その回の出来事を反映するまでは、回す前のミッションを出す
   const missionState = show !== null && !show.missionSettled ? show.before : current;
   const activeMission = missionState.mission;
+  const stage = show ? show.stage : lifeStageIdOf(current.turn);
+  const lastSpin = current.lastSpin;
 
   return (
     <Shell
+      stage={stage}
       toggle={toggle}
       shake={show?.shake ?? false}
       lamp={show?.presentation.lamp ?? false}
@@ -668,6 +749,18 @@ export function GameScreen({
           {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} />}
           {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
           {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}
+          {show?.shutterVisible && <ShutterTransition onSkip={skipShow} />}
+          {show?.develop && show.developPhase !== 'none' && lastSpin && (
+            <DevelopView
+              kind={show.develop}
+              phase={show.developPhase}
+              categories={categories}
+              gains={lastSpin.gains}
+              finish={developFinish(show.develop, lastSpin.gains, lastSpin.missionResult, lastSpin.bonus)}
+              onSkip={skipShow}
+            />
+          )}
+          {show?.curtain && show.curtainVisible && <CurtainTransition stage={show.curtain} onSkip={skipShow} />}
           {show?.cutIn && show.cutInVisible && <CutInOverlay cutIn={show.cutIn} onSkip={skipShow} />}
           {show?.mission && show.missionVisible && (
             <MissionBanner
@@ -681,6 +774,7 @@ export function GameScreen({
       }
     >
       <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} />
+      <StageLabel stage={stage} />
 
       {phase.notice && (
         <p role="status" className="rounded-xl bg-amber-400/15 p-3 text-xs font-bold text-amber-200 ring-1 ring-amber-300/30">
@@ -698,6 +792,7 @@ export function GameScreen({
             pseudo={show.pseudoReached}
             promoted={show.promoted && hasPromotion(show.presentation)}
             zone={show.zone}
+            develop={show.celebrated ? show.develop : null}
           />
         )}
         {lucky && (
@@ -770,6 +865,8 @@ export function GameScreen({
 
 interface ShellProps {
   children: React.ReactNode;
+  /** 背景のステージ（読み込み中は乳幼児のステージ） */
+  stage?: StageId;
   toggle: React.ReactNode;
   shake?: boolean;
   /** 先告知のハートランプが光っているか */
@@ -778,9 +875,10 @@ interface ShellProps {
   overlay?: React.ReactNode;
 }
 
-function Shell({ children, toggle, shake = false, lamp = false, overlay = null }: ShellProps) {
+function Shell({ children, stage = 'cradle', toggle, shake = false, lamp = false, overlay = null }: ShellProps) {
   return (
     <>
+      <StageBackdrop stage={stage} />
       <main
         data-shake={shake ? 'true' : undefined}
         className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}

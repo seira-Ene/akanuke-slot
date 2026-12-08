@@ -40,6 +40,103 @@
   /* 前兆のオーラ（ゆっくり明滅）と、ふちに漂う文字 */
   --animate-aura: aura 2.4s ease-in-out infinite;
   --animate-aura-text: aura-text 3.6s ease-in-out infinite;
+  /* シャッター（0.8 秒：閉じる → 文字 → 開く） */
+  --animate-shutter-top: shutter-top 0.8s ease-in-out both;
+  --animate-shutter-bottom: shutter-bottom 0.8s ease-in-out both;
+  --animate-shutter-text: shutter-text 0.8s ease-in-out both;
+  /* 光のカーテン（1.2 秒：光の帯が横切る） */
+  --animate-curtain-sweep: curtain-sweep 1.2s cubic-bezier(0.5, 0, 0.5, 1) both;
+  --animate-curtain-dim: curtain-dim 1.2s ease-in-out both;
+  --animate-curtain-text: curtain-text 1.2s ease-out both;
+  /* チャンスステージで光の粒が流れる */
+  --animate-stage-drift: stage-drift 6s linear infinite;
+  @keyframes shutter-top {
+    0% {
+      transform: translateY(-100%);
+    }
+    30%,
+    65% {
+      transform: translateY(0);
+    }
+    100% {
+      transform: translateY(-100%);
+    }
+  }
+  @keyframes shutter-bottom {
+    0% {
+      transform: translateY(100%);
+    }
+    30%,
+    65% {
+      transform: translateY(0);
+    }
+    100% {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes shutter-text {
+    0%,
+    25% {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+    38%,
+    62% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    80%,
+    100% {
+      opacity: 0;
+      transform: scale(1);
+    }
+  }
+  @keyframes curtain-sweep {
+    from {
+      transform: translateX(-50%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes curtain-dim {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    30%,
+    75% {
+      opacity: 1;
+    }
+  }
+  @keyframes curtain-text {
+    0%,
+    35% {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+    50%,
+    85% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.05);
+    }
+  }
+  @keyframes stage-drift {
+    from {
+      background-position:
+        0 0,
+        0 0;
+    }
+    to {
+      background-position:
+        0 -240px,
+        0 -360px;
+    }
+  }
   @keyframes aura {
     0%,
     100% {
@@ -292,9 +389,74 @@ body {
   color-scheme: dark;
   background:
     radial-gradient(circle at 15% 0%, rgba(236, 72, 153, 0.18) 0, transparent 45%),
-    radial-gradient(circle at 100% 35%, rgba(139, 92, 246, 0.2) 0, transparent 45%),
-    linear-gradient(#0e0b1a, #140f26);
+    radial-gradient(circle at 100% 35%, rgba(139, 92, 246, 0.2) 0, transparent 45%), linear-gradient(#0e0b1a, #140f26);
   background-attachment: fixed;
+}
+
+/* ステージの背景（ダーク基調のまま、上から差す光の色を変える） */
+.stage-cradle {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(255, 241, 214, 0.26) 0, transparent 60%),
+    radial-gradient(circle at 90% 70%, rgba(254, 215, 170, 0.1) 0, transparent 45%);
+}
+.stage-school {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(244, 114, 182, 0.3) 0, transparent 60%),
+    radial-gradient(circle at 10% 80%, rgba(251, 207, 232, 0.12) 0, transparent 45%);
+}
+.stage-afterschool {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(52, 211, 153, 0.26) 0, transparent 60%),
+    radial-gradient(circle at 90% 75%, rgba(167, 243, 208, 0.1) 0, transparent 45%);
+}
+.stage-youth {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(56, 189, 248, 0.3) 0, transparent 60%),
+    radial-gradient(circle at 10% 75%, rgba(186, 230, 253, 0.12) 0, transparent 45%);
+}
+.stage-campus {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(167, 139, 250, 0.34) 0, transparent 60%),
+    radial-gradient(circle at 90% 80%, rgba(221, 214, 254, 0.12) 0, transparent 45%);
+}
+.stage-city {
+  background:
+    radial-gradient(circle at 0% 10%, rgba(236, 72, 153, 0.32) 0, transparent 50%),
+    radial-gradient(circle at 100% 60%, rgba(34, 211, 238, 0.26) 0, transparent 50%),
+    linear-gradient(transparent 70%, rgba(236, 72, 153, 0.12));
+}
+.stage-chance {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.38) 0, transparent 60%),
+    radial-gradient(circle at 0% 80%, rgba(217, 70, 239, 0.4) 0, transparent 55%),
+    radial-gradient(circle at 100% 70%, rgba(217, 70, 239, 0.3) 0, transparent 50%);
+}
+/* チャンスステージの光の粒 */
+.stage-sparkles {
+  background-image:
+    radial-gradient(circle, rgba(253, 230, 138, 0.9) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(244, 114, 182, 0.8) 0 1px, transparent 2px);
+  background-size:
+    90px 120px,
+    130px 180px;
+}
+
+/* シャッターの板（ゴールド × マゼンタの金属の板） */
+.shutter-panel {
+  background: repeating-linear-gradient(180deg, #2a0f3a 0 14px, #3d1452 14px 16px), linear-gradient(90deg, #86198f, #b45309);
+  background-blend-mode: screen;
+}
+
+/* 光のカーテン（縦の光の帯が並ぶ） */
+.curtain-light {
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 6%,
+    rgba(255, 255, 255, 0.85) 9%,
+    rgba(253, 230, 138, 0.6) 11%,
+    transparent 14% 20%
+  );
+  mask-image: linear-gradient(90deg, transparent, black 30%, black 70%, transparent);
 }
 
 /* レインボーのマスの枠（マスの後ろに置き、七色を回す） */

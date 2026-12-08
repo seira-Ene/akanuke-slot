@@ -1,0 +1,47 @@
+import { stageLabel, type StageId } from '../domain/stage';
+
+const STAGE_IDS: readonly StageId[] = ['cradle', 'school', 'afterschool', 'youth', 'campus', 'city', 'chance'];
+
+/**
+ * 画面のいちばん後ろの背景の層。ステージごとの色の層を重ねておき、今のステージだけを見せる（色がふわっと切り替わる）。
+ * シェイクの影響を受けないよう main の外に置き、タップは下に通す
+ */
+export function StageBackdrop({ stage }: { stage: StageId }) {
+  return (
+    <div aria-hidden="true" data-testid="stage-backdrop" data-stage={stage} className="pointer-events-none fixed inset-0 -z-10">
+      {STAGE_IDS.map((id) => (
+        <div
+          key={id}
+          className={`stage-${id} absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none ${id === stage ? 'opacity-100' : 'opacity-0'}`}
+        />
+      ))}
+      {stage === 'chance' && <div className="stage-sparkles absolute inset-0 animate-stage-drift motion-reduce:animate-none" />}
+    </div>
+  );
+}
+
+const LABEL_STYLE: Record<StageId, string> = {
+  cradle: 'bg-amber-100/15 text-amber-100 ring-amber-100/30',
+  school: 'bg-pink-400/20 text-pink-200 ring-pink-300/35',
+  afterschool: 'bg-emerald-400/20 text-emerald-200 ring-emerald-300/35',
+  youth: 'bg-sky-400/20 text-sky-200 ring-sky-300/35',
+  campus: 'bg-violet-400/25 text-violet-200 ring-violet-300/40',
+  city: 'bg-gradient-to-r from-pink-500/30 to-cyan-400/30 text-cyan-100 ring-cyan-300/40',
+  chance:
+    'bg-gradient-to-r from-amber-400/35 via-fuchsia-500/35 to-amber-400/35 text-amber-100 ring-amber-300/60 animate-sparkle motion-reduce:animate-none',
+};
+
+/** 年齢の帯の下に出す、今のステージ名の札（例「🎒 ランドセルステージ」） */
+export function StageLabel({ stage }: { stage: StageId }) {
+  return (
+    <p className="-mt-2 text-center">
+      <span
+        data-testid="stage-label"
+        data-stage={stage}
+        className={`inline-block rounded-full px-3 py-0.5 text-xs font-extrabold tracking-wide ring-1 ${LABEL_STYLE[stage]}`}
+      >
+        {stageLabel(stage)}
+      </span>
+    </p>
+  );
+}

@@ -16,7 +16,7 @@ import {
   type Cue,
   type Note,
 } from './schedule';
-import { PREMIUM_DURATION, PSEUDO_STEP } from '../effects/timeline';
+import { CURTAIN_DURATION, DEVELOP_OPEN, DEVELOP_TEASE, PREMIUM_DURATION, PSEUDO_STEP, SHUTTER_DURATION } from '../effects/timeline';
 
 const maxFreq = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.freq));
 const end = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.at + n.dur));
@@ -100,10 +100,12 @@ describe('音の安全性', () => {
         'mission-issued',
         'mission-success',
         'mission-failure',
+        'shutter',
+        'curtain',
+        'develop',
+        'don',
       ] as const
-    ).map(
-      (c): [string, Note[]] => [c, cueNotes(c)],
-    ),
+    ).map((c): [string, Note[]] => [c, cueNotes(c)]),
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {
     for (const n of notes) {
       expect(n.freq).toBeGreaterThanOrEqual(20);
@@ -113,6 +115,27 @@ describe('音の安全性', () => {
       expect(n.gain).toBeGreaterThan(0);
       expect(n.gain).toBeLessThanOrEqual(0.1);
     }
+  });
+});
+
+describe('ステージ移行と発展ビューの音', () => {
+  it('シャッターの音はシャッターの間（0.8 秒）に、カーテンの音はカーテンの間（1.2 秒）に収まる', () => {
+    expect(end(cueNotes('shutter'))).toBeLessThanOrEqual(SHUTTER_DURATION);
+    expect(end(cueNotes('curtain'))).toBeLessThanOrEqual(CURTAIN_DURATION);
+  });
+
+  it('カーテンの鈴の音は上から下りてくる', () => {
+    const bells = cueNotes('curtain')
+      .filter((n) => n.type === 'triangle')
+      .map((n) => n.freq);
+    expect(bells).toEqual([...bells].sort((a, b) => b - a));
+  });
+
+  it('発展ビューの音は「ドン！」まで（開く＋煽り）に収まり、「ドン！」は低い爆発音から始まる', () => {
+    expect(end(cueNotes('develop'))).toBeLessThanOrEqual(DEVELOP_OPEN + DEVELOP_TEASE);
+    const don = cueNotes('don');
+    expect(don.some((n) => n.type === 'noise' && n.at === 0)).toBe(true);
+    expect(Math.min(...don.map((n) => n.freq))).toBeLessThan(120);
   });
 });
 
@@ -130,7 +153,9 @@ describe('カットインの音', () => {
 
 describe('演出の合図の音', () => {
   it('予告は 青 → 黄 → 赤 → 虹 の順に音数が増える', () => {
-    const counts = (['flash-blue', 'flash-yellow', 'flash-red', 'flash-rainbow'] as const satisfies readonly Cue[]).map((c) => cueNotes(c).length);
+    const counts = (['flash-blue', 'flash-yellow', 'flash-red', 'flash-rainbow'] as const satisfies readonly Cue[]).map(
+      (c) => cueNotes(c).length,
+    );
     for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1] ?? Infinity);
   });
 
@@ -158,7 +183,9 @@ describe('演出の合図の音', () => {
 
   it('昇格は暗転の低い音のあとに、はじける音と駆け上がるアルペジオ', () => {
     expect(maxFreq(cueNotes('promote-dark'))).toBeLessThan(300);
-    const up = cueNotes('promote').filter((n) => n.type === 'triangle').map((n) => n.freq);
+    const up = cueNotes('promote')
+      .filter((n) => n.type === 'triangle')
+      .map((n) => n.freq);
     expect(up).toEqual([...up].sort((a, b) => a - b));
   });
 });

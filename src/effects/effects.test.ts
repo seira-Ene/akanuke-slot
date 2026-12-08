@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { STOP_INTERVAL, STOP_LEAD, stopTime } from '../audio/schedule';
+import { STOP_INTERVAL, STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
 import { CONFETTI_COLORS, confettiPieces } from './confetti';
 import {
   CELEBRATE_LEAD,
   CONFETTI_DURATION,
+  CURTAIN_DURATION,
+  CURTAIN_LEAD,
+  CURTAIN_SHIFT,
   CUT_IN_DURATION,
+  DEVELOP_CLOSE,
+  DEVELOP_FINISH_LEAD,
+  DEVELOP_OPEN,
+  DEVELOP_REVEAL,
+  DEVELOP_TEASE,
+  holdOf,
   PREMIUM_DURATION,
   PROMOTE_DARK,
   PROMOTE_LEAD,
@@ -14,6 +23,7 @@ import {
   MISSION_LEAD,
   revealTimeline,
   SHAKE_DURATION,
+  SHUTTER_DURATION,
 } from './timeline';
 
 describe('revealTimeline（演出の時間割り）', () => {
@@ -73,7 +83,66 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect(withCutIn.mission?.start).toBeCloseTo(withCutIn.cutInEnd + MISSION_LEAD);
     expect(withCutIn.mission?.end).toBeCloseTo(withCutIn.cutInEnd + MISSION_LEAD + MISSION_DURATION);
     expect(revealTimeline(6, 0.3, 'full').mission).toBeNull();
-    expect(revealTimeline(6, 0.3, 'instant', { premium: false, pseudo: 1, promote: false, mission: true }).mission).toEqual({ start: 0, end: MISSION_DURATION });
+    expect(revealTimeline(6, 0.3, 'instant', { premium: false, pseudo: 1, promote: false, mission: true }).mission).toEqual({
+      start: 0,
+      end: MISSION_DURATION,
+    });
+  });
+
+  it('シャッター：チャンスゾーンの回は「回す」から 0.8 秒待って、開いてから止まり始める（プレミアムの回はプレミアムの長さ）', () => {
+    const base = { premium: false, pseudo: 1, promote: false } as const;
+    expect(holdOf(base)).toBe(WHIRR_DURATION);
+    expect(holdOf({ ...base, shutter: true })).toBe(SHUTTER_DURATION);
+    expect(holdOf({ ...base, premium: true, shutter: true })).toBe(PREMIUM_DURATION);
+    const t = revealTimeline(6, 0.5, 'full', { ...base, shutter: true });
+    expect(t.shutterEnd).toBeCloseTo(0.5 - STOP_LEAD);
+    expect(t.stops[0]).toBeGreaterThan(t.shutterEnd);
+    expect(revealTimeline(6, 0.5, 'full').shutterEnd).toBe(0);
+  });
+
+  it('発展ビュー：開く → 煽り → 6 マスが同時に「ドン！」→ 決めの文字 → 閉じてからお祝い。後告知は使わない', () => {
+    const t = revealTimeline(6, 0.3, 'full', { premium: false, pseudo: 3, promote: true, develop: true });
+    const start = 0.3 + 2 * PSEUDO_STEP;
+    expect(t.develop?.start).toBeCloseTo(start);
+    expect(t.develop?.tease).toBeCloseTo(start + DEVELOP_OPEN);
+    expect(t.develop?.reveal).toBeCloseTo(start + DEVELOP_OPEN + DEVELOP_TEASE);
+    expect(t.develop?.finish).toBeCloseTo(start + DEVELOP_OPEN + DEVELOP_TEASE + DEVELOP_FINISH_LEAD);
+    expect(t.develop?.end).toBeCloseTo(start + DEVELOP_OPEN + DEVELOP_TEASE + DEVELOP_REVEAL + DEVELOP_CLOSE);
+    expect(new Set(t.stops)).toEqual(new Set([t.develop?.reveal]));
+    expect(t.promote).toBeNull();
+    expect(t.celebrate).toBeCloseTo((t.develop?.end ?? 0) + CELEBRATE_LEAD);
+    // ビューは約 2.2 秒
+    expect((t.develop?.end ?? 0) - start).toBeCloseTo(2.2);
+  });
+
+  it('光のカーテン：お祝い（カットインがあれば消えてから）→ カーテン → ミッションの帯 → オーラの順', () => {
+    const plan = { premium: false, pseudo: 1, promote: false, cutIn: true, curtain: true, mission: true } as const;
+    const t = revealTimeline(6, 0.3, 'full', plan);
+    expect(t.curtain?.start).toBeCloseTo(t.cutInEnd + CURTAIN_LEAD);
+    expect(t.curtain?.shift).toBeCloseTo(t.cutInEnd + CURTAIN_LEAD + CURTAIN_SHIFT);
+    expect(t.curtain?.end).toBeCloseTo(t.cutInEnd + CURTAIN_LEAD + CURTAIN_DURATION);
+    expect(t.mission?.start).toBeCloseTo((t.curtain?.end ?? 0) + MISSION_LEAD);
+    expect(t.end).toBeCloseTo(t.mission?.end ?? 0);
+    const noMission = revealTimeline(6, 0.3, 'full', { ...plan, mission: false });
+    expect(noMission.end).toBeCloseTo(noMission.curtain?.end ?? 0);
+    expect(revealTimeline(6, 0.3, 'full').end).toBeCloseTo(revealTimeline(6, 0.3, 'full').celebrate);
+  });
+
+  it('instant：シャッター・発展ビュー・カーテンは出さず、すべて時刻 0', () => {
+    const t = revealTimeline(6, 0.3, 'instant', {
+      premium: false,
+      pseudo: 3,
+      promote: false,
+      shutter: true,
+      develop: true,
+      curtain: true,
+      mission: true,
+    });
+    expect(t.shutterEnd).toBe(0);
+    expect(t.develop).toBeNull();
+    expect(t.curtain).toBeNull();
+    expect(t.end).toBe(0);
+    expect(t.stops).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('カットインは約 1.2 秒、シェイクはそれより短く、紙吹雪はそれより長い', () => {
