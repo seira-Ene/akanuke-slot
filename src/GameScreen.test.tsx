@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BgmTrack } from './audio/bgm';
 import type { SoundPlayer } from './audio/soundPlayer';
 import { BGM_SETTING_KEY, SOUND_SETTING_KEY } from './audio/soundSetting';
 import { createLocalBackend, type Backend } from './data/backend';
@@ -1429,6 +1430,8 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
 /** 呼ばれた効果音・BGM を記録する偽物 */
 function recordingSound() {
   const calls: string[] = [];
+  /** 切り替えた BGM の曲（calls とは別に残す） */
+  const tracks: BgmTrack[] = [];
   const player: SoundPlayer = {
     unlock: () => calls.push('unlock'),
     startSpin: () => calls.push('startSpin'),
@@ -1438,8 +1441,11 @@ function recordingSound() {
     toggledOn: () => calls.push('toggledOn'),
     startBgm: () => calls.push('startBgm'),
     stopBgm: () => calls.push('stopBgm'),
+    setBgmTrack: (track) => {
+      tracks.push(track);
+    },
   };
-  return { player, calls };
+  return { player, calls, tracks };
 }
 
 /** BGM を OFF にした設定（効果音だけを確かめるとき） */
@@ -1606,7 +1612,7 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
     expect(within(screen.getByTestId('cut-in')).queryByTestId('art-emoji')).not.toBeInTheDocument();
   });
 
-  it('30 歳のリザルト：★7 以上は最高ランクのイラスト', async () => {
+  it('30 歳のリザルト：★8 以上は最高ランクのイラスト', async () => {
     const { user } = await setup(fakeSupabase(), { art: ALL_ART });
     await spinTimes(user, 15);
     expect(screen.getByTestId('stars')).toHaveAccessibleName('評価 ★10（10 段階）');
@@ -1906,6 +1912,59 @@ describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ス
     expect(calls).toContain('cue:monster');
     expect(log()).toHaveTextContent('👹 隠しルート解放!!');
     expect(screen.getByTestId('route-label')).toBeInTheDocument();
+  }, 30_000);
+
+  it('モンスター娘ルートは専用の BGM。アルバムを開いている間は通常の曲、戻るとまた専用の曲', async () => {
+    const { player, tracks } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng: monsterFirst(), sound: player });
+    expect(tracks.at(-1)).toBe('monster');
+    await user.click(screen.getByRole('button', { name: '📖 アルバム' }));
+    expect(tracks.at(-1)).toBe('normal');
+    await user.click(await screen.findByRole('button', { name: '◀ ゲームに戻る' }));
+    expect(tracks.at(-1)).toBe('monster');
+  });
+
+  it('モンスター娘ルートの確変（炎のステージ）の間は確変アレンジ、終わるとモンスター娘の曲に戻る', async () => {
+    let i = 0;
+    const rng: Rng = () => {
+      const n = i++;
+      return n === MONSTER_DRAW || n === NEW_GAME_DRAWS + PREMIUM_DRAW ? 0.99 : 0;
+    };
+    const { player, tracks } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng, sound: player });
+    await user.click(spinButton());
+    expect(screen.getByTestId('stage-label')).toHaveAttribute('data-stage', 'kakuhen');
+    expect(tracks.at(-1)).toBe('monster-kakuhen');
+    // 3 回で確変が終わる（継続の抽選は乱数 0 で外れ）
+    await spinTimes(user, 3);
+    expect(screen.queryByTestId('kakuhen-strip')).not.toBeInTheDocument();
+    expect(tracks.at(-1)).toBe('monster');
+  }, 30_000);
+
+  it('ふつうのヒロインの人生は通常の BGM のまま。30 歳のリザルトまではモンスター娘の曲、次の人生がふつうなら通常の曲に戻る', async () => {
+    const normal = recordingSound();
+    const first = await setup(fakeSupabase(), { sound: normal.player });
+    await first.user.click(spinButton());
+    expect(normal.tracks.every((t) => t === 'normal')).toBe(true);
+    first.unmount();
+
+    const { player, tracks } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng: monsterFirst(), sound: player });
+    await spinTimes(user, 15);
+    expect(screen.getByRole('region', { name: 'リザルト' })).toBeInTheDocument();
+    expect(tracks.at(-1)).toBe('monster');
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(tracks.at(-1)).toBe('normal');
+  }, 30_000);
+
+  it('もう一度人生を始めてモンスター娘ルートになったら、カーテンのあと「👹 隠しルート解放!!」が出た瞬間から専用の曲', async () => {
+    const { player, tracks } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng: monsterSecond(), sound: player });
+    await spinTimes(user, 15);
+    expect(tracks.at(-1)).toBe('normal');
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
+    expect(tracks.at(-1)).toBe('monster');
   }, 30_000);
 
   it('ヒロインのフォルダの絵を使う（画像があれば立ち絵）', async () => {

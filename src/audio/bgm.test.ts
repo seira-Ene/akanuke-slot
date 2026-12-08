@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { BGM_BARS, BGM_LOOP_DURATION, BGM_MAX_GAIN, BGM_TEMPO, bgmLoopNotes, midiToFreq } from './bgm';
+import {
+  BGM_BARS,
+  BGM_LOOP_DURATION,
+  BGM_MAX_GAIN,
+  BGM_TEMPO,
+  BGM_TRACKS,
+  bgmLoopDuration,
+  bgmLoopNotes,
+  bgmTrackNotes,
+  MONSTER_KAKUHEN_TEMPO,
+  MONSTER_TEMPO,
+  midiToFreq,
+} from './bgm';
 import { fanfareNotes, spinStartNotes, stopNotes } from './schedule';
 
 const loop = bgmLoopNotes();
@@ -39,5 +51,50 @@ describe('BGM', () => {
   it('midiToFreq：69 = 440Hz、1 オクターブ上で 2 倍', () => {
     expect(midiToFreq(69)).toBeCloseTo(440);
     expect(midiToFreq(81)).toBeCloseTo(880);
+  });
+});
+
+describe('BGM の曲（モンスター娘ルート）', () => {
+  const seMain = [...stopNotes('normal', 0, 0), ...fanfareNotes(0), ...spinStartNotes().slice(0, 2)];
+
+  it('normal は今までの曲のまま、モンスター娘の 2 曲は通常と別の曲', () => {
+    expect(bgmTrackNotes('normal')).toEqual(loop);
+    expect(bgmLoopDuration('normal')).toBeCloseTo(BGM_LOOP_DURATION);
+    expect(bgmTrackNotes('monster')).not.toEqual(loop);
+    expect(bgmTrackNotes('monster-kakuhen')).not.toEqual(bgmTrackNotes('monster'));
+  });
+
+  it('モンスター娘の曲はゆったり、確変アレンジは通常の曲より速い（どちらも 8 小節）', () => {
+    expect(MONSTER_TEMPO).toBeLessThan(BGM_TEMPO);
+    expect(MONSTER_KAKUHEN_TEMPO).toBeGreaterThan(BGM_TEMPO);
+    expect(bgmLoopDuration('monster')).toBeCloseTo((BGM_BARS * 4 * 60) / MONSTER_TEMPO);
+    expect(bgmLoopDuration('monster-kakuhen')).toBeCloseTo((BGM_BARS * 4 * 60) / MONSTER_KAKUHEN_TEMPO);
+  });
+
+  it.each(BGM_TRACKS)('%s：すべての音がループの中に収まり、可聴域で、効果音の主な音より小さい', (track) => {
+    const notes = bgmTrackNotes(track);
+    const end = bgmLoopDuration(track);
+    expect(notes.length).toBeGreaterThan(0);
+    for (const n of notes) {
+      expect(n.at).toBeGreaterThanOrEqual(0);
+      expect(n.at + n.dur).toBeLessThanOrEqual(end + 1e-9);
+      expect(n.freq).toBeGreaterThanOrEqual(20);
+      expect(n.freq).toBeLessThanOrEqual(8000);
+      expect(n.dur).toBeGreaterThan(0);
+    }
+    const maxBgm = Math.max(...notes.map((n) => n.gain));
+    expect(maxBgm).toBeLessThanOrEqual(BGM_MAX_GAIN);
+    expect(maxBgm).toBeLessThan(Math.min(...seMain.map((n) => n.gain)));
+  });
+
+  it.each(['monster', 'monster-kakuhen'] as const)('%s：毎小節、頭でベースとメロディが鳴る（ループしても途切れない）', (track) => {
+    const notes = bgmTrackNotes(track);
+    const bar = bgmLoopDuration(track) / BGM_BARS;
+    for (let b = 0; b < BGM_BARS; b++) {
+      const atBarStart = notes.filter((n) => Math.abs(n.at - b * bar) < 1e-9);
+      // ベース・分散和音・メロディ
+      expect(atBarStart.length).toBeGreaterThanOrEqual(3);
+      expect(Math.min(...atBarStart.map((n) => n.freq))).toBeLessThan(120);
+    }
   });
 });

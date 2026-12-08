@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { BgmTrack } from './audio/bgm';
 import { revealDelay, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
@@ -295,6 +296,13 @@ function finalShow(s: Show, panels: number): Show {
 }
 
 /** 演出の途中か（スキップできるか） */
+/** いま流す BGM の曲（モンスター娘ルートだけ専用の曲。炎のステージの間は確変アレンジ） */
+function bgmTrackOf(game: GameState | null, show: Show | null, albumClosed: boolean, monsterCurtain: boolean): BgmTrack {
+  if (game === null || !albumClosed || monsterCurtain || !isMonster(game.heroine)) return 'normal';
+  const stage = show ? show.stage : stageOf(game.turn, false, game.kakuhen !== null);
+  return stage === 'kakuhen' ? 'monster-kakuhen' : 'monster';
+}
+
 function inProgress(show: Show | null, panels: number): boolean {
   if (show === null) return false;
   if (!show.saved) return show.buildupVisible || show.premiumVisible || show.shutterVisible;
@@ -583,6 +591,14 @@ export function GameScreen({
       for (const e of events) window.removeEventListener(e, start, true);
     };
   }, [bgmOn, sound]);
+
+  // BGM の曲：モンスター娘ルートは「👹 隠しルート解放!!」から専用の曲（炎のステージの間は確変アレンジ）。
+  // ゴールのリザルトまで続け、アルバムを開いている間と通常のヒロインの人生は通常の曲。
+  // ステージは画面に出ているもの（show.stage）で決めるので、確変の曲が結果を先にばらすことはない
+  const bgmTrack: BgmTrack = bgmTrackOf(game, show, album.status === 'closed', monsterCurtain);
+  useEffect(() => {
+    sound.setBgmTrack(bgmTrack);
+  }, [bgmTrack, sound]);
 
   useEffect(() => {
     let cancelled = false;

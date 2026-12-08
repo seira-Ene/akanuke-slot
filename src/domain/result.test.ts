@@ -98,7 +98,7 @@ describe('resultOf（背景と決め台詞）', () => {
     [3, 'day'],
     [4, 'sunset'],
     [6, 'sunset'],
-    [7, 'starry'],
+    [7, 'sunset'],
     [8, 'starry'],
     [9, 'rainbow'],
     [10, 'rainbow'],

@@ -125,7 +125,7 @@ export function cutInArt(catalog: ArtCatalog, kind: CutInArtKind, turn: number, 
 }
 
 /**
- * 30 歳のリザルトの画像（★7 以上は最高ランクのイラスト、なければ社会人の立ち絵）。なければ 👩。
+ * 30 歳のリザルトの画像（★8 以上は最高ランクのイラスト、なければ社会人の立ち絵）。なければ 👩。
  * scale は★の段階（第 7 週までの 5 段階の記録では★5 が最高ランク）
  */
 export function resultArt(catalog: ArtCatalog, stars: number, scale = 10, heroine: HeroineId = DEFAULT_HEROINE): Art {

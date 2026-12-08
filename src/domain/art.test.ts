@@ -83,12 +83,12 @@ describe('カットインとリザルトの画像（なければ次の候補 →
     expect(resultArt(NONE, 10, 10, 'monster').emoji).toBe('🧛‍♀️');
   });
 
-  it('★7 以上は最高ランクのイラスト（なければ社会人の立ち絵）、★1〜6 は社会人の立ち絵', () => {
+  it('★8 以上は最高ランクのイラスト（なければ社会人の立ち絵）、★1〜7 は社会人の立ち絵', () => {
     const both: ArtCatalog = { 'result-best': 'best', 'chara-6-adult': 'adult' };
-    expect(resultArt(both, 7).url).toBe('best');
+    expect(resultArt(both, 8).url).toBe('best');
     expect(resultArt(both, 10).url).toBe('best');
     expect(resultArt({ 'chara-6-adult': 'adult' }, 9).url).toBe('adult');
-    expect(resultArt(both, 6).url).toBe('adult');
+    expect(resultArt(both, 7).url).toBe('adult');
     expect(resultArt({ 'result-best': 'best' }, 3).url).toBeNull();
     expect(resultArt(NONE, 10).emoji).toBe('👩');
   });

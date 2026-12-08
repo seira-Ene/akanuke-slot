@@ -16,7 +16,7 @@ interface Props {
   /** 「📤 結果を共有 / コピー」 */
   onShareOther: () => void;
   copyStatus: CopyStatus;
-  /** 30 歳のわたしの絵（★7 以上は最高ランクのイラスト。なければ 👩） */
+  /** 30 歳のわたしの絵（★8 以上は最高ランクのイラスト。なければ 👩） */
   art: Art;
 }
 

@@ -15,7 +15,7 @@ export function starsLabel(stars: number, scale: number = STAR_SCALE): string {
 
 /**
  * 最終評価（★1〜★10）と称号。30 歳の総合垢抜け値のしきい値で決める（順位は総合値から決まるので、★が多いほど順位も上）。
- * 低い★ほど出やすいピラミッド型：★1〜3 が約 6 割、★4〜6 が約 3 割、★7〜8 が約 8%、★9 が約 1.5%、★10 は 0.1% の伝説級。
+ * ★5 を頂点にした山なり：★5 が約 23% でいちばん多く、両端ほどレア（★1 約 3.5%・★8 約 6%・★9 約 2.5%・★10 は約 0.5% の伝説級）。
  * しきい値は npm run sim の分布から決める（目標は balance.test.ts）。称号はすべてオリジナル
  */
 export const RESULT_TIERS = [
@@ -57,16 +57,16 @@ export function starsOf(total: number): number {
   return RESULT_TIERS.find((t) => total >= t.minTotal)?.stars ?? 1;
 }
 
-/** 最高ランクのイラスト（result-best）を出す★の数 */
-export const BEST_ART_STARS = 7;
+/** 最高ランクのイラスト（result-best）を出す★の数（★8 以上 ＝ 約 9% のレア枠） */
+export const BEST_ART_STARS = 8;
 
 /** リザルトの背景（★の数で決める） */
 export type ResultStage = 'day' | 'sunset' | 'starry' | 'rainbow';
 
-/** ★1〜3：昼の空／★4〜6：夕方／★7〜8：星空／★9〜10：虹ステージ */
+/** ★1〜3：昼の空／★4〜7：夕方／★8：星空／★9〜10：虹ステージ（星空と虹は ★8 以上 ＝ 約 9% のレア枠） */
 export function stageOf(stars: number): ResultStage {
   if (stars >= 9) return 'rainbow';
-  if (stars >= 7) return 'starry';
+  if (stars >= 8) return 'starry';
   if (stars >= 4) return 'sunset';
   return 'day';
 }
