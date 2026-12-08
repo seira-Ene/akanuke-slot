@@ -41,10 +41,11 @@
   - ステップ 3 も実装済み：30 歳のリザルトの背景（★で 4 種）と決め台詞の吹き出し、結果の SNS シェア（𝕏・共有シート／コピー）、神引き（PREMIUM・S 到達）の回のシェア。DB の変更はなし。
 - 第 7 週（変更計画書: [docs/plans/week07-stage-art-album.md](docs/plans/week07-stage-art-album.md)）：ステージ移行と発展ビュー、立ち絵・カットイン画像（フォールバックつき）、成長アルバム、41 億人ランキングを 4 ステップで入れる。
   - ステップ 1 は実装・公開済み：同世代の順位を「41 億人中」にした（モデルと★のしきい値を合わせ直し。DB の変更はなし）。
-  - ステップ 2 も実装済み：画面全体のステージ（年代 6 つ＋チャンス。背景とステージ名の札）、チャンスゾーンのシャッター、節目（6・12・16・18・22 歳）の光のカーテン、全画面の発展ビュー（確定ステージ ＞ 激アツ発展（×3）＞ ミッション決着。6 マスが「ドン！」と同時に止まる）。DB の変更はなし。
-  - ステップ 3 も実装済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・光のカーテン・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
+  - ステップ 2 も実装・公開済み：画面全体のステージ（年代 6 つ＋チャンス。背景とステージ名の札）、チャンスゾーンのシャッター、節目（6・12・16・18・22 歳）の光のカーテン、全画面の発展ビュー（確定ステージ ＞ 激アツ発展（×3）＞ ミッション決着。6 マスが「ドン！」と同時に止まる）。DB の変更はなし。
+  - ステップ 4 も実装済み（公開待ち）：成長アルバム。「📖 アルバム」で終えた人生の一覧（称号・★・総合値・順位・いちばん輝いたステータス）と詳細（0〜30 歳の総合値のグラフ・2 歳ごとのストーリー・ゾーンとミッション・30 歳のランク）。DB の変更あり（`20261224000000_lives.sql`）。端末内で遊んでいるときも同じ形で残す。
+  - ステップ 3 も実装・公開済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・光のカーテン・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
 
-マイグレーションは `20261223000000_chance_and_mission.sql` まで Supabase で実行済み。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
+マイグレーションは `20261223000000_chance_and_mission.sql` まで Supabase で実行済み（`20261224000000_lives.sql` は未実行。実行してから push する）。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -74,6 +75,7 @@ src/
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知・プレミアム
     chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
+    album.ts     成長アルバム（LifeRecord・lifeRecordOf・30 歳から逆にたどる各年齢の軌跡 lifeTrack・並び albumOf）
     stage.ts     画面のステージ（stageOf・年代のステージ）、光のカーテンを出す回（curtainOf）、発展ビューの種類（developOf：PREMIUM ＞ ×3 ＞ ミッションの成否）と決めの文字
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ・背景・決め台詞。resultOf）
@@ -87,8 +89,8 @@ src/
   data/        データ取得・保存。外部の値は必ずここで検証してからドメイン型にする
     backend.ts         Backend（カテゴリ取得 + ゲーム保存の組）。Supabase／端末内を環境変数で選ぶ
     menuRepository.ts  カテゴリと項目の取得
-    gameRepository.ts  ゲーム状態の保存（Supabase 匿名サインイン／localStorage）
-    parseCategories.ts・parseGameState.ts  unknown を検証してドメイン型にする
+    gameRepository.ts  ゲーム状態とアルバムの保存（Supabase 匿名サインイン／localStorage。端末内ではスピンの記録とアルバムも別のキーに残す）
+    parseCategories.ts・parseGameState.ts・parseLife.ts  unknown を検証してドメイン型にする
     validate.ts        検証用の小さな関数
     sampleData.ts      初期データ（seed の元・DB 障害時の予備）
     seedSql.ts         seed SQL の生成
@@ -101,7 +103,7 @@ src/
   assets/art/  利用者のイラストの置き場所（README.md に名前・縦横比・大きさ）。表にない名前のファイルがあると artCatalog.test.ts が失敗する
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・光のカーテンの時刻も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・カーテン）・DevelopView は演出用。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・カーテン）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
   GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -133,10 +135,10 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・total・peer_rank（bigint）・finished_at。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
-- **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」。delete ポリシーは作らない。
-- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。
+- **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」、lives は「自分の行だけ select / insert」。delete ポリシーは作らない。
+- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。
 - スキーマ変更は `supabase/migrations/` に新しいファイル（`YYYYMMDDHHMMSS_説明.sql`）を追加する。
 - スロットの項目を変えるときは `src/data/sampleData.ts` を編集 → `npm run db:seed`。`seed.sql` がずれているとテストが失敗する。
 - 手順の詳細: [docs/supabase-setup.md](docs/supabase-setup.md)

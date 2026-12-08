@@ -1485,3 +1485,66 @@ describe('女の子のイラスト（full：発展ビューと光のカーテン
     expect(headerChara()).toHaveAttribute('data-art', 'chara-2-elementary');
   });
 });
+
+describe('成長アルバム（第 7 週 ステップ 4 の受入基準）', () => {
+  const albumButton = () => screen.getByRole('button', { name: '📖 アルバム' });
+
+  it('まだ 1 回もゴールしていなければ「30歳まで育てると、ここに人生が残ります」。「◀ ゲームに戻る」で戻る', async () => {
+    const { user } = await setup();
+    await user.click(albumButton());
+    expect(await screen.findByTestId('album-empty')).toHaveTextContent('30歳まで育てると、ここに人生が残ります');
+    expect(screen.queryByRole('button', { name: '回す' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '◀ ゲームに戻る' }));
+    expect(spinButton()).toBeInTheDocument();
+  });
+
+  it('ゴールした人生がアルバムに残り、詳細で 0〜30 歳の推移と 2 歳ごとのストーリーが見られる。始め直しても、読み込み直しても残る', async () => {
+    const storage = memoryStorage();
+    const first = await setup(fakeSupabase(storage));
+    await spinTimes(first.user, 15);
+    const title = screen.getByTestId('final-title').textContent ?? '';
+    const stars = screen.getByTestId('stars').getAttribute('aria-label') ?? '';
+
+    // ゴールしたまま始め直していない人生も、いちばん上に出る
+    await first.user.click(albumButton());
+    const card = await screen.findByRole('button', { name: /^1周目の人生：/ });
+    expect(card).toHaveAccessibleName(`1周目の人生：${title} ${stars.replace('評価 ', '')}（くわしく見る）`);
+    expect(card).toHaveTextContent('ゴールしたばかり');
+    await first.user.click(screen.getByRole('button', { name: '◀ ゲームに戻る' }));
+
+    await first.user.click(screen.getByRole('button', { name: '👶 もう一度人生を始める' }));
+    expect(screen.getByTestId('period')).toHaveTextContent('0歳（乳幼児）');
+    first.unmount();
+
+    // 読み込み直しても残る
+    const second = await setup(fakeSupabase(storage));
+    await second.user.click(albumButton());
+    const saved = await screen.findByRole('button', { name: /^1周目の人生：/ });
+    expect(saved).not.toHaveTextContent('ゴールしたばかり');
+    expect(saved).toHaveTextContent(/\d{4}\/\d{1,2}\/\d{1,2}/);
+    expect(saved).toHaveTextContent('同世代41億人中');
+
+    await second.user.click(saved);
+    const steps = await screen.findAllByTestId('life-step');
+    expect(steps).toHaveLength(15);
+    expect(steps[0]).toHaveTextContent('2歳（乳幼児）');
+    expect(steps[2]).toHaveTextContent('6歳（小学生）');
+    expect(steps[14]).toHaveTextContent('30歳（社会人）');
+    expect(screen.getByRole('img', { name: /^総合垢抜け値の推移：0歳 [\d,]+ → 30歳 [\d,]+$/ })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '2歳ごとの成長' })).toHaveTextContent('🎉 ミッション達成 +15');
+    expect(screen.getByRole('region', { name: '30歳のステータス' })).toHaveTextContent('得意');
+
+    await second.user.click(screen.getByRole('button', { name: '◀ アルバムに戻る' }));
+    expect(screen.getByRole('list', { name: 'アルバム' })).toBeInTheDocument();
+  }, 30_000);
+
+  it('アルバムを読み込めなかったら、エラーを出す（ゲームには戻れる）', async () => {
+    const base = fakeSupabase();
+    const broken: Backend = { ...base, game: { ...base.game, loadAlbum: () => Promise.reject(new Error('通信エラー')) } };
+    const { user } = await setup(broken);
+    await user.click(albumButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('アルバムを読み込めませんでした：通信エラー');
+    await user.click(screen.getByRole('button', { name: '◀ ゲームに戻る' }));
+    expect(spinButton()).toBeInTheDocument();
+  });
+});

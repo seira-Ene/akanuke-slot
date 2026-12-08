@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { revealDelay, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
+import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
+import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
 import { charaArt, cutInArt, NO_ART, resultArt, type ArtCatalog } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
 import { DevelopView, type DevelopPhase } from './components/DevelopView';
 import { HeartLamp } from './components/HeartLamp';
+import { LifeDetail } from './components/LifeDetail';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
@@ -70,6 +73,14 @@ interface Props {
   /** 女の子のイラスト（src/assets/art/ に置かれた画像）。省略時は画像なし（絵文字） */
   art?: ArtCatalog;
 }
+
+/** 成長アルバムの画面（closed：ゲームの画面） */
+type Album =
+  | { status: 'closed' }
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'list'; lives: readonly LifeRecord[] }
+  | { status: 'detail'; lives: readonly LifeRecord[]; life: LifeRecord; track: LifeTrack | null; error: string | null };
 
 /** 「コピーしました！」を出している長さ（ミリ秒） */
 const COPY_STATUS_MS = 2000;
@@ -258,6 +269,7 @@ export function GameScreen({
   /** 「コピーしました！」を消すタイマー */
   const copyTimer = useRef<number | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [album, setAlbum] = useState<Album>({ status: 'closed' });
   /** 直前のスピン前の総合値と順位（この画面で回したときだけ。差分表示用） */
   const [previous, setPrevious] = useState<{
     total: number;
@@ -698,13 +710,46 @@ export function GameScreen({
     }
   }
 
+  /** アルバムを開く（演出の途中なら飛ばしてから）。ゴールしたまま始め直していない人生も、いちばん上に出す */
+  async function openAlbum() {
+    if (busy) return;
+    skipShow();
+    setAlbum({ status: 'loading' });
+    try {
+      const saved = await active.game.loadAlbum();
+      const currentLife = goal ? lifeRecordOf(current, resultOf(current, categories), null) : null;
+      setAlbum({ status: 'list', lives: albumOf(saved, currentLife) });
+    } catch (e) {
+      setAlbum({ status: 'error', message: errorMessage(e) });
+    }
+  }
+
+  /** 人生の詳細：その周のスピンの記録から、各年齢の軌跡を作る */
+  async function openLife(lives: readonly LifeRecord[], life: LifeRecord) {
+    setAlbum({ status: 'detail', lives, life, track: null, error: null });
+    // 読み込みの間に別の人生を開いていたら、結果は捨てる
+    const isThis = (a: Album): a is Extract<Album, { status: 'detail' }> => a.status === 'detail' && a.life.cycle === life.cycle;
+    try {
+      const spins = await active.game.loadSpins(life.cycle);
+      const track = lifeTrack(
+        life.stats,
+        spins,
+        categories.map((c) => c.id),
+      );
+      setAlbum((a) => (isThis(a) ? { ...a, track } : a));
+    } catch (e) {
+      setAlbum((a) => (isThis(a) ? { ...a, track: { startTotal: null, steps: [] }, error: errorMessage(e) } : a));
+    }
+  }
+
   async function handleRestart() {
     if (busy || !goal) return;
     setBusy(true);
     setOpError(null);
     try {
       const next = restart(current, rng);
-      await active.game.startNewCycle(next);
+      // 終えた人生をアルバムに残してから、次の人生を始める（1 つのトランザクション）
+      await active.game.startNewCycle(next, lifeRecordOf(current, resultOf(current, categories), null));
       clearTimers();
       setGame(next);
       setShow(null);
@@ -716,6 +761,58 @@ export function GameScreen({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (album.status !== 'closed') {
+    const back =
+      album.status === 'detail' ? (
+        <button
+          type="button"
+          onClick={() => setAlbum({ status: 'list', lives: album.lives })}
+          className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft ring-1 ring-white/15"
+        >
+          ◀ アルバムに戻る
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAlbum({ status: 'closed' })}
+          className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft ring-1 ring-white/15"
+        >
+          ◀ ゲームに戻る
+        </button>
+      );
+    return (
+      <Shell stage={lifeStageIdOf(current.turn)} toggle={toggle}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-ink">📖 成長アルバム</h2>
+          {back}
+        </div>
+        {album.status === 'loading' && (
+          <p role="status" className="text-center text-sm text-ink-soft">
+            アルバムを読み込み中…
+          </p>
+        )}
+        {album.status === 'error' && (
+          <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
+            アルバムを読み込めませんでした：{album.message}
+          </p>
+        )}
+        {album.status === 'list' && (
+          <AlbumView lives={album.lives} categories={categories} art={art} onOpen={(life) => void openLife(album.lives, life)} />
+        )}
+        {album.status === 'detail' && (
+          <>
+            {album.error && (
+              <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
+                成長の記録を読み込めませんでした：{album.error}
+              </p>
+            )}
+            <LifeDetail life={album.life} categories={categories} track={album.track} art={art} />
+          </>
+        )}
+      </Shell>
+    );
   }
 
   const rank = peerRank(total, current.turn);
@@ -747,7 +844,19 @@ export function GameScreen({
   return (
     <Shell
       stage={stage}
-      toggle={toggle}
+      toggle={
+        <>
+          <button
+            type="button"
+            onClick={() => void openAlbum()}
+            disabled={busy}
+            className="rounded-full bg-night-800 px-3 py-1.5 text-xs font-extrabold text-amber-200 shadow-[0_2px_8px_rgba(0,0,0,0.3)] ring-1 ring-amber-300/40 disabled:opacity-50"
+          >
+            📖 アルバム
+          </button>
+          {toggle}
+        </>
+      }
       shake={show?.shake ?? false}
       lamp={show?.presentation.lamp ?? false}
       overlay={

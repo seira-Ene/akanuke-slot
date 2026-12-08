@@ -88,6 +88,9 @@ VITE_SUPABASE_ANON_KEY=（anon public キー）
    ```
 
    `players` と `spins` に select / insert / update の 3 つずつ（`authenticated` のみ）、delete がないこと。
+   `lives`（第 7 週の成長アルバム）は select / insert の 2 つだけ（`authenticated` のみ）で、update・delete がないこと。
+4. 第 7 週から：通常のウィンドウで 30 歳まで回して「もう一度人生を始める」を押し、「📖 アルバム」に 1 周目が出ることを確認する。
+   シークレットウィンドウの「📖 アルバム」には、その人生が出ない（自分の人生しか見えない）ことを確認する。
 
 ## 6. スロットの項目を変えたいとき
 

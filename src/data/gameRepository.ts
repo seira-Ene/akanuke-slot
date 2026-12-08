@@ -1,13 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { LifeRecord } from '../domain/album';
 import { ageOf } from '../domain/life';
-import type { GameState } from '../domain/types';
+import type { GameState, SpinRecord } from '../domain/types';
 import { parseGameState } from './parseGameState';
-import { isRecord } from './validate';
+import { parseLifeRecord, parseLifeSpin } from './parseLife';
+import { isRecord, requireInt } from './validate';
 
 /**
  * ゲームの状態の保存先。
  * - saveSpin(next)：next.lastSpin を新しいスピンとして記録し、状態を next にする（保存済みの turn が next.turn - 1 のときだけ成功）
- * - startNewCycle(next)：30 歳のゴール後に、もう一度人生を始める。状態を next（次の周の新しいゲーム）にする（保存済みの周が next.cycle - 1 のときだけ成功）
+ * - startNewCycle(next, life)：30 歳のゴール後に、終えた人生（life）をアルバムに残してから、もう一度人生を始める。
+ *   状態を next（次の周の新しいゲーム）にする（保存済みの周が next.cycle - 1 のときだけ成功）。life.finishedAt は保存先が今の日時にする
+ * - loadAlbum()：アルバムに残した人生（新しい周が先）。loadSpins(cycle)：その周のスピンの記録（turn の順）
  */
 export interface GameRepository {
   /** まだ遊んでいなければ null */
@@ -15,7 +19,15 @@ export interface GameRepository {
   /** まだなければ作る。既にあれば何もしない（同時に 2 回呼ばれても安全なように） */
   create(state: GameState): Promise<void>;
   saveSpin(next: GameState): Promise<void>;
-  startNewCycle(next: GameState): Promise<void>;
+  startNewCycle(next: GameState, life: LifeRecord): Promise<void>;
+  loadAlbum(): Promise<LifeRecord[]>;
+  loadSpins(cycle: number): Promise<SpinRecord[]>;
+}
+
+/** 終えた人生が、始め直す前の周のものか */
+function requireLifeOf(next: GameState, life: LifeRecord) {
+  if (life.cycle !== next.cycle - 1)
+    throw new Error(`アルバムに残す人生の周（${life.cycle}）が、始め直す前の周（${next.cycle - 1}）と一致しません`);
 }
 
 function requireLastSpin(next: GameState) {
@@ -33,7 +45,50 @@ export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
  */
 export const LOCAL_GAME_KEY = 'akanuke-slot:game:v3';
 
-export function createLocalGameRepository(storage: KeyValueStorage, key = LOCAL_GAME_KEY): GameRepository {
+/** 端末内のアルバムとスピンの記録は、ゲームのキーのうしろに付けたキーに置く */
+export const livesKeyOf = (key: string) => `${key}:lives`;
+export const spinsKeyOf = (key: string) => `${key}:spins`;
+
+/** JSON の配列を読み、壊れていたら空、壊れた要素は飛ばす */
+function readList<T>(storage: KeyValueStorage, key: string, parse: (raw: unknown) => T): T[] {
+  const raw = storage.getItem(key);
+  if (raw === null) return [];
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  const out: T[] = [];
+  for (const item of list) {
+    try {
+      out.push(parse(item));
+    } catch {
+      // 壊れた要素は読まない
+    }
+  }
+  return out;
+}
+
+/** 端末内に残すスピンの記録（どの周か＋スピン） */
+interface LocalSpin {
+  readonly cycle: number;
+  readonly spin: SpinRecord;
+}
+
+function parseLocalSpin(raw: unknown): LocalSpin {
+  if (!isRecord(raw)) throw new Error('spin がオブジェクトではありません');
+  return { cycle: requireInt(raw.cycle, 'spin.cycle', 0, 1_000_000), spin: parseLifeSpin(raw.spin) };
+}
+
+export function createLocalGameRepository(
+  storage: KeyValueStorage,
+  key = LOCAL_GAME_KEY,
+  now: () => Date = () => new Date(),
+): GameRepository {
+  const livesKey = livesKeyOf(key);
+  const spinsKey = spinsKeyOf(key);
   function read(): GameState | null {
     const raw = storage.getItem(key);
     if (raw === null) return null;
@@ -61,15 +116,36 @@ export function createLocalGameRepository(storage: KeyValueStorage, key = LOCAL_
         return Promise.reject(new Error('ターンが一致しません（別のタブで回した可能性があります）'));
       }
       write(next);
+      // アルバムの軌跡のために、スピンの記録も残す（同じ周・同じ回の古い記録は置きかえる）
+      const spin = requireLastSpin(next);
+      const spins = readList(storage, spinsKey, parseLocalSpin).filter((s) => !(s.cycle === next.cycle && s.spin.turn === spin.turn));
+      storage.setItem(spinsKey, JSON.stringify([...spins, { cycle: next.cycle, spin }]));
       return Promise.resolve();
     },
-    startNewCycle(next) {
+    startNewCycle(next, life) {
       const current = read();
       if (current === null || current.cycle !== next.cycle - 1) {
         return Promise.reject(new Error('周が一致しません（別のタブで人生を始め直した可能性があります）'));
       }
+      try {
+        requireLifeOf(next, life);
+      } catch (e) {
+        return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+      }
+      const lives = readList(storage, livesKey, (raw) => parseLifeRecord(raw)).filter((l) => l.cycle !== life.cycle);
+      storage.setItem(livesKey, JSON.stringify([...lives, { ...life, finishedAt: now().toISOString() }]));
       write(next);
       return Promise.resolve();
+    },
+    loadAlbum() {
+      const lives = readList(storage, livesKey, (raw) => parseLifeRecord(raw));
+      return Promise.resolve(lives.sort((a, b) => b.cycle - a.cycle));
+    },
+    loadSpins(cycle) {
+      const spins = readList(storage, spinsKey, parseLocalSpin)
+        .filter((s) => s.cycle === cycle)
+        .map((s) => s.spin);
+      return Promise.resolve(spins.sort((a, b) => a.turn - b.turn));
     },
   };
 }
@@ -120,10 +196,12 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
     async create(state) {
       await ensureSignedIn();
       // id は DB 側の既定値 auth.uid()。既にあれば何もしない
-      const { error } = await client.from('players').upsert(
-        { cycle: state.cycle, turn: state.turn, age: ageOf(state.turn), stats: state.stats, strong: state.strong, weak: state.weak },
-        { onConflict: 'id', ignoreDuplicates: true },
-      );
+      const { error } = await client
+        .from('players')
+        .upsert(
+          { cycle: state.cycle, turn: state.turn, age: ageOf(state.turn), stats: state.stats, strong: state.strong, weak: state.weak },
+          { onConflict: 'id', ignoreDuplicates: true },
+        );
       if (error) throw new Error(`プレイヤーの作成に失敗しました: ${error.message}`);
     },
 
@@ -144,15 +222,65 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       if (error) throw new Error(`スピンの保存に失敗しました: ${error.message}`);
     },
 
-    async startNewCycle(next) {
-      const { error } = await client.rpc('start_new_cycle', {
-        p_expected_cycle: next.cycle - 1,
-        p_stats: next.stats,
-        p_strong: next.strong,
-        p_weak: next.weak,
-      });
+    async startNewCycle(next, life) {
+      const { error } = await client.rpc('start_new_cycle', startNewCycleArgs(next, life));
       if (error) throw new Error(`人生を始め直すときの保存に失敗しました: ${error.message}`);
     },
+
+    async loadAlbum() {
+      await ensureSignedIn();
+      const res = await client
+        .from('lives')
+        .select('cycle, stats, strong, weak, title, stars, total, peer_rank, finished_at')
+        .order('cycle', { ascending: false });
+      if (res.error) throw new Error(`アルバムの取得に失敗しました: ${res.error.message}`);
+      return res.data.map((row, i) => parseLifeRecord(lifeRowToRecord(row), `lives[${i}]`));
+    },
+
+    async loadSpins(cycle) {
+      await ensureSignedIn();
+      const res = await client
+        .from('spins')
+        .select('turn, gains, chance, bonus, mission_result')
+        .eq('cycle', cycle)
+        .order('turn', { ascending: true });
+      if (res.error) throw new Error(`スピンの記録の取得に失敗しました: ${res.error.message}`);
+      return res.data.map((row, i) => parseLifeSpin(spinRowToRecord(row), `spins[${i}]`));
+    },
+  };
+}
+
+/**
+ * start_new_cycle に渡す引数。終えた人生のステータス・得意・苦手は DB が players の今の行から写すので、
+ * ここで渡すのはアプリが計算した称号・★・総合値・順位だけ
+ */
+export function startNewCycleArgs(next: GameState, life: LifeRecord) {
+  requireLifeOf(next, life);
+  return {
+    p_expected_cycle: next.cycle - 1,
+    p_stats: next.stats,
+    p_strong: next.strong,
+    p_weak: next.weak,
+    p_title: life.title,
+    p_stars: life.stars,
+    p_total: life.total,
+    p_peer_rank: life.peerRank,
+  };
+}
+
+/** lives の行を LifeRecord の形にする。中身の検証は parseLifeRecord が行う */
+export function lifeRowToRecord(row: unknown): unknown {
+  const r = toRecord(row);
+  return {
+    cycle: r.cycle,
+    stats: r.stats,
+    strong: r.strong,
+    weak: r.weak,
+    title: r.title,
+    stars: r.stars,
+    total: r.total,
+    peerRank: r.peer_rank,
+    finishedAt: r.finished_at,
   };
 }
 

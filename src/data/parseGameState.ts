@@ -101,10 +101,10 @@ export function parseGains(raw: unknown, where: string): SpinGains {
   });
 }
 
-function parseSpinRecord(raw: unknown): SpinRecord {
-  const where = 'state.lastSpin';
+export function parseSpinRecord(raw: unknown, where = 'state.lastSpin'): SpinRecord {
   if (!isRecord(raw)) throw new Error(`${where} がオブジェクトではありません`);
-  const missionResult = raw.missionResult === null || raw.missionResult === undefined ? null : MISSION_RESULTS.find((r) => r === raw.missionResult);
+  const missionResult =
+    raw.missionResult === null || raw.missionResult === undefined ? null : MISSION_RESULTS.find((r) => r === raw.missionResult);
   if (missionResult === undefined) throw new Error(`${where}.missionResult が不正です`);
   return {
     turn: requireInt(raw.turn, `${where}.turn`, 0, MAX_TURN),
@@ -116,7 +116,7 @@ function parseSpinRecord(raw: unknown): SpinRecord {
   };
 }
 
-function requireStatId(v: unknown, where: string): StatId {
+export function requireStatId(v: unknown, where: string): StatId {
   if (!isStatId(v)) throw new Error(`${where} が未知のカテゴリです`);
   return v;
 }

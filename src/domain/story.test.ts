@@ -26,17 +26,31 @@ describe('lifeStory', () => {
     expect(lifeStory(top('fashion'), STAT_IDS, 6).text).toBe('6歳：お気に入りの服を自分で選んで、おしゃれの楽しさを知った！');
     expect(lifeStory(top('hair'), STAT_IDS, 16).text).toBe('16歳：ヘアアレンジや眉メイクを研究して、クラスの視線を集めた！');
     expect(lifeStory(top('lifestyle'), STAT_IDS, 24).text).toBe('24歳：仕事も自分磨きも充実し、洗練された大人の雰囲気に！');
-    expect(lifeStory(top('body'), STAT_IDS, 2)).toEqual({ statId: 'body', text: `2歳：${STORIES.baby.body[0]}` });
+    expect(lifeStory(top('body'), STAT_IDS, 2)).toEqual({
+      statId: 'body',
+      line: STORIES.baby.body[0],
+      text: `2歳：${STORIES.baby.body[0]}`,
+    });
   });
 
   it('年代の区切り：2〜4 歳は乳幼児、6〜10 歳は小学生、12〜16 歳は中高生、18〜20 歳は大学生、22 歳から社会人', () => {
     const eras = AGES.map((a) => storyEraOf(a).id);
     expect(eras).toEqual([
-      'baby', 'baby',
-      'child', 'child', 'child',
-      'teen', 'teen', 'teen',
-      'college', 'college',
-      'adult', 'adult', 'adult', 'adult', 'adult',
+      'baby',
+      'baby',
+      'child',
+      'child',
+      'child',
+      'teen',
+      'teen',
+      'teen',
+      'college',
+      'college',
+      'adult',
+      'adult',
+      'adult',
+      'adult',
+      'adult',
     ]);
   });
 
