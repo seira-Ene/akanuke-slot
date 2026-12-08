@@ -1,6 +1,6 @@
 import type { Rarity } from '../domain/types';
 import { BGM_LOOP_DURATION, bgmLoopNotes } from './bgm';
-import { cutInNotes, revealDelay, revealNotes, spinStartNotes, toggleOnNotes, type Note } from './schedule';
+import { cueNotes, cutInNotes, revealDelay, revealNotes, spinStartNotes, toggleOnNotes, type Cue, type Note } from './schedule';
 
 /** 画面から効果音・BGM を鳴らす窓口。テストでは呼ばれた内容を記録する偽物に差し替える */
 export interface SoundPlayer {
@@ -8,8 +8,13 @@ export interface SoundPlayer {
   unlock(): void;
   /** 「回す」を押したとき：スタート音とリール回転音 */
   startSpin(): void;
-  /** 結果を出すとき：6 マスの停止音（表示順のレアリティ）と、ランクアップならファンファーレ */
-  revealSpin(rarities: readonly Rarity[], rankUp: boolean): void;
+  /**
+   * 結果を出すとき：6 マスの停止音（表示順・止まった時点で見せるレアリティ）と、ランクアップならファンファーレ。
+   * delay は最初のマスが止まるまでの秒（省略時は「回す」からの経過時間で決める）
+   */
+  revealSpin(rarities: readonly Rarity[], rankUp: boolean, delay?: number): void;
+  /** 演出の合図（予告・キュイン・プレミアム・擬似連・昇格） */
+  cue(name: Cue): void;
   /** カットインが出たとき：爆発音とチャイム */
   cutIn(): void;
   /** 効果音を ON にしたとき */
@@ -24,6 +29,7 @@ export const silentSoundPlayer: SoundPlayer = {
   unlock() {},
   startSpin() {},
   revealSpin() {},
+  cue() {},
   cutIn() {},
   toggledOn() {},
   startBgm() {},
@@ -150,10 +156,17 @@ export function createWebAudioPlayer(): SoundPlayer {
       duck(1.6);
       playSe(spinStartNotes());
     },
-    revealSpin(rarities, rankUp) {
+    revealSpin(rarities, rankUp, delay) {
       if (ctx === null) return;
-      duck(rankUp ? 2.2 : 1.2);
-      playSe(revealNotes(rarities, rankUp, revealDelay(ctx.currentTime - spinStartedAt)));
+      const d = delay ?? revealDelay(ctx.currentTime - spinStartedAt);
+      duck(d + (rankUp ? 1.8 : 0.8));
+      playSe(revealNotes(rarities, rankUp, d));
+    },
+    cue(name) {
+      if (ctx === null) return;
+      const notes = cueNotes(name);
+      duck(Math.max(...notes.map((n) => n.at + n.dur)) + 0.3);
+      playSe(notes);
     },
     cutIn() {
       if (ctx === null) return;

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { revealDelay } from './audio/schedule';
+import { revealDelay, WHIRR_DURATION, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AudioToggle } from './components/AudioToggle';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
+import { HeartLamp } from './components/HeartLamp';
+import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
+import { SpinMarks } from './components/SpinMarks';
 import { PeriodHeader } from './components/PeriodHeader';
 import { ResultCard } from './components/ResultCard';
 import { SpinButton } from './components/SpinButton';
@@ -18,11 +21,12 @@ import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game'
 import { ageOf, debutOf } from './domain/life';
 import { requireGameCategories } from './domain/menu';
 import { toRank } from './domain/rank';
+import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presentation, type Pseudo } from './domain/presentation';
 import { peerRank } from './domain/ranking';
 import { resultOf } from './domain/result';
 import { lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type GameState, type Rng } from './domain/types';
-import { revealTimeline, type AnimationMode } from './effects/timeline';
+import { PREMIUM_DURATION, revealTimeline, type AnimationMode } from './effects/timeline';
 
 type Phase =
   | { status: 'loading' }
@@ -47,6 +51,8 @@ interface Props {
   settingsStorage?: KeyValueStorage | null;
   /** 演出の速さ。full：通常／instant：待たずにすぐ結果とお祝いを出す（自動テスト・視差効果を減らす設定） */
   animation?: AnimationMode;
+  /** 演出の抽選に使う乱数（結果の抽選とは別）。テストでは演出を固定するために差し替える */
+  effectRng?: Rng;
 }
 
 /** 回した回の演出の状態。時間割り（revealTimeline）に沿ってタイマーで進める */
@@ -58,30 +64,80 @@ interface Show extends SpinShow {
   readonly shake: boolean;
   readonly confetti: boolean;
   /** デビュー（ライフステージの節目）で進行バーを光らせる */
-  readonly flash: boolean;
+  readonly barFlash: boolean;
+  /** 👑 PREMIUM 確定!! を出している */
+  readonly premiumVisible: boolean;
+  /** 出している擬似連の帯（0 = なし） */
+  readonly pseudoStep: 0 | 2 | 3;
+  /** ここまでに出た擬似連の段数（しるしに出す） */
+  readonly pseudoReached: Pseudo;
+  /** 後告知の重ね表示：暗転（dark）→「昇格!!」（shown） */
+  readonly promote: 'none' | 'dark' | 'shown';
 }
 
-function rollingShow(before: GameState): Show {
+function rollingShow(before: GameState, presentation: Presentation): Show {
   return {
     before,
     saved: false,
     stopped: 0,
     celebrated: false,
     rankUps: [],
+    presentation,
+    promoted: false,
     seed: 0,
     cutIn: null,
     cutInVisible: false,
     shake: false,
     confetti: false,
-    flash: false,
+    barFlash: false,
+    premiumVisible: presentation.premium,
+    pseudoStep: 0,
+    pseudoReached: 1,
+    promote: 'none',
+  };
+}
+
+/** 残りの演出を飛ばした最終状態（全マスが本当のレアリティで止まり、重ねて出す演出は消す） */
+function finalShow(s: Show, panels: number): Show {
+  return {
+    ...s,
+    stopped: panels,
+    celebrated: true,
+    promoted: true,
+    premiumVisible: false,
+    pseudoStep: 0,
+    pseudoReached: s.presentation.pseudo,
+    promote: 'none',
+    cutInVisible: false,
+    shake: false,
+    confetti: false,
+    barFlash: false,
   };
 }
 
 /** 演出の途中か（スキップできるか） */
 function inProgress(show: Show | null, panels: number): boolean {
-  if (show === null || !show.saved) return false;
-  return show.stopped < panels || !show.celebrated || show.cutInVisible || show.shake || show.confetti || show.flash;
+  if (show === null) return false;
+  if (!show.saved) return show.premiumVisible;
+  return (
+    show.stopped < panels ||
+    !show.celebrated ||
+    show.premiumVisible ||
+    show.pseudoStep > 0 ||
+    show.promote !== 'none' ||
+    show.cutInVisible ||
+    show.shake ||
+    show.confetti ||
+    show.barFlash
+  );
 }
+
+const FLASH_CUE: Record<FlashColor, Cue> = {
+  blue: 'flash-blue',
+  yellow: 'flash-yellow',
+  red: 'flash-red',
+  rainbow: 'flash-rainbow',
+};
 
 /** 経過時間の計測用（クリックの処理の中だけで使う） */
 function nowSeconds(): number {
@@ -112,6 +168,7 @@ export function GameScreen({
   sound = silentSoundPlayer,
   settingsStorage = null,
   animation = 'full',
+  effectRng = Math.random,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
   const [game, setGame] = useState<GameState | null>(null);
@@ -120,6 +177,8 @@ export function GameScreen({
   const [show, setShow] = useState<Show | null>(null);
   /** 演出のタイマー。スキップ・次のスピン・画面を閉じたときに片づける */
   const timers = useRef<number[]>([]);
+  /** 保存が終わる前にスキップされたら true（保存が終わったらすぐ最終状態にする） */
+  const skipRequested = useRef(false);
   const [opError, setOpError] = useState<string | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   /** 直前のスピン前の総合値と順位（この画面で回したときだけ。差分表示用） */
@@ -144,19 +203,12 @@ export function GameScreen({
   /** 残りの演出を飛ばして、結果をすぐ出す */
   function skipShow() {
     clearTimers();
-    setShow((s) =>
-      s && s.saved
-        ? {
-            ...s,
-            stopped: STAT_IDS.length,
-            celebrated: true,
-            cutInVisible: false,
-            shake: false,
-            confetti: false,
-            flash: false,
-          }
-        : s,
-    );
+    skipRequested.current = true;
+    setShow((s) => {
+      if (s === null) return s;
+      // 保存中（プレミアムを出している間）なら、プレミアムだけ消して、保存が終わりしだい結果を出す
+      return s.saved ? finalShow(s, STAT_IDS.length) : { ...s, premiumVisible: false };
+    });
   }
 
   useEffect(() => {
@@ -278,19 +330,26 @@ export function GameScreen({
     if (busy || !canSpin(current)) return;
     // 前の回の演出が残っていれば飛ばして、そのまま次を回す
     clearTimers();
+    skipRequested.current = false;
     setBusy(true);
     setOpError(null);
-    setShow(rollingShow(current));
     const clickedAt = nowSeconds();
-    if (soundOn) {
-      // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
-      sound.unlock();
-      sound.startSpin();
-    }
     try {
+      // 先に結果を抽選し、結果に合わせて演出を選ぶ（演出は別の乱数なので結果に影響しない）
       const next = spin(current, rng);
+      const p = presentationOf(current, next, effectRng);
+      // 押した瞬間の演出（先バレ）：プレミアム／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
+      setShow(rollingShow(current, p));
+      if (soundOn) {
+        // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
+        sound.unlock();
+        sound.startSpin();
+        if (p.premium) sound.cue('premium');
+        else if (p.lamp) sound.cue('kyuin');
+        else if (p.flash) sound.cue(FLASH_CUE[p.flash]);
+      }
       await active.game.saveSpin(next);
-      const delay = revealDelay(nowSeconds() - clickedAt);
+      const delay = revealDelay(nowSeconds() - clickedAt, p.premium ? PREMIUM_DURATION : WHIRR_DURATION);
       setGame(next);
       setPrevious({ total, peerRank: peerRank(total, current.turn) });
       const last = next.lastSpin;
@@ -302,9 +361,17 @@ export function GameScreen({
       const rarities = categories.map((c) => last.gains[c.id].rarity);
       const cutIn = cutInOf(current, next, categories);
       const debut = debutOf(current.turn, next.turn);
+      const promote = hasPromotion(p);
+      const instant = animation === 'instant';
+      const t = revealTimeline(categories.length, delay, animation, { premium: p.premium, pseudo: p.pseudo, promote });
       if (soundOn) {
-        // カットインの回はファンファーレを鳴らさず、カットインの音だけにする
-        sound.revealSpin(rarities, rankUps.length > 0 && cutIn === null);
+        // 停止音は止まった時点で見せるレアリティで鳴らす（昇格は昇格の音で）。
+        // カットイン・プレミアム・昇格の回はファンファーレを鳴らさない（音が重ならないように）
+        sound.revealSpin(
+          categories.map((c) => shownRarity(p, last.gains, c.id)),
+          rankUps.length > 0 && cutIn === null && !p.premium && !promote,
+          instant ? undefined : t.stops[0],
+        );
       }
 
       const story = lifeStory(
@@ -337,19 +404,50 @@ export function GameScreen({
       }
       setLogs((prev) => [...prev, ...entries]);
 
-      // 演出：左から順に止まり、最後のマスのあとにお祝い（カットイン・シェイク・紙吹雪・バーの光・ランクアップ）
-      const t = revealTimeline(categories.length, delay, animation);
+      // 演出：（プレミアム）→ 擬似連 → 左から停止 →（後告知）→ お祝い（カットイン・シェイク・紙吹雪・バーの光・ランクアップ）
       const party = cutIn !== null || rarities.includes('rainbow');
-      setShow({
-        ...rollingShow(current),
+      const saved: Show = {
+        ...rollingShow(current, p),
         saved: true,
         rankUps,
         seed: next.cycle * 100 + next.turn,
         cutIn,
+        // instant では擬似連の帯を出さず、しるしだけ出す
+        pseudoReached: instant ? p.pseudo : 1,
+      };
+      if (skipRequested.current) {
+        // 保存中にスキップされていたら、待たずに最終状態
+        setShow(finalShow(saved, categories.length));
+        return;
+      }
+      setShow(saved);
+      if (p.premium) schedule(t.premiumEnd, () => setShow((s) => s && { ...s, premiumVisible: false }));
+      t.pseudoSteps.forEach((at, k) => {
+        const step = k === 0 ? 2 : 3;
+        schedule(at, () => {
+          setShow((s) => s && { ...s, pseudoStep: step, pseudoReached: step });
+          if (soundOn) sound.cue(step === 2 ? 'pseudo2' : 'pseudo3');
+        });
       });
       t.stops.forEach((at, i) => {
-        schedule(at, () => setShow((s) => s && { ...s, stopped: Math.max(s.stopped, i + 1) }));
+        schedule(at, () => setShow((s) => s && { ...s, stopped: Math.max(s.stopped, i + 1), pseudoStep: 0 }));
       });
+      const pr = t.promote;
+      if (pr) {
+        if (!instant) {
+          schedule(pr.start, () => {
+            setShow((s) => s && { ...s, promote: 'dark' });
+            if (soundOn) sound.cue('promote-dark');
+          });
+        }
+        schedule(pr.promoted, () => {
+          setShow((s) => s && { ...s, promote: 'shown', promoted: true });
+          if (soundOn) sound.cue('promote');
+        });
+        schedule(pr.end, () => setShow((s) => s && { ...s, promote: 'none' }));
+      }
+      // instant では重ねて出すのは 1 つだけ（プレミアム ＞ 昇格 ＞ カットイン）
+      const showCutIn = cutIn !== null && (!instant || (!p.premium && !promote));
       schedule(t.celebrate, () => {
         setShow(
           (s) =>
@@ -357,17 +455,18 @@ export function GameScreen({
               ...s,
               stopped: categories.length,
               celebrated: true,
-              cutInVisible: cutIn !== null,
+              promoted: true,
+              cutInVisible: showCutIn,
               shake: party,
               confetti: party,
-              flash: debut !== null,
+              barFlash: debut !== null,
             },
         );
-        if (cutIn && soundOn) sound.cutIn();
+        if (showCutIn && soundOn) sound.cutIn();
       });
       schedule(t.shakeEnd, () => setShow((s) => s && { ...s, shake: false }));
       schedule(t.cutInEnd, () => setShow((s) => s && { ...s, cutInVisible: false }));
-      schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, flash: false }));
+      schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, barFlash: false }));
     } catch (e) {
       setShow(null);
       setOpError(errorMessage(e));
@@ -404,14 +503,18 @@ export function GameScreen({
     <Shell
       toggle={toggle}
       shake={show?.shake ?? false}
+      lamp={show?.presentation.lamp ?? false}
       overlay={
         <>
           {show?.confetti && <Confetti seed={show.seed} />}
+          {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} />}
+          {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
+          {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}
           {show?.cutIn && show.cutInVisible && <CutInOverlay cutIn={show.cutIn} onSkip={skipShow} />}
         </>
       }
     >
-      <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.flash ?? false} />
+      <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} />
 
       {phase.notice && (
         <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
@@ -420,6 +523,17 @@ export function GameScreen({
       )}
 
       <StatGrid categories={categories} game={current} show={show} />
+      <div className="-my-1 flex min-h-6 items-center justify-center">
+        {show && (
+          <SpinMarks
+            flash={show.presentation.flash}
+            lamp={show.presentation.lamp}
+            premium={show.presentation.premium}
+            pseudo={show.pseudoReached}
+            promoted={show.promoted && hasPromotion(show.presentation)}
+          />
+        )}
+      </div>
 
       {showResult ? (
         <ResultCard result={resultOf(current, categories)} categories={categories} busy={busy} onRestart={() => void handleRestart()} />
@@ -462,11 +576,13 @@ interface ShellProps {
   children: React.ReactNode;
   toggle: React.ReactNode;
   shake?: boolean;
+  /** 先告知のハートランプが光っているか */
+  lamp?: boolean;
   /** 画面全体に重ねる演出（カットイン・紙吹雪）。シェイクの transform の影響を受けないよう main の外に置く */
   overlay?: React.ReactNode;
 }
 
-function Shell({ children, toggle, shake = false, overlay = null }: ShellProps) {
+function Shell({ children, toggle, shake = false, lamp = false, overlay = null }: ShellProps) {
   return (
     <>
       <main
@@ -476,9 +592,12 @@ function Shell({ children, toggle, shake = false, overlay = null }: ShellProps) 
         <div className="flex justify-end gap-2">{toggle}</div>
         <header className="-mt-2 text-center">
           <p className="text-xs font-extrabold tracking-wider text-pink-500">0歳から30歳まで、垢抜け人生シミュレーション</p>
-          <h1 className="bg-gradient-to-r from-pink-500 to-violet-400 bg-clip-text text-3xl font-extrabold text-transparent">
-            垢抜けスロット
-          </h1>
+          <div className="flex items-center justify-center gap-2">
+            <h1 className="bg-gradient-to-r from-pink-500 to-violet-400 bg-clip-text text-3xl font-extrabold text-transparent">
+              垢抜けスロット
+            </h1>
+            <HeartLamp lit={lamp} />
+          </div>
         </header>
         {children}
       </main>

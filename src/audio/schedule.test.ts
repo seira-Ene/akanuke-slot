@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rarity } from '../domain/types';
 import {
+  cueNotes,
   cutInNotes,
   fanfareNotes,
   revealDelay,
@@ -12,8 +13,10 @@ import {
   stopTime,
   toggleOnNotes,
   WHIRR_DURATION,
+  type Cue,
   type Note,
 } from './schedule';
+import { PREMIUM_DURATION, PSEUDO_STEP } from '../effects/timeline';
 
 const maxFreq = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.freq));
 const end = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.at + n.dur));
@@ -23,6 +26,11 @@ describe('音のタイミング', () => {
     expect(revealDelay(0)).toBeCloseTo(WHIRR_DURATION + STOP_LEAD);
     expect(revealDelay(0.1)).toBeCloseTo(WHIRR_DURATION - 0.1 + STOP_LEAD);
     expect(revealDelay(2)).toBeCloseTo(STOP_LEAD);
+  });
+
+  it('プレミアムの回は、プレミアムの演出が終わるまで止め始めない', () => {
+    expect(revealDelay(0.2, 1.5)).toBeCloseTo(1.3 + STOP_LEAD);
+    expect(revealDelay(2, 1.5)).toBeCloseTo(STOP_LEAD);
   });
 
   it('6 マスは STOP_INTERVAL ごとに左から順に止まる', () => {
@@ -75,6 +83,9 @@ describe('音の安全性', () => {
     ['ファンファーレ', fanfareNotes(0)],
     ['ON', toggleOnNotes()],
     ['カットイン', cutInNotes()],
+    ...(['flash-blue', 'flash-yellow', 'flash-red', 'flash-rainbow', 'kyuin', 'premium', 'pseudo2', 'pseudo3', 'promote-dark', 'promote'] as const).map(
+      (c): [string, Note[]] => [c, cueNotes(c)],
+    ),
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {
     for (const n of notes) {
       expect(n.freq).toBeGreaterThanOrEqual(20);
@@ -96,5 +107,34 @@ describe('カットインの音', () => {
     const chime = notes.filter((n) => n.type === 'triangle').map((n) => n.freq);
     expect(chime).toEqual([...chime].sort((a, b) => a - b));
     expect(Math.max(...notes.map((n) => n.at + n.dur))).toBeLessThanOrEqual(1.4);
+  });
+});
+
+describe('演出の合図の音', () => {
+  it('予告は 青 → 黄 → 赤 → 虹 の順に音数が増える', () => {
+    const counts = (['flash-blue', 'flash-yellow', 'flash-red', 'flash-rainbow'] as const satisfies readonly Cue[]).map((c) => cueNotes(c).length);
+    for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1] ?? Infinity);
+  });
+
+  it('キュイン音は高く滑り上がる', () => {
+    const [first] = cueNotes('kyuin');
+    expect(first?.slideTo).toBeGreaterThan(first?.freq ?? Infinity);
+  });
+
+  it('プレミアムの確定音は爆発音から始まり、プレミアムの演出の中に収まる', () => {
+    const notes = cueNotes('premium');
+    expect(notes[0]?.type).toBe('noise');
+    expect(end(notes)).toBeLessThanOrEqual(PREMIUM_DURATION);
+  });
+
+  it('擬似連は ×3 のほうが高く、1 段の長さに収まる', () => {
+    expect(maxFreq(cueNotes('pseudo3'))).toBeGreaterThan(maxFreq(cueNotes('pseudo2')));
+    expect(end(cueNotes('pseudo3'))).toBeLessThanOrEqual(PSEUDO_STEP);
+  });
+
+  it('昇格は暗転の低い音のあとに、はじける音と駆け上がるアルペジオ', () => {
+    expect(maxFreq(cueNotes('promote-dark'))).toBeLessThan(300);
+    const up = cueNotes('promote').filter((n) => n.type === 'triangle').map((n) => n.freq);
+    expect(up).toEqual([...up].sort((a, b) => a - b));
   });
 });

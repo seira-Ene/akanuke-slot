@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { STOP_INTERVAL, stopTime } from '../audio/schedule';
+import { STOP_INTERVAL, STOP_LEAD, stopTime } from '../audio/schedule';
 import { CONFETTI_COLORS, confettiPieces } from './confetti';
-import { CELEBRATE_LEAD, CONFETTI_DURATION, CUT_IN_DURATION, revealTimeline, SHAKE_DURATION } from './timeline';
+import {
+  CELEBRATE_LEAD,
+  CONFETTI_DURATION,
+  CUT_IN_DURATION,
+  PREMIUM_DURATION,
+  PROMOTE_DARK,
+  PROMOTE_LEAD,
+  PROMOTE_SHOW,
+  PSEUDO_STEP,
+  revealTimeline,
+  SHAKE_DURATION,
+} from './timeline';
 
 describe('revealTimeline（演出の時間割り）', () => {
   it('full：停止音と同じ時刻に左から 1 マスずつ止まり、最後のマスのあとにお祝い', () => {
@@ -18,6 +29,39 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect(t.shakeEnd).toBe(SHAKE_DURATION);
     expect(t.cutInEnd).toBe(CUT_IN_DURATION);
     expect(t.confettiEnd).toBe(CONFETTI_DURATION);
+  });
+
+  it('擬似連：1 段ごとに帯を出して、止まり始めが PSEUDO_STEP ずつ遅れる', () => {
+    const plain = revealTimeline(6, 0.3, 'full');
+    const x3 = revealTimeline(6, 0.3, 'full', { premium: false, pseudo: 3, promote: false });
+    expect(plain.pseudoSteps).toEqual([]);
+    expect(x3.pseudoSteps).toEqual([0.3, 0.3 + PSEUDO_STEP]);
+    expect((x3.stops[0] ?? 0) - (plain.stops[0] ?? 0)).toBeCloseTo(2 * PSEUDO_STEP);
+    expect(x3.celebrate - plain.celebrate).toBeCloseTo(2 * PSEUDO_STEP);
+  });
+
+  it('後告知：最後のマスのあとに暗転 → 昇格 → 「昇格!!」が終わってからお祝い', () => {
+    const t = revealTimeline(6, 0.3, 'full', { premium: false, pseudo: 1, promote: true });
+    const last = t.stops[5] ?? 0;
+    expect(t.promote?.start).toBeCloseTo(last + PROMOTE_LEAD);
+    expect(t.promote?.promoted).toBeCloseTo(last + PROMOTE_LEAD + PROMOTE_DARK);
+    expect(t.promote?.end).toBeCloseTo(last + PROMOTE_LEAD + PROMOTE_DARK + PROMOTE_SHOW);
+    expect(t.celebrate).toBeCloseTo(t.promote?.end ?? 0);
+  });
+
+  it('プレミアム：止まり始める直前（delay − STOP_LEAD）まで出す', () => {
+    const t = revealTimeline(6, 1.2, 'full', { premium: true, pseudo: 1, promote: false });
+    expect(t.premiumEnd).toBeCloseTo(1.2 - STOP_LEAD);
+    expect(revealTimeline(6, 1.2, 'full').premiumEnd).toBe(0);
+  });
+
+  it('instant：擬似連の帯は出さず、プレミアム・昇格は時刻 0 から決まった長さだけ出す', () => {
+    const t = revealTimeline(6, 0.3, 'instant', { premium: true, pseudo: 3, promote: true });
+    expect(t.pseudoSteps).toEqual([]);
+    expect(t.stops.every((s) => s === 0)).toBe(true);
+    expect(t.premiumEnd).toBe(PREMIUM_DURATION);
+    expect(t.promote).toEqual({ start: 0, promoted: 0, end: PROMOTE_SHOW });
+    expect(t.celebrate).toBe(0);
   });
 
   it('カットインは約 1.2 秒、シェイクはそれより短く、紙吹雪はそれより長い', () => {

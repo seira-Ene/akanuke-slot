@@ -1,5 +1,7 @@
 // バランス確認（npm run sim [人数]）：0 歳から 30 歳（15 回）までの成長・ランク・同世代順位を表示する
+import { newGame, spin } from '../src/domain/game';
 import { ageOf, GOAL_TURN, MILESTONE_AGES } from '../src/domain/life';
+import { FLASH_COLORS, hasPromotion, presentationOf, type Presentation } from '../src/domain/presentation';
 import { RANKS } from '../src/domain/rank';
 import { peerRank } from '../src/domain/ranking';
 import { median, quantile, simulatePlayer } from '../src/domain/simulate';
@@ -34,3 +36,27 @@ for (const kind of ['rankS', 'rainbow', 'bigGain'] as const) {
   console.log(`  ${kind}: 1周あたり平均 ${(runs.reduce((n, r) => n + r.cutIns.filter((k) => k === kind).length, 0) / players).toFixed(2)} 回`);
 }
 console.log(`★の分布: ${[5, 4, 3, 2, 1].map((s) => `★${s} ${runs.filter((r) => r.stars === s).length}`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`);
+
+// スロットの期待度演出：出現率と信頼度（虹 2 マス以上だった割合）
+{
+  const lives = players;
+  const samples: { p: Presentation; rainbows: number }[] = [];
+  for (let n = 0; n < lives; n++) {
+    let state = newGame(Math.random);
+    while (state.turn < GOAL_TURN) {
+      const next = spin(state, Math.random);
+      const gains = next.lastSpin?.gains;
+      samples.push({ p: presentationOf(state, next, Math.random), rainbows: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'rainbow').length : 0 });
+      state = next;
+    }
+  }
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const of = (f: (s: (typeof samples)[number]) => boolean) => samples.filter(f);
+  const report = (label: string, xs: typeof samples) =>
+    `${label} ${pct(xs.length / samples.length)}（信頼度 ${xs.length ? pct(xs.filter((s) => s.rainbows >= 2).length / xs.length) : '-'}）`;
+  console.log(`\n演出（${samples.length} スピン）`);
+  console.log(`  予告: ${FLASH_COLORS.map((c) => report(c, of((s) => s.p.flash === c))).join(' / ')}`);
+  console.log(`  擬似連: ${report('×2', of((s) => s.p.pseudo === 2))} / ${report('×3', of((s) => s.p.pseudo === 3))}`);
+  console.log(`  ${report('先告知', of((s) => s.p.lamp))} / ${report('後告知', of((s) => hasPromotion(s.p)))} / ${report('プレミアム', of((s) => s.p.premium))}`);
+  console.log(`  1 人生あたり: プレミアム ${(of((s) => s.p.premium).length / lives).toFixed(3)} 回`);
+}

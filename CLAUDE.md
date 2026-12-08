@@ -32,6 +32,10 @@
   - ライフステージの節目のデビューイベント（進行バーが光り、ログにカード）。
   - 30 歳の金枠リザルト（最終称号・★・30 年の振り返り）。
   - 演出は「演出スキップ ▶▶」・カットインのタップ・次の「回す」で飛ばせる。DB の変更はなし。
+- 第 6 週の本体（変更計画書: [docs/plans/week06-slot-presentation.md](docs/plans/week06-slot-presentation.md)）：スロットの期待度演出。
+  - ステップ 1 は実装済み：予告フラッシュ・ナビ・擬似連・ハートランプの先告知・昇格の後告知・PREMIUM。
+  - ステップ 2 は前兆・チャンスゾーン・特別ミッションで、DB の変更あり。push する前に、利用者が Supabase でマイグレーションを実行する。
+  - ステップ 3 はリザルトの背景と決め台詞。
 
 公開時は、先に Supabase で未実行のマイグレーション（`20261221000000_four_year_cycle.sql` → `20261222000000_life_age.sql`）を実行する。第 5 週以降の予定は docs/plan.md。
 
@@ -61,6 +65,7 @@ src/
     story.ts     いちばん伸びたステータス（topGainStat）と、年代ごとの成長ストーリー（lifeStory）
     life.ts      turn → 年齢・ライフステージ・ゴール（ageOf / toPeriod）。1 回転 = 2 歳、15 回で 30 歳ゴール。節目のデビュー（debutOf）
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
+    presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知・プレミアム
     result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ。resultOf）
     ranking.ts   同世代順位（正規分布モデル）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
@@ -81,7 +86,7 @@ src/
     soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版（効果音の間は BGM を下げる）、テスト用の無音版
     soundSetting.ts 効果音・BGM の ON / OFF の保存（localStorage）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard は演出用
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays は演出用
   GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -97,6 +102,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - 保存は「保存が成功してから画面の状態を進める」。失敗したらエラーを表示して状態は進めない。
 - 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。BGM は画面の最初のクリック（キャプチャ）か BGM ボタンで流し始める。音の内容（音程・タイミング）を変えるときは `schedule.ts`・`bgm.ts` を直し、それぞれのテストで確かめる。BGM の 1 音は効果音の主な音より小さくする（`bgm.test.ts`）。
 - 演出（リール・カットイン・紙吹雪など）は `GameScreen` が `revealTimeline` の時刻どおりにタイマーで進める。タイマーはスキップ・次のスピン・アンマウントで必ず片づける。`animation` は `full`（通常）／`instant`（待ちなし。自動テストと「視差効果を減らす」設定の利用者）。画面テストは `instant` で書き、時間の流れは偽のタイマー（`vi.useFakeTimers`）で `full` を確かめる。カットイン・紙吹雪のような画面全体に重ねる要素は、シェイク（transform）の影響を受けないよう `<main>` の外に置く。アニメーションは `src/index.css` の `@theme` に `--animate-*` として定義する（使われない `@keyframes` は出力されないので、変数から参照しないものは `@theme` の外に書く）。
+- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`、演出は結果を見て `presentationOf(before, after, effectRng)` で選ぶ（別の乱数なので結果に影響しない）。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 23 個を決まった順に使う）。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
 - バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる 等）を満たすこと。**
 

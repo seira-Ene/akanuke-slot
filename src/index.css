@@ -23,6 +23,70 @@
   --animate-cutin-text: cutin-text 1.2s cubic-bezier(0.2, 1.5, 0.4, 1) both;
   /* デビューで進行バーが光る */
   --animate-milestone: milestone 0.8s ease-in-out 3;
+  /* 予告フラッシュ（6 マスの枠。色は .yokoku-* の --yokoku） */
+  --animate-yokoku: yokoku 0.45s ease-in-out infinite;
+  /* 先告知のハートランプ */
+  --animate-lamp: lamp 0.9s ease-in-out infinite;
+  /* 擬似連の帯（×2・×3） */
+  --animate-pseudo: pseudo 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  /* 昇格したマス */
+  --animate-promote: promote 0.8s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+
+  @keyframes yokoku {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 2px var(--yokoku),
+        0 0 8px 0 var(--yokoku);
+    }
+    50% {
+      box-shadow:
+        0 0 0 4px var(--yokoku),
+        0 0 26px 8px var(--yokoku);
+    }
+  }
+  @keyframes lamp {
+    0%,
+    100% {
+      transform: scale(1);
+      filter: hue-rotate(0deg) drop-shadow(0 0 4px #ff6b9a);
+    }
+    50% {
+      transform: scale(1.25);
+      filter: hue-rotate(180deg) drop-shadow(0 0 12px #a78bfa);
+    }
+  }
+  @keyframes pseudo {
+    0% {
+      transform: translateY(-50%) scale(2.4);
+      opacity: 0;
+    }
+    30% {
+      transform: translateY(-50%) scale(1);
+      opacity: 1;
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-50%) scale(0.96);
+      opacity: 0;
+    }
+  }
+  @keyframes promote {
+    0% {
+      transform: scale(0.85);
+      filter: brightness(2.2);
+    }
+    50% {
+      transform: scale(1.08);
+      filter: brightness(1.4);
+    }
+    100% {
+      transform: scale(1);
+      filter: brightness(1);
+    }
+  }
 
   @keyframes pop {
     from {
@@ -203,6 +267,23 @@ body {
 /* レインボーのマスの枠（マスの後ろに置き、七色を回す） */
 .rainbow-ring {
   background: conic-gradient(#ff6b9a, #ffb800, #4ade80, #38bdf8, #a78bfa, #ff6b9a);
+}
+
+/* 予告フラッシュの色 */
+.yokoku-blue {
+  --yokoku: rgba(56, 189, 248, 0.85);
+}
+.yokoku-yellow {
+  --yokoku: rgba(250, 204, 21, 0.9);
+}
+.yokoku-red {
+  --yokoku: rgba(244, 63, 94, 0.9);
+}
+.yokoku-rainbow {
+  --yokoku: rgba(255, 107, 213, 0.9);
+  animation:
+    yokoku 0.45s ease-in-out infinite,
+    rainbow 1.2s linear infinite;
 }
 
 /* カットインの集中線（中央は空ける） */

@@ -30,10 +30,10 @@ export const semitone = (freq: number, n: number) => freq * 2 ** (n / 12);
 
 /**
  * 保存が終わって結果を出すとき、最初のマスが止まるまでの遅れ（秒）。
- * 「回す」を押してから elapsed 秒たっている。回転音が鳴り終わるのを待ってから止める。
+ * 「回す」を押してから elapsed 秒たっている。回転音（プレミアムの回はプレミアムの演出 hold 秒）が終わるのを待ってから止める。
  */
-export function revealDelay(elapsed: number): number {
-  return Math.max(0, WHIRR_DURATION - elapsed) + STOP_LEAD;
+export function revealDelay(elapsed: number, hold = WHIRR_DURATION): number {
+  return Math.max(0, hold - elapsed) + STOP_LEAD;
 }
 
 /** i 番目（0 始まり）のマスが止まる時刻（結果を出す時点からの秒） */
@@ -104,6 +104,93 @@ export function cutInNotes(): Note[] {
     ...[0, 4, 7].map((n): Note => ({ at: 0.5, freq: semitone(c6, n), dur: 0.8, type: 'sine', gain: 0.045 })),
     { at: 0.5, freq: semitone(c6, 24), dur: 0.6, type: 'sine', gain: 0.03 },
   ];
+}
+
+/** 演出の合図の音（予告・先告知・プレミアム・擬似連・後告知） */
+export type Cue =
+  | 'flash-blue'
+  | 'flash-yellow'
+  | 'flash-red'
+  | 'flash-rainbow'
+  | 'kyuin'
+  | 'premium'
+  | 'pseudo2'
+  | 'pseudo3'
+  | 'promote-dark'
+  | 'promote';
+
+const C6 = 1046.5;
+const C5 = 523.25;
+
+/** 上がっていくアルペジオ */
+function arpeggio(base: number, steps: readonly number[], at: number, step: number, type: OscillatorType, gain: number, dur = 0.12): Note[] {
+  return steps.map((n, k): Note => ({ at: at + k * step, freq: semitone(base, n), dur, type, gain }));
+}
+
+/** 擬似連の「ガコン」と回り直す音。段が上がるほど高い */
+function pseudoNotes(level: 2 | 3): Note[] {
+  const up = level === 3 ? 7 : 0;
+  return [
+    { at: 0, freq: 160, dur: 0.08, type: 'square', gain: 0.06, slideTo: 70 },
+    { at: 0.1, freq: semitone(220, up), dur: 0.5, type: 'sawtooth', gain: 0.025, slideTo: semitone(880, up) },
+    ...arpeggio(semitone(1568, up), level === 3 ? [0, 5, 12] : [0, 5], 0.1, 0.08, 'triangle', 0.045, 0.1),
+  ];
+}
+
+/** 演出の合図の楽譜。予告は青 → 黄 → 赤 → 虹 の順に音数が増えて派手になる */
+export function cueNotes(cue: Cue): Note[] {
+  switch (cue) {
+    case 'flash-blue':
+      return [
+        { at: 0, freq: 1320, dur: 0.08, type: 'sine', gain: 0.05 },
+        { at: 0.09, freq: 1760, dur: 0.1, type: 'sine', gain: 0.05 },
+      ];
+    case 'flash-yellow':
+      return arpeggio(C6, [0, 4, 7], 0, 0.07, 'triangle', 0.05, 0.1);
+    case 'flash-red':
+      // 低い「ドン」と、警報のように鳴る高い音
+      return [
+        { at: 0, freq: 110, dur: 0.3, type: 'square', gain: 0.06, slideTo: 55 },
+        ...[0, 1, 2, 3, 4, 5].map((k): Note => ({ at: 0.05 + k * 0.075, freq: k % 2 === 0 ? 1568 : 2093, dur: 0.06, type: 'triangle', gain: 0.045 })),
+      ];
+    case 'flash-rainbow':
+      return [...arpeggio(C6, [0, 2, 4, 7, 9, 12, 16, 19], 0, 0.045, 'triangle', 0.05), { at: 0.36, freq: semitone(C6, 24), dur: 0.6, type: 'sine', gain: 0.03 }];
+    case 'kyuin':
+      // キュイン！：高く滑り上がる 2 本と、きらめき
+      return [
+        { at: 0, freq: 600, dur: 0.35, type: 'sine', gain: 0.07, slideTo: 2600 },
+        { at: 0.05, freq: 900, dur: 0.3, type: 'sine', gain: 0.04, slideTo: 3200 },
+        { at: 0.36, freq: 3136, dur: 0.12, type: 'triangle', gain: 0.035 },
+        { at: 0.42, freq: 3951, dur: 0.16, type: 'triangle', gain: 0.035 },
+      ];
+    case 'premium':
+      // 確定音：爆発 → ファンファーレ → 和音ときらめき（PREMIUM_DURATION の中に収める）
+      return [
+        { at: 0, freq: 6000, dur: 0.9, type: 'noise', gain: 0.08, slideTo: 300 },
+        { at: 0, freq: 90, dur: 0.6, type: 'sine', gain: 0.08, slideTo: 40 },
+        ...arpeggio(C5, [0, 4, 7, 12], 0.15, 0.12, 'square', 0.04, 0.14),
+        ...[12, 16, 19].map((n): Note => ({ at: 0.7, freq: semitone(C5, n), dur: 0.7, type: 'triangle', gain: 0.045 })),
+        { at: 0.7, freq: semitone(C6, 24), dur: 0.7, type: 'sine', gain: 0.03 },
+        ...arpeggio(C6, [0, 4, 7, 12, 16, 19, 24], 1.0, 0.04, 'triangle', 0.03),
+      ];
+    case 'pseudo2':
+      return pseudoNotes(2);
+    case 'pseudo3':
+      return pseudoNotes(3);
+    case 'promote-dark':
+      // ……（低くうなる音）
+      return [
+        { at: 0, freq: 70, dur: 0.4, type: 'sine', gain: 0.06 },
+        { at: 0.2, freq: 196, dur: 0.2, type: 'triangle', gain: 0.03, slideTo: 98 },
+      ];
+    case 'promote':
+      // 昇格!!：はじける音と、駆け上がるアルペジオ、和音
+      return [
+        { at: 0, freq: 3000, dur: 0.4, type: 'noise', gain: 0.07, slideTo: 200 },
+        ...arpeggio(C6, [0, 4, 7, 12, 16, 19, 24], 0.02, 0.04, 'triangle', 0.05, 0.14),
+        ...[0, 4, 7].map((n): Note => ({ at: 0.35, freq: semitone(C6, n), dur: 0.5, type: 'sine', gain: 0.045 })),
+      ];
+  }
 }
 
 /** 効果音を ON にしたときの確認音 */

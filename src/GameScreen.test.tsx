@@ -21,6 +21,36 @@ import { memoryStorage } from './test/helpers';
  */
 const zero = () => 0;
 
+/** 演出の乱数の並び（1 回のスピンで 23 個：プレミアム・先告知・後告知・化け 12 個・予告・擬似連・ナビ 6 個） */
+interface EffectRolls {
+  premium?: number;
+  lamp?: number;
+  promote?: number;
+  disguise?: readonly number[];
+  flash?: number;
+  pseudo?: number;
+  navi?: number;
+}
+
+/**
+ * 演出の乱数を固定する（毎回のスピンで同じ並び）。
+ * 既定は「静か」：プレミアム・先告知・後告知なし、擬似連なし、ナビなし、予告は表のいちばん弱いもの
+ * （rng = 0 の全マス虹（格 3）では青、それ以外はなし）
+ */
+function effectRngOf(r: EffectRolls = {}): Rng {
+  const seq = [
+    r.premium ?? 0.99,
+    r.lamp ?? 0.99,
+    r.promote ?? 0.99,
+    ...(r.disguise ?? Array<number>(12).fill(0.99)),
+    r.flash ?? 0,
+    r.pseudo ?? 0,
+    ...Array<number>(6).fill(r.navi ?? 0),
+  ];
+  let i = 0;
+  return () => seq[i++ % seq.length] ?? 0.99;
+}
+
 /** Supabase の代わり（中身は端末内と同じ動きをする、source だけ supabase） */
 function fakeSupabase(storage = memoryStorage()): Backend {
   return { ...createLocalBackend(storage), source: 'supabase' };
@@ -38,11 +68,18 @@ const spinButton = () => screen.getByRole('button', { name: '回す' });
  */
 async function setup(
   backend: Backend = fakeSupabase(),
-  extra: { sound?: SoundPlayer; settingsStorage?: KeyValueStorage; rng?: Rng; animation?: AnimationMode } = {},
+  extra: { sound?: SoundPlayer; settingsStorage?: KeyValueStorage; rng?: Rng; animation?: AnimationMode; effectRng?: Rng } = {},
 ) {
   const user = userEvent.setup();
   const utils = render(
-    <GameScreen backend={backend} fallback={createLocalBackend(memoryStorage())} rng={zero} animation="instant" {...extra} />,
+    <GameScreen
+      backend={backend}
+      fallback={createLocalBackend(memoryStorage())}
+      rng={zero}
+      animation="instant"
+      effectRng={effectRngOf()}
+      {...extra}
+    />,
   );
   await screen.findByRole('list', { name: 'ステータス' });
   return { user, ...utils };
@@ -338,8 +375,10 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
    * performance も止めるので、保存にかかった時間は 0 秒 → 最初のマスは 0.45 秒後に止まり、以降 0.11 秒ごと。
    * お祝いは 1.12 秒後、カットインは 2.32 秒後に消える。
    */
-  async function setupFull() {
-    render(<GameScreen backend={fakeSupabase()} fallback={createLocalBackend(memoryStorage())} rng={zero} animation="full" />);
+  async function setupFull(effect: EffectRolls = {}, backend: Backend = fakeSupabase()) {
+    render(
+      <GameScreen backend={backend} fallback={createLocalBackend(memoryStorage())} rng={zero} animation="full" effectRng={effectRngOf(effect)} />,
+    );
     await screen.findByRole('list', { name: 'ステータス' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
   }
@@ -431,6 +470,237 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
   });
 });
 
+describe('スロットの期待度演出（instant：待ちなしでも、その回のしるしで何が起きたかわかる）', () => {
+  const grid = () => screen.getByRole('list', { name: 'ステータス' });
+  const marks = () => screen.getByTestId('spin-marks');
+
+  it('予告：押した回の予告の色が鳴り、しるしに出る。ナビは対象のマスに「激アツ！」', async () => {
+    const { player, calls } = recordingSound();
+    // 全マス虹（格 3）。予告 0.5 → 赤、ナビ 0.9 → 激アツ！
+    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ flash: 0.5, navi: 0.9 }) });
+    await user.click(spinButton());
+
+    expect(calls).toContain('cue:flash-red');
+    expect(marks()).toHaveTextContent('予告：赤');
+    expect(within(panel('スキンケア')).getByTestId('navi')).toHaveTextContent('激アツ！');
+    expect(within(grid()).getAllByTestId('navi')).toHaveLength(6);
+  });
+
+  it('擬似連：instant では帯を出さず、しるしに「擬似連 ×3」', async () => {
+    const { user } = await setup(fakeSupabase(), { effectRng: effectRngOf({ pseudo: 0.5 }) });
+    await user.click(spinButton());
+    expect(marks()).toHaveTextContent('擬似連 ×3');
+    expect(screen.queryByTestId('pseudo-banner')).not.toBeInTheDocument();
+  });
+
+  it('先告知：ハートランプが「キュイン！」と光り（レインボー確定）、予告・ナビは出ない', async () => {
+    const { player, calls } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ lamp: 0.1, navi: 0.9 }) });
+    expect(screen.getByTestId('heart-lamp')).not.toHaveAttribute('data-lit');
+
+    await user.click(spinButton());
+    expect(screen.getByTestId('heart-lamp')).toHaveAttribute('data-lit', 'true');
+    expect(screen.getByRole('img', { name: 'ハートランプ点灯：レインボー確定' })).toBeInTheDocument();
+    expect(screen.getByText('キュイン！✨')).toBeInTheDocument();
+    expect(calls).toContain('cue:kyuin');
+    expect(calls.some((c) => c.startsWith('cue:flash'))).toBe(false);
+    expect(marks()).toHaveTextContent('♥ 先告知');
+    expect(within(grid()).queryAllByTestId('navi')).toHaveLength(0);
+  });
+
+  it('後告知：ゴールドに見せていたマスが昇格してレインボーになり、「昇格!!」が出る（停止音は見せかけの色で鳴る）', async () => {
+    const { player, calls } = recordingSound();
+    // 全マス虹。後告知あり、スキンケアだけゴールドに化ける
+    const disguise = [0, 0, ...Array<number>(10).fill(0.9)];
+    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ promote: 0, disguise }) });
+    await user.click(spinButton());
+
+    const skincare = panel('スキンケア');
+    expect(skincare).toHaveAttribute('data-promoted', 'true');
+    expect(skincare).toHaveAttribute('data-rarity', 'rainbow');
+    expect(within(skincare).getByTestId('gain')).toHaveTextContent('+54RAINBOW');
+    expect(within(skincare).getByTestId('value')).toHaveTextContent('59');
+    expect(panel('ヘア')).not.toHaveAttribute('data-promoted');
+    expect(screen.getByTestId('promote')).toHaveTextContent('昇格!!');
+    expect(marks()).toHaveTextContent('昇格!!');
+    // instant では重ねて出すのは 1 つだけ（昇格 ＞ カットイン）
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+    expect(calls).toContain(`reveal:gold,${Array(5).fill('rainbow').join(',')}:noRankUp`);
+    expect(calls).toContain('cue:promote');
+    expect(calls).not.toContain('cutIn');
+  });
+
+  it('プレミアム：「👑 PREMIUM 確定!!」と専用の確定音。タップで閉じられる', async () => {
+    const { player, calls } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ premium: 0, lamp: 0, flash: 0.9 }) });
+    await user.click(spinButton());
+
+    const premium = screen.getByTestId('premium');
+    expect(premium).toHaveTextContent('PREMIUM');
+    expect(premium).toHaveTextContent('確定!!');
+    expect(calls).toContain('cue:premium');
+    // プレミアムの回は、ほかの予告・告知を出さない
+    expect(calls.some((c) => c.startsWith('cue:flash') || c === 'cue:kyuin')).toBe(false);
+    expect(screen.getByTestId('heart-lamp')).not.toHaveAttribute('data-lit');
+    expect(marks()).toHaveTextContent('👑 PREMIUM');
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+
+    await user.click(premium);
+    expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('gain')).toHaveLength(6);
+  });
+
+  it('保存に失敗したら、押した瞬間に出した予告（ランプ）は取り消して、エラーを出す', async () => {
+    const backend = fakeSupabase();
+    const failing: Backend = { ...backend, game: { ...backend.game, saveSpin: () => Promise.reject(new Error('save failed')) } };
+    const { user } = await setup(failing, { effectRng: effectRngOf({ lamp: 0.1 }) });
+    await user.click(spinButton());
+
+    expect(screen.getByRole('alert')).toHaveTextContent('save failed');
+    expect(screen.getByTestId('heart-lamp')).not.toHaveAttribute('data-lit');
+    expect(screen.queryByTestId('spin-marks')).not.toBeInTheDocument();
+    expect(screen.getByTestId('period')).toHaveTextContent('0歳（乳幼児）');
+  });
+});
+
+describe('スロットの期待度演出の時間割り（full：偽のタイマー）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function setupFull(effect: EffectRolls) {
+    render(<GameScreen backend={fakeSupabase()} fallback={createLocalBackend(memoryStorage())} rng={zero} animation="full" effectRng={effectRngOf(effect)} />);
+    await screen.findByRole('list', { name: 'ステータス' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+  }
+  async function click(el: HTMLElement) {
+    fireEvent.click(el);
+    await act(async () => {});
+  }
+  const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const stoppedCount = () => screen.queryAllByTestId('gain').length;
+  const grid = () => screen.getByRole('list', { name: 'ステータス' });
+
+  it('予告フラッシュは押した瞬間から、6 マスが止まるまで枠を光らせる', async () => {
+    await setupFull({ flash: 0.5 });
+    await click(spinButton());
+    expect(grid()).toHaveAttribute('data-yokoku', 'red');
+    advance(1000); // 1.0 秒：最後のマスが止まる
+    expect(stoppedCount()).toBe(6);
+    expect(grid()).not.toHaveAttribute('data-yokoku');
+  });
+
+  it('擬似連 ×3：×2 → ×3 の帯が出て、止まり始めが 2 段ぶん（1.4 秒）遅れる。途中でスキップすると全部すぐ出る', async () => {
+    await setupFull({ pseudo: 0.5 });
+    await click(spinButton());
+    advance(460); // 0.46 秒：×2
+    expect(screen.getByTestId('pseudo-banner')).toHaveTextContent('×2チャンス！');
+    expect(stoppedCount()).toBe(0);
+    advance(700); // 1.16 秒：×3
+    expect(screen.getByTestId('pseudo-banner')).toHaveTextContent('×3激アツ!!');
+    expect(stoppedCount()).toBe(0);
+    advance(700); // 1.86 秒：帯が消えて最初のマスが止まる
+    expect(screen.queryByTestId('pseudo-banner')).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(1);
+    expect(screen.getByTestId('spin-marks')).toHaveTextContent('擬似連 ×3');
+  });
+
+  it('擬似連の帯をタップすると、残りの演出を飛ばして結果がすぐ出る（あとから演出は出ない）', async () => {
+    await setupFull({ pseudo: 0.5 });
+    await click(spinButton());
+    advance(460);
+    await click(screen.getByTestId('pseudo-banner'));
+    expect(stoppedCount()).toBe(6);
+    expect(screen.queryByTestId('pseudo-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('spin-marks')).toHaveTextContent('擬似連 ×3');
+    advance(3000);
+    expect(screen.queryByTestId('pseudo-banner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+  });
+
+  it('後告知：止まった時点ではゴールド（+??）に見え、暗転 → 「昇格!!」でレインボーになってからカットイン', async () => {
+    const disguise = [0, 0, ...Array<number>(10).fill(0.9)];
+    await setupFull({ promote: 0, disguise });
+    await click(spinButton());
+    advance(460); // スキンケアが止まる
+    const skincare = () => panel('スキンケア');
+    expect(skincare()).toHaveAttribute('data-rarity', 'gold');
+    expect(skincare()).toHaveAttribute('data-hidden', 'true');
+    expect(within(skincare()).getByTestId('gain')).toHaveTextContent('+??GOLD');
+    expect(within(skincare()).getByTestId('value')).toHaveTextContent('5');
+
+    advance(840); // 1.30 秒：暗転
+    expect(screen.getByTestId('promote')).toHaveAttribute('data-phase', 'dark');
+    expect(skincare()).toHaveAttribute('data-rarity', 'gold');
+    advance(460); // 1.76 秒：昇格
+    expect(screen.getByTestId('promote')).toHaveAttribute('data-phase', 'shown');
+    expect(skincare()).toHaveAttribute('data-rarity', 'rainbow');
+    expect(within(skincare()).getByTestId('value')).toHaveTextContent('59');
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+    advance(800); // 2.56 秒：「昇格!!」が消えて、お祝いのカットイン
+    expect(screen.queryByTestId('promote')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('後告知の途中でスキップすると、化けていたマスもすぐ本当のレアリティ（レインボー）と数値になる', async () => {
+    const disguise = [0, 0, ...Array<number>(10).fill(0.9)];
+    await setupFull({ promote: 0, disguise });
+    await click(spinButton());
+    advance(460);
+    expect(panel('スキンケア')).toHaveAttribute('data-hidden', 'true');
+
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    expect(panel('スキンケア')).toHaveAttribute('data-rarity', 'rainbow');
+    expect(panel('スキンケア')).not.toHaveAttribute('data-hidden');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('59');
+    expect(screen.getByTestId('spin-marks')).toHaveTextContent('昇格!!');
+    advance(3000);
+    expect(screen.queryByTestId('promote')).not.toBeInTheDocument();
+  });
+
+  it('プレミアム：押した瞬間から約 1.5 秒出して、そのあとでリールが止まり始める', async () => {
+    await setupFull({ premium: 0 });
+    fireEvent.click(spinButton());
+    // 保存が終わる前から出ている
+    expect(screen.getByTestId('premium')).toBeInTheDocument();
+    await act(async () => {});
+    advance(1400);
+    expect(screen.getByTestId('premium')).toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(100); // 1.50 秒：消える（1.45 秒）
+    expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(60); // 1.56 秒：最初のマスが止まる（1.5 秒 + STOP_LEAD）
+    expect(stoppedCount()).toBe(1);
+  });
+
+  it('プレミアムを保存が終わる前にタップしても、保存が終わりしだい結果がすぐ出る', async () => {
+    await setupFull({ premium: 0 });
+    fireEvent.click(spinButton());
+    fireEvent.click(screen.getByTestId('premium'));
+    expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
+    await act(async () => {});
+    expect(stoppedCount()).toBe(6);
+    expect(screen.queryAllByTestId('reel')).toHaveLength(0);
+    advance(5000);
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
+  });
+
+  it('演出の途中（擬似連・昇格待ち）でも、次の「回す」で飛ばしてそのまま次を回せる', async () => {
+    await setupFull({ pseudo: 0.5 });
+    await click(spinButton());
+    advance(460);
+    expect(screen.getByTestId('pseudo-banner')).toBeInTheDocument();
+    await click(spinButton());
+    expect(screen.getByTestId('period')).toHaveTextContent('4歳（乳幼児）');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('59');
+    // 1 回目の残りのタイマーは片づいている：2 回目の ×2 は 0.45 秒後
+    advance(300);
+    expect(screen.queryByTestId('pseudo-banner')).not.toBeInTheDocument();
+  });
+});
+
 /** 呼ばれた効果音・BGM を記録する偽物 */
 function recordingSound() {
   const calls: string[] = [];
@@ -438,6 +708,7 @@ function recordingSound() {
     unlock: () => calls.push('unlock'),
     startSpin: () => calls.push('startSpin'),
     revealSpin: (rarities, rankUp) => calls.push(`reveal:${rarities.join(',')}:${rankUp ? 'rankUp' : 'noRankUp'}`),
+    cue: (name) => calls.push(`cue:${name}`),
     cutIn: () => calls.push('cutIn'),
     toggledOn: () => calls.push('toggledOn'),
     startBgm: () => calls.push('startBgm'),
@@ -458,7 +729,8 @@ describe('効果音', () => {
     expect(calls).toEqual([]);
 
     await user.click(spinButton());
-    expect(calls).toEqual(['unlock', 'startSpin', `reveal:${sixRainbow}:noRankUp`, 'cutIn']);
+    // 全マス虹（格 3）なので、演出を静かにしても予告は青が出る
+    expect(calls).toEqual(['unlock', 'startSpin', 'cue:flash-blue', `reveal:${sixRainbow}:noRankUp`, 'cutIn']);
   });
 
   it('カットインがない回でランクアップしたら、ファンファーレつきの停止音だけ', async () => {

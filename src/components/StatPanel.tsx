@@ -1,3 +1,4 @@
+import type { Navi } from '../domain/presentation';
 import type { Rank } from '../domain/rank';
 import type { Category, Rarity, StatGain } from '../domain/types';
 import { Reel } from './Reel';
@@ -21,7 +22,19 @@ interface Props {
   fresh: boolean;
   /** この回でランクが上がったら true（ランク文字が跳ね、「RANK UP!」のバッジが出る） */
   rankUp: boolean;
+  /** ターゲットナビ（注目！／激アツ！） */
+  navi?: Navi | null;
+  /** 後告知の前：見せかけのレアリティで止まっていて、成長値は「+??」で隠す */
+  hidden?: boolean;
+  /** 後告知で昇格した直後 */
+  promoted?: boolean;
 }
+
+const NAVI_LABEL: Record<Navi, string> = { focus: '注目！', hot: '激アツ！' };
+const NAVI_STYLE: Record<Navi, string> = {
+  focus: 'bg-sky-500 text-white',
+  hot: 'animate-sparkle bg-gradient-to-r from-rose-600 to-orange-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.8)] motion-reduce:animate-none',
+};
 
 const RANK_STYLE: Record<Rank, string> = {
   G: 'text-zinc-400',
@@ -43,7 +56,7 @@ const RARITY_STYLE: Record<Rarity, string> = {
 };
 
 /** ステータス 1 マス */
-export function StatPanel({ category, index, value, rank, gain, affinity, mode, fresh, rankUp }: Props) {
+export function StatPanel({ category, index, value, rank, gain, affinity, mode, fresh, rankUp, navi = null, hidden = false, promoted = false }: Props) {
   const rolling = mode === 'rolling';
   const glow = !rolling && fresh && gain ? gain.rarity : 'normal';
 
@@ -53,7 +66,9 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
       data-state={mode}
       data-rarity={rolling || !gain ? undefined : gain.rarity}
       data-glow={glow === 'normal' ? undefined : glow}
-      className={`relative rounded-2xl ${glow === 'gold' ? 'animate-glow-gold motion-reduce:animate-none motion-reduce:ring-2 motion-reduce:ring-amber-300' : ''}`}
+      data-hidden={hidden ? 'true' : undefined}
+      data-promoted={promoted ? 'true' : undefined}
+      className={`relative rounded-2xl ${promoted ? 'animate-promote motion-reduce:animate-none' : ''} ${glow === 'gold' ? 'animate-glow-gold motion-reduce:animate-none motion-reduce:ring-2 motion-reduce:ring-amber-300' : ''}`}
     >
       {glow === 'rainbow' && (
         <span
@@ -90,6 +105,15 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
           </span>
         )}
 
+        {navi && (
+          <span
+            data-testid="navi"
+            className={`absolute -bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] leading-none font-extrabold whitespace-nowrap ${NAVI_STYLE[navi]}`}
+          >
+            {NAVI_LABEL[navi]}
+          </span>
+        )}
+
         <div className="mt-1 flex items-baseline gap-1.5">
           <span
             key={rankUp ? `up-${rank}` : rank}
@@ -116,7 +140,7 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
                   fresh ? 'animate-pop' : 'opacity-70'
                 }`}
               >
-                +{gain.delta}
+                {hidden ? '+??' : `+${gain.delta}`}
                 <span className="text-[9px] tracking-wider">{RARITY_LABEL[gain.rarity]}</span>
               </span>
             )

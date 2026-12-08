@@ -1,0 +1,71 @@
+import type { Pseudo } from '../domain/presentation';
+
+interface SkipProps {
+  /** タップで残りの演出を飛ばす */
+  onSkip: () => void;
+}
+
+/** 👑 PREMIUM 確定!!：画面全体が七色に光る超激レア演出 */
+export function PremiumOverlay({ onSkip }: SkipProps) {
+  return (
+    <button
+      type="button"
+      data-testid="premium"
+      onClick={onSkip}
+      aria-label="プレミアム演出：PREMIUM 確定!!（タップで閉じる）"
+      className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden"
+    >
+      <span aria-hidden="true" className="rainbow-ring absolute inset-0 animate-rainbow opacity-90 motion-reduce:animate-none" />
+      <span aria-hidden="true" className="cutin-lines absolute -inset-1/2 animate-cutin-lines motion-reduce:animate-none" />
+      <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
+      <span className="relative animate-pop text-center">
+        <span className="block text-[40px] leading-none">👑</span>
+        <span className="block text-[34px] leading-tight font-extrabold tracking-wider text-white [text-shadow:0_3px_0_#be185d,0_0_18px_rgba(255,255,255,0.95)]">
+          PREMIUM
+        </span>
+        <span className="mt-1 block rounded-full bg-white/90 px-4 py-1 text-lg font-extrabold text-pink-600 shadow">確定!!</span>
+      </span>
+    </button>
+  );
+}
+
+/** 擬似連の帯：「×2 チャンス！」「×3 激アツ!!」 */
+export function PseudoBanner({ step, onSkip }: SkipProps & { step: Exclude<Pseudo, 1> }) {
+  const hot = step === 3;
+  return (
+    <button
+      type="button"
+      data-testid="pseudo-banner"
+      onClick={onSkip}
+      aria-label={`擬似連 ×${step}（タップで演出スキップ）`}
+      className={`fixed inset-x-0 top-1/2 z-50 animate-pseudo cursor-pointer py-3 text-center font-extrabold text-white shadow-[0_0_30px_rgba(255,255,255,0.7)] motion-reduce:animate-none ${
+        hot ? 'bg-gradient-to-r from-rose-600 via-orange-500 to-rose-600' : 'bg-gradient-to-r from-violet-500 via-sky-500 to-violet-500'
+      }`}
+    >
+      <span className="text-[34px] leading-none tracking-wider">×{step}</span>
+      <span className="ml-2 text-xl">{hot ? '激アツ!!' : 'チャンス！'}</span>
+    </button>
+  );
+}
+
+/** 後告知：暗転の「……」から「昇格!!」 */
+export function PromoteOverlay({ phase, onSkip }: SkipProps & { phase: 'dark' | 'shown' }) {
+  return (
+    <button
+      type="button"
+      data-testid="promote"
+      data-phase={phase}
+      onClick={onSkip}
+      aria-label={phase === 'dark' ? '……（タップで演出スキップ）' : '昇格!!（タップで閉じる）'}
+      className={`fixed inset-0 z-50 flex cursor-pointer items-center justify-center ${phase === 'dark' ? 'bg-plum-900/70' : 'bg-plum-900/25'}`}
+    >
+      {phase === 'dark' ? (
+        <span className="text-3xl font-extrabold tracking-[0.4em] text-white/80">……</span>
+      ) : (
+        <span className="animate-cutin-text text-[44px] font-extrabold text-white [text-shadow:0_3px_0_#be185d,0_0_20px_rgba(255,214,102,0.95)] motion-reduce:animate-none">
+          昇格!!
+        </span>
+      )}
+    </button>
+  );
+}

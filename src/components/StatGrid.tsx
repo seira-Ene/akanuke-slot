@@ -1,3 +1,4 @@
+import type { Presentation } from '../domain/presentation';
 import { toRank } from '../domain/rank';
 import type { Category, GameState, StatId } from '../domain/types';
 import { StatPanel } from './StatPanel';
@@ -13,6 +14,10 @@ export interface SpinShow {
   /** お祝いの時刻を過ぎたら true（ランクアップの演出を出す） */
   readonly celebrated: boolean;
   readonly rankUps: readonly StatId[];
+  /** この回の演出（予告の色・ナビ・後告知で化けるマス） */
+  readonly presentation: Presentation;
+  /** 後告知の昇格が済んだら true（化けていたマスが本当のレアリティになる） */
+  readonly promoted: boolean;
 }
 
 interface Props {
@@ -24,12 +29,21 @@ interface Props {
 
 /** 3 列 × 2 行のステータス */
 export function StatGrid({ categories, game, show }: Props) {
+  const anyRolling = show !== null && (!show.saved || show.stopped < categories.length);
+  const flash = show !== null && anyRolling ? show.presentation.flash : null;
   return (
-    <ul aria-label="ステータス" className="grid grid-cols-3 gap-2.5">
+    <ul
+      aria-label="ステータス"
+      data-yokoku={flash ?? undefined}
+      className={`-m-1.5 grid grid-cols-3 gap-x-2.5 gap-y-4 rounded-3xl p-1.5 ${flash ? `yokoku-${flash} animate-yokoku motion-reduce:animate-none` : ''}`}
+    >
       {categories.map((c, i) => {
         const rolling = show !== null && (!show.saved || i >= show.stopped);
-        const state = show !== null && rolling ? show.before : game;
+        const disguise = show !== null && !show.promoted ? show.presentation.disguise[c.id] : null;
+        const hidden = !rolling && disguise !== null;
+        const state = show !== null && (rolling || hidden) ? show.before : game;
         const value = state.stats[c.id];
+        const gain = game.lastSpin?.gains[c.id];
         return (
           <StatPanel
             key={c.id}
@@ -37,11 +51,14 @@ export function StatGrid({ categories, game, show }: Props) {
             index={i}
             value={value}
             rank={toRank(value)}
-            gain={game.lastSpin?.gains[c.id]}
+            gain={gain && hidden && disguise ? { ...gain, rarity: disguise } : gain}
             affinity={game.strong === c.id ? 'strong' : game.weak === c.id ? 'weak' : null}
             mode={rolling ? 'rolling' : 'stopped'}
             fresh={show !== null}
             rankUp={show !== null && show.celebrated && show.rankUps.includes(c.id)}
+            navi={show?.presentation.navi[c.id] ?? null}
+            hidden={hidden}
+            promoted={show !== null && show.promoted && show.presentation.disguise[c.id] !== null}
           />
         );
       })}
