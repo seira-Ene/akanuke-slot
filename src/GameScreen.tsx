@@ -4,6 +4,7 @@ import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
+import { BattleOverlay, type BattlePhase } from './components/BattleOverlay';
 import { BuildupBand, BuildupOverlay, ComebackOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
 import { catalogOf, charaArt, cutInArt, logoOf, NO_ART, resultArt, type ArtLibrary } from './domain/art';
@@ -68,6 +69,8 @@ import {
 import { accidentStory, lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
 import {
+  BATTLE_CURTAIN,
+  BATTLE_VS,
   BUILDUP_DURATION,
   buildupLeadOf,
   holdOf,
@@ -141,6 +144,8 @@ interface Show extends SpinShow {
   readonly pushRevealed: boolean;
   /** 逆転復活の全画面（crack：ヒビと「まだ終わらない…！」／return：RETURN で回り直す） */
   readonly comebackPhase: 'none' | 'crack' | 'return';
+  /** 誘惑 VS 垢抜けの対決の段階（カーテン → 対峙 → 決着。対決でなければ none） */
+  readonly battlePhase: BattlePhase | 'none';
   /** 👑 PREMIUM 確定!! を出している */
   readonly premiumVisible: boolean;
   /** 出している擬似連の帯（0 = なし） */
@@ -228,6 +233,7 @@ function rollingShow(
     pushLevel: 0,
     pushRevealed: false,
     comebackPhase: 'none',
+    battlePhase: buildup?.kind === 'battle' ? 'curtain' : 'none',
     dud: false,
     // 溜めがある回は、溜めが終わってからプレミアム・シャッターを出す
     premiumVisible: presentation.premium && !lead,
@@ -265,6 +271,7 @@ function finalShow(s: Show, panels: number): Show {
     promoted: true,
     buildupVisible: false,
     comebackPhase: 'none',
+    battlePhase: 'none',
     dud: false,
     premiumVisible: false,
     pseudoStep: 0,
@@ -338,6 +345,8 @@ function buildupCueOf(b: Buildup): Cue {
       return 'freeze';
     case 'comeback':
       return 'comeback';
+    case 'battle':
+      return 'shutter';
   }
 }
 
@@ -705,6 +714,18 @@ export function GameScreen({
         }
       }
       if (buildup?.kind === 'push') armPushIdle();
+      // 誘惑 VS 垢抜け：カーテンが開いて対峙 → 決着（勝ち・引き分け・負けは結果で決まっている）
+      const battle = buildup?.battle;
+      if (battle !== undefined) {
+        schedule(BATTLE_CURTAIN, () => {
+          setShow((s) => s && { ...s, battlePhase: 'vs' });
+          if (soundOn) sound.cue('vs');
+        });
+        schedule(BATTLE_CURTAIN + BATTLE_VS, () => {
+          setShow((s) => s && { ...s, battlePhase: 'result' });
+          if (soundOn) sound.cue(battle.outcome === 'win' ? 'push-hit' : battle.outcome === 'draw' ? 'step-green' : 'mission-failure');
+        });
+      }
       await active.game.saveSpin(next);
       const holdPlan = { premium: p.premium, pseudo: p.pseudo, promote: false, shutter, buildup: leadSeconds };
       const delay = revealDelay(nowSeconds() - clickedAt, holdOf(holdPlan));
@@ -842,7 +863,14 @@ export function GameScreen({
       setShow((s) =>
         s === null
           ? saved
-          : { ...saved, buildupVisible: s.buildupVisible, stepLevel: s.stepLevel, pushLevel: s.pushLevel, pushRevealed: s.pushRevealed },
+          : {
+              ...saved,
+              buildupVisible: s.buildupVisible,
+              stepLevel: s.stepLevel,
+              pushLevel: s.pushLevel,
+              pushRevealed: s.pushRevealed,
+              battlePhase: s.battlePhase,
+            },
       );
       /** 停止・お祝いの時間割りを組んで、タイマーに入れる（delay は最初のマスが止まり始められるまで） */
       const runTimeline = (delay: number) => {
@@ -1225,6 +1253,15 @@ export function GameScreen({
             <BuildupOverlay buildup={show.buildup} logoUrl={buildupLogoOf(art, show.buildup)} onSkip={skipShow} />
           )}
           {show?.buildup?.kind === 'stepup' && show.buildupVisible && <StepAura level={show.stepLevel} />}
+          {show?.buildup?.kind === 'battle' && show.buildupVisible && show.battlePhase !== 'none' && (
+            <BattleOverlay
+              buildup={show.buildup}
+              phase={show.battlePhase}
+              art={charaArt(heroineArt, charaTurn, current.heroine)}
+              logoUrl={buildupLogoOf(art, show.buildup)}
+              onSkip={skipShow}
+            />
+          )}
           {show?.buildup?.kind === 'push' && show.buildupVisible && (
             <PushOverlay
               buildup={show.buildup}

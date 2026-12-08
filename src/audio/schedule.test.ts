@@ -132,6 +132,7 @@ describe('音の安全性', () => {
         'freeze',
         'comeback',
         'comeback-return',
+        'vs',
       ] as const
     ).map((c): [string, Note[]] => [c, cueNotes(c)]),
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {

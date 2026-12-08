@@ -307,6 +307,126 @@
       transform: scale(1);
     }
   }
+  /* 誘惑 VS 垢抜け：カーテンが閉まる・開く、両側から飛び込んで押し合う、VS と火花、決着（弾き飛ばす・負けて沈む） */
+  --animate-battle-close-l: battle-close-l 0.3s cubic-bezier(0.7, 0, 0.3, 1) both;
+  --animate-battle-close-r: battle-close-r 0.3s cubic-bezier(0.7, 0, 0.3, 1) both;
+  --animate-battle-open-l: battle-open-l 0.4s cubic-bezier(0.7, 0, 0.3, 1) both;
+  --animate-battle-open-r: battle-open-r 0.4s cubic-bezier(0.7, 0, 0.3, 1) both;
+  --animate-vs-left: vs-left 1.8s ease-out both;
+  --animate-vs-right: vs-right 1.8s ease-out both;
+  --animate-vs: vs 0.5s ease-in-out infinite alternate;
+  --animate-spark: spark 0.3s ease-out infinite alternate;
+  --animate-knockout: knockout 0.7s cubic-bezier(0.5, 0, 0.8, 0.4) both;
+  --animate-defeat: defeat 0.6s ease-out both;
+  @keyframes battle-close-l {
+    from {
+      transform: translateX(-102%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  @keyframes battle-close-r {
+    from {
+      transform: translateX(102%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  @keyframes battle-open-l {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-102%);
+    }
+  }
+  @keyframes battle-open-r {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(102%);
+    }
+  }
+  @keyframes vs-left {
+    0% {
+      transform: translateX(-80vw);
+    }
+    20% {
+      transform: translateX(14px);
+    }
+    35%,
+    55%,
+    75% {
+      transform: translateX(-6px);
+    }
+    45%,
+    65%,
+    85% {
+      transform: translateX(10px);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
+  @keyframes vs-right {
+    0% {
+      transform: translateX(80vw);
+    }
+    20% {
+      transform: translateX(-14px);
+    }
+    35%,
+    55%,
+    75% {
+      transform: translateX(6px);
+    }
+    45%,
+    65%,
+    85% {
+      transform: translateX(-10px);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
+  @keyframes vs {
+    from {
+      transform: scale(1) rotate(-4deg);
+    }
+    to {
+      transform: scale(1.2) rotate(4deg);
+    }
+  }
+  @keyframes spark {
+    from {
+      opacity: 0.5;
+      transform: scale(0.7);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1.25);
+    }
+  }
+  @keyframes knockout {
+    0% {
+      transform: translateX(0) rotate(0);
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(-120vw) rotate(-40deg);
+    }
+  }
+  @keyframes defeat {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(24px) scale(0.92);
+    }
+  }
   /* モンスター娘ルートの全画面でコウモリがふわふわ飛ぶ */
   --animate-bat: bat 2.4s ease-in-out infinite;
   @keyframes bat {

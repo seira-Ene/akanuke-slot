@@ -1,5 +1,7 @@
 import { cutInKindOf } from './effects';
 import { kakuhenEventOf, wins } from './kakuhen';
+import { ageOf } from './life';
+import { storyEraOf, type StoryEra } from './story';
 import { STAT_IDS, type GameState, type Rng } from './types';
 
 /**
@@ -11,11 +13,48 @@ import { STAT_IDS, type GameState, type Rng } from './types';
  * - stepup：ステップアップ予告。オーラが 青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」→ 虹「鉄板!!」と昇格する
  * - push：画面の真ん中に「PUSH!!」のデカボタン。押すたびに枠が 白 → 青 → 緑 → 赤 → 虹 と昇格し、最後にロゴが飛び出す
  * - freeze：PREMIUM 専用。押してもリールも画面も動かない完全硬直のあと、虹の閃光で SUPER PREMIUM
+ * - battle：カーテンが開くと「😈 誘惑 VS ✨ 垢抜け」の対決。押し合いと火花のあと、勝てば大当たり・確変へ（負け・引き分けもある）
  * - comeback：逆転復活。一度ハズレ目で全部止まったあと、ヒビ・「まだ終わらない…！」「RETURN」で回り直して本当の結果へ
  * ロゴ・文字（reveal）と確定のしるし（虹のオーラ・虹の枠・フリーズ）は本当の結果のときだけ出す
  * （うそをつかない。buildup.test.ts の 10 万回の抽選で保証）
  */
-export type BuildupKind = 'kore' | 'blackout' | 'curtain' | 'stepup' | 'push' | 'freeze' | 'comeback';
+export type BuildupKind = 'kore' | 'blackout' | 'curtain' | 'battle' | 'stepup' | 'push' | 'freeze' | 'comeback';
+
+/** 対決の結末：win は大当たり・確変だけ、draw は小当たり、lose はガセ */
+export type BattleOutcome = 'win' | 'draw' | 'lose';
+
+export interface Battle {
+  readonly outcome: BattleOutcome;
+  /** 😈 誘惑（年代に合わせる） */
+  readonly temptation: string;
+  /** ✨ 垢抜けの決意（年代に合わせる） */
+  readonly resolve: string;
+}
+
+/** 年代ごとの誘惑（3 つから選ぶ。すべてオリジナル） */
+export const TEMPTATIONS: Readonly<Record<StoryEra, readonly [string, string, string]>> = {
+  baby: ['おかしの食べすぎ', 'ねんねしたくない夜ふかし', 'はみがきイヤイヤ'],
+  child: ['ゲームで夜ふかし', 'おやつの食べすぎ', '宿題あとまわし'],
+  teen: ['スマホ沼', '深夜の動画マラソン', '寝ぐせのまま登校'],
+  college: ['オールで夜ふかし', '飲み会の暴飲暴食', 'メイクしたまま寝落ち'],
+  adult: ['残業あとのドカ食い', '週末スマホ沼', 'サボり心のささやき'],
+};
+
+/** 年代ごとの垢抜けの決意 */
+export const RESOLVES: Readonly<Record<StoryEra, string>> = {
+  baby: 'すくすく育つもん！',
+  child: '早寝早起きするもん！',
+  teen: '今日から変わるの！',
+  college: '自分磨きは続ける！',
+  adult: 'わたしは私を磨き続ける！',
+};
+
+/** 対決の決着の文字 */
+export const BATTLE_RESULT: Readonly<Record<BattleOutcome, { readonly title: string; readonly sub: string }>> = {
+  win: { title: '誘惑に打ち勝った！！', sub: 'WIN' },
+  draw: { title: '引き分け…！', sub: '小当たり止まり' },
+  lose: { title: '誘惑に負けた…', sub: 'LOSE' },
+};
 
 /** ステップアップのオーラの段階（1 青・2 緑・3 赤・4 虹） */
 export type StepLevel = 1 | 2 | 3 | 4;
@@ -41,6 +80,8 @@ export interface Buildup {
   readonly reveal: BuildupReveal;
   /** 最後に届く段階（stepup：オーラ 1〜4、push：枠 3 赤／4 虹。ほかは 0） */
   readonly level: number;
+  /** 誘惑 VS 垢抜けの対決（battle だけ） */
+  readonly battle?: Battle;
 }
 
 /** その回の熱さ（強い順）。premium：PREMIUM／goal：30 歳のゴール／kakuhen：確変突入／jackpot：大当たりのカットイン／small：小当たり／cold：それ以外 */
@@ -55,6 +96,8 @@ export interface HeatInput {
   readonly jackpot: boolean;
   /** 小当たり（ゴールド 2 マス以上） */
   readonly small: boolean;
+  /** 回したあとの年齢（対決の誘惑を年代に合わせる。省略時は 0 歳） */
+  readonly age?: number;
 }
 
 /** 回す前（before）と回したあと（after）の結果から、溜めを選ぶための材料。premium は結果の lastSpin.premium */
@@ -68,6 +111,7 @@ export function heatInputOf(before: GameState, after: GameState): HeatInput {
     kakuhenEnter: kakuhenEventOf(before, after)?.kind === 'enter',
     jackpot: cut !== null && cut.kind !== 'goal',
     small: golds >= SMALL_GOLDS,
+    age: ageOf(after.turn),
   };
 }
 
@@ -93,14 +137,14 @@ export function heatOf(h: HeatInput): BuildupHeat {
 export const BUILDUP_TABLE: Readonly<Record<BuildupHeat, Readonly<Partial<Record<BuildupKind, number>>>>> = {
   premium: { freeze: 0.3, blackout: 0.7 },
   goal: { curtain: 1 },
-  kakuhen: { curtain: 0.35, push: 0.15, comeback: 0.1, stepup: 0.25, kore: 0.15 },
-  jackpot: { blackout: 0.08, push: 0.07, comeback: 0.06, stepup: 0.12, kore: 0.17 },
-  small: { stepup: 0.04, kore: 0.06 },
-  cold: { blackout: 0.01, stepup: 0.03, kore: 0.03 },
+  kakuhen: { curtain: 0.25, battle: 0.1, push: 0.15, comeback: 0.1, stepup: 0.25, kore: 0.15 },
+  jackpot: { blackout: 0.08, battle: 0.06, push: 0.07, comeback: 0.06, stepup: 0.12, kore: 0.11 },
+  small: { battle: 0.02, stepup: 0.04, kore: 0.06 },
+  cold: { blackout: 0.01, battle: 0.005, stepup: 0.03, kore: 0.03 },
 };
 
 /** 抽選で当たりを見る順（上の表の合計を 1 から下へ積み上げる） */
-const KIND_ORDER: readonly BuildupKind[] = ['curtain', 'freeze', 'blackout', 'push', 'comeback', 'stepup', 'kore'];
+const KIND_ORDER: readonly BuildupKind[] = ['curtain', 'freeze', 'blackout', 'push', 'comeback', 'stepup', 'kore', 'battle'];
 
 /**
  * ステップアップで最後に届くオーラ（熱さごと。虹は PREMIUM・確変突入だけ＝確定。赤は大半が大当たり・確変）。
@@ -156,7 +200,17 @@ export function buildupOf(h: HeatInput, rng: Rng, comebackOk = true): Buildup | 
   const picked = pickKind(BUILDUP_TABLE[heat], rKind);
   if (picked === null) return null;
   const kind = picked === 'comeback' && !comebackOk ? 'kore' : picked;
-  return { kind, text: textOf(kind, heat, rText), reveal: revealOf(kind, heat), level: levelOf(kind, heat, rLevel) };
+  const base = { kind, text: textOf(kind, heat, rText), reveal: revealOf(kind, heat), level: levelOf(kind, heat, rLevel) };
+  return kind === 'battle' ? { ...base, battle: battleOf(heat, h.age ?? 0, rText) } : base;
+}
+
+/** 対決の結末と文字（勝つのは大当たり・確変突入だけ。小当たりは引き分け、ほかは負け） */
+function battleOf(heat: BuildupHeat, age: number, r: number): Battle {
+  const era = storyEraOf(age).id;
+  const list = TEMPTATIONS[era];
+  const temptation = list[Math.min(list.length - 1, Math.floor(r * list.length))] ?? list[0];
+  const outcome: BattleOutcome = heat === 'jackpot' || heat === 'kakuhen' ? 'win' : heat === 'small' ? 'draw' : 'lose';
+  return { outcome, temptation, resolve: RESOLVES[era] };
 }
 
 function pickKind(table: Readonly<Partial<Record<BuildupKind, number>>>, r: number): BuildupKind | null {
@@ -188,7 +242,7 @@ function textOf(kind: BuildupKind, heat: BuildupHeat, r: number): string {
   if (kind === 'freeze') return '';
   if (kind === 'push') return 'PUSH!!';
   if (kind === 'comeback') return COMEBACK_TEXT;
-  if (kind === 'curtain') return heat === 'goal' ? '30年の集大成が…！' : 'なにかが始まる…！？';
+  if (kind === 'curtain' || kind === 'battle') return heat === 'goal' ? '30年の集大成が…！' : 'なにかが始まる…！？';
   if (kind === 'stepup') return '';
   const [a, b] = KORE_WEIGHTS[heat];
   if (r < a) return KORE_TEXTS[0];
@@ -199,6 +253,7 @@ function textOf(kind: BuildupKind, heat: BuildupHeat, r: number): string {
 /** ロゴ・文字は本当の結果のときだけ。PREMIUM の暗転は、明けると PREMIUM の全画面（ロゴ）なので、ここでは出さない */
 function revealOf(kind: BuildupKind, heat: BuildupHeat): BuildupReveal {
   if (kind === 'kore' || kind === 'stepup' || kind === 'freeze' || kind === 'comeback') return null;
+  // 対決は勝ったときだけロゴ・文字（負け・引き分けは heat が jackpot・kakuhen でないので下で null になる）
   if (heat === 'goal') return { logo: 'goal' };
   if (heat === 'kakuhen') return KAKUHEN_REVEAL;
   if (heat === 'jackpot') return { logo: 'jackpot' };

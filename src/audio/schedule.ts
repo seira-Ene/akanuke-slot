@@ -155,7 +155,8 @@ export type Cue =
   | 'push-hit'
   | 'freeze'
   | 'comeback'
-  | 'comeback-return';
+  | 'comeback-return'
+  | 'vs';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -414,6 +415,20 @@ export function cueNotes(cue: Cue): Note[] {
       return [
         { at: 0, freq: 220, dur: 0.5, type: 'sawtooth', gain: 0.03, slideTo: 1760 },
         ...arpeggio(C6, [0, 7, 12], 0.45, 0.06, 'square', 0.035, 0.1),
+      ];
+    case 'vs':
+      // VS：ぶつかり合う「ガキン！」と火花
+      return [
+        { at: 0, freq: 2500, dur: 0.2, type: 'noise', gain: 0.07, slideTo: 600 },
+        { at: 0, freq: 196, dur: 0.25, type: 'square', gain: 0.05, slideTo: 98 },
+        ...[0, 1, 2, 3].map((k): Note => ({
+          at: 0.3 + k * 0.32,
+          freq: 3000 - k * 300,
+          dur: 0.06,
+          type: 'noise',
+          gain: 0.04,
+          slideTo: 800,
+        })),
       ];
     case 'monster':
       // 隠しルート解放：コウモリの羽音と、ちょっと妖しい短調のアルペジオ → 明るく解決

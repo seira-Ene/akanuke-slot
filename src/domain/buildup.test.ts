@@ -9,8 +9,11 @@ import {
   heatOf,
   isFullScreenBuildup,
   isLeadBuildup,
+  BATTLE_RESULT,
   KAKUHEN_REVEAL,
   KORE_TEXTS,
+  RESOLVES,
+  TEMPTATIONS,
   STEP_TABLE,
   type Buildup,
   type HeatInput,
@@ -94,10 +97,10 @@ describe('溜めの抽選表', () => {
       reveal: KAKUHEN_REVEAL,
       level: 0,
     });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.55, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: KAKUHEN_REVEAL, level: 4 });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.42, 0, 0]))).toEqual({ kind: 'comeback', text: COMEBACK_TEXT, reveal: null, level: 0 });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.2, 0, 0.9]))).toEqual({ kind: 'stepup', text: '', reveal: null, level: 4 });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.05, 0.9, 0]))).toEqual({ kind: 'kore', text: 'まさか…！？', reveal: null, level: 0 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.65, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: KAKUHEN_REVEAL, level: 4 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.52, 0, 0]))).toEqual({ kind: 'comeback', text: COMEBACK_TEXT, reveal: null, level: 0 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.3, 0, 0.9]))).toEqual({ kind: 'stepup', text: '', reveal: null, level: 4 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.15, 0.9, 0]))).toEqual({ kind: 'kore', text: 'まさか…！？', reveal: null, level: 0 });
   });
 
   it('大当たり：暗転で JACKPOT のロゴ・PUSH（赤まで）・逆転復活・ステップアップ（虹にはならない）', () => {
@@ -107,6 +110,32 @@ describe('溜めの抽選表', () => {
     expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0.99]))).toMatchObject({ kind: 'stepup', level: 3 });
     expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0.3]))).toMatchObject({ kind: 'stepup', level: 2 });
     expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0]))).toMatchObject({ kind: 'stepup', level: 1 });
+  });
+
+  it('誘惑 VS 垢抜け：大当たり・確変は勝ってロゴ、小当たりは引き分け、何もない回は負け。誘惑と決意は年代に合わせる', () => {
+    expect(buildupOf({ ...JACKPOT, age: 16 }, sequenceRng([0.52, 0, 0]))).toEqual({
+      kind: 'battle',
+      text: 'なにかが始まる…！？',
+      reveal: { logo: 'jackpot' },
+      level: 0,
+      battle: { outcome: 'win', temptation: TEMPTATIONS.teen[0], resolve: RESOLVES.teen },
+    });
+    expect(buildupOf({ ...KAKUHEN, age: 24 }, sequenceRng([0.05, 0.99, 0]))).toMatchObject({
+      kind: 'battle',
+      reveal: KAKUHEN_REVEAL,
+      battle: { outcome: 'win', temptation: TEMPTATIONS.adult[2], resolve: RESOLVES.adult },
+    });
+    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.89, 0, 0]))).toMatchObject({
+      kind: 'battle',
+      reveal: null,
+      battle: { outcome: 'draw', temptation: TEMPTATIONS.child[0] },
+    });
+    expect(buildupOf({ ...COLD, age: 2 }, sequenceRng([0.927, 0.5, 0]))).toMatchObject({
+      kind: 'battle',
+      reveal: null,
+      battle: { outcome: 'lose', temptation: TEMPTATIONS.baby[1] },
+    });
+    expect(BATTLE_RESULT.win.title).toBe('誘惑に打ち勝った！！');
   });
 
   it('逆転復活を使えない回（発展ビュー・後告知）は「これは…？」にする', () => {
@@ -146,8 +175,10 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     push: 0,
     freeze: 0,
     comeback: 0,
+    battle: 0,
     none: 0,
   };
+  const outcomes = { win: 0, draw: 0, lose: 0 };
   let gase = 0;
   let redOrMore = 0;
   let redHot = 0;
@@ -181,6 +212,12 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     if (b?.kind === 'push' && b.level === 4 && !h.kakuhenEnter) violations.push(`${i}: 確変でないのに虹の枠`);
     if (b?.kind === 'comeback' && !hot) violations.push(`${i}: 大当たりでないのに逆転復活`);
     if (b?.kind === 'comeback' && !comebackOk) violations.push(`${i}: 発展ビュー・後告知の回に逆転復活`);
+    if (b?.battle) {
+      outcomes[b.battle.outcome]++;
+      if (b.battle.outcome === 'win' && heat !== 'jackpot' && heat !== 'kakuhen') violations.push(`${i}: 大当たりでないのに対決に勝つ`);
+      if (b.battle.outcome !== 'win' && b.reveal !== null) violations.push(`${i}: 負け・引き分けなのにロゴ`);
+      if (b.battle.outcome === 'win' && b.reveal === null) violations.push(`${i}: 勝ったのにロゴがない`);
+    }
     if (b?.kind === 'stepup' && b.level >= 3) {
       redOrMore++;
       if (hot) redHot++;
@@ -199,13 +236,21 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
   });
 
   it('どの溜めも出て、ガセもまれに混ざる（溜めは全スピンの 15〜28%、ガセは 1〜4%）', () => {
-    for (const kind of ['kore', 'blackout', 'curtain', 'stepup', 'push', 'freeze', 'comeback'] as const)
+    for (const kind of ['kore', 'blackout', 'curtain', 'battle', 'stepup', 'push', 'freeze', 'comeback'] as const) {
       expect(kinds[kind]).toBeGreaterThan(0);
+    }
     const any = (N - kinds.none) / N;
     expect(any).toBeGreaterThan(0.15);
     expect(any).toBeLessThan(0.28);
     expect(gase / N).toBeGreaterThan(0.01);
     expect(gase / N).toBeLessThan(0.04);
+  });
+
+  it('誘惑 VS 垢抜けは、勝ち・引き分け・負けがどれも出て、勝ちがいちばん多い', () => {
+    expect(outcomes.draw).toBeGreaterThan(0);
+    expect(outcomes.lose).toBeGreaterThan(0);
+    expect(outcomes.win).toBeGreaterThan(outcomes.draw);
+    expect(outcomes.win).toBeGreaterThan(outcomes.lose);
   });
 
   it('赤オーラ（激熱!!）以上は 8 割以上が大当たり・確変', () => {

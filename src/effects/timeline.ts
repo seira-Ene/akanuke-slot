@@ -69,6 +69,11 @@ export const FREEZE_FLASH = 0.5;
 /** PUSH：放っておくと自動で進むまでの長さと、ロゴが飛び出してから閉じるまで */
 export const PUSH_IDLE = 2.5;
 export const PUSH_REVEAL = 1.2;
+/** 誘惑 VS 垢抜け：カーテンが閉まっている長さ・対峙して押し合う長さ・決着を見せる長さ */
+export const BATTLE_CURTAIN = 1;
+export const BATTLE_VS = 1.8;
+export const BATTLE_RESULT_SHOW = 1.4;
+
 /** 逆転復活：ハズレ目で止まってからヒビが入るまで・「まだ終わらない…！」・「RETURN」で回り直してから止まるまで */
 export const COMEBACK_PAUSE = 0.6;
 export const COMEBACK_CRACK = 1;
@@ -89,6 +94,8 @@ export function buildupLeadOf(b: Buildup | null): number {
       return STEPUP_STEP * b.level + STEPUP_HOLD;
     case 'freeze':
       return FREEZE_HOLD + FREEZE_FLASH;
+    case 'battle':
+      return BATTLE_CURTAIN + BATTLE_VS + BATTLE_RESULT_SHOW;
     case 'push':
     case 'comeback':
       return 0;

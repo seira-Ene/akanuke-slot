@@ -2170,6 +2170,45 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(calls).toContain('cue:premium');
   });
 
+  it('誘惑 VS 垢抜け：カーテンが閉まって開くと誘惑とヒロインが対峙し、押し合いのあと「誘惑に打ち勝った！！」でロゴ → リールが止まる', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.52 }, { sound: player });
+    await click(spinButton());
+    const battle = () => screen.queryByTestId('battle');
+    expect(battle()).toHaveAttribute('data-phase', 'curtain');
+    expect(battle()).toHaveTextContent('なにかが始まる…！？');
+    advance(1000);
+    expect(battle()).toHaveAttribute('data-phase', 'vs');
+    expect(screen.getByTestId('battle-temptation')).toHaveTextContent('😈');
+    expect(screen.getByTestId('battle-temptation')).toHaveTextContent('おかしの食べすぎ');
+    expect(screen.getByTestId('battle-heroine')).toHaveTextContent('すくすく育つもん！');
+    expect(calls).toContain('cue:vs');
+    expect(stoppedCount()).toBe(0);
+    advance(1800);
+    expect(battle()).toHaveAttribute('data-phase', 'result');
+    expect(battle()).toHaveAttribute('data-outcome', 'win');
+    expect(screen.getByTestId('battle-result')).toHaveTextContent('誘惑に打ち勝った！！');
+    expect(screen.getByTestId('battle-result')).toHaveTextContent('WIN');
+    expect(screen.getByTestId('buildup-reveal')).toHaveTextContent('JACKPOT!!');
+    advance(1400);
+    expect(battle()).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(3000);
+    expect(stoppedCount()).toBe(6);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('誘惑 VS 垢抜けはタップで飛ばせる', async () => {
+    await setupFull({ buildup: 0.52 });
+    await click(spinButton());
+    advance(1200);
+    await click(screen.getByTestId('battle'));
+    expect(screen.queryByTestId('battle')).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(6);
+    advance(6000);
+    expect(screen.queryByTestId('battle')).not.toBeInTheDocument();
+  });
+
   it('30 歳のゴールの回は、カーテンが閉まって「30年の集大成が…！」とゴールのロゴ', async () => {
     await setupFull({}, { art: WITH_LOGOS });
     for (let i = 0; i < 14; i++) await click(spinButton());
