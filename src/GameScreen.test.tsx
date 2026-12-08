@@ -63,12 +63,16 @@ interface EffectRolls {
   flash?: number;
   pseudo?: number;
   navi?: number;
+  /** 溜めの種類と文字（既定 0：確率 100% のもの＝PREMIUM の暗転・ゴールのカーテンだけ出る） */
+  buildup?: number;
+  buildupText?: number;
 }
 
 /**
  * 演出の乱数を固定する（毎回のスピンで同じ並び）。
  * 既定は「静か」：プレミアム・先告知・後告知なし、擬似連なし、ナビなし、予告は表のいちばん弱いもの
- * （rng = 0 の全マス虹（格 3）では青、それ以外はなし）
+ * （rng = 0 の全マス虹（格 3）では青、それ以外はなし）。
+ * 最後の 2 個は溜め（buildupOf）。既定では PREMIUM の暗転とゴールのカーテンだけ出る（どちらも確率 100%）
  */
 function effectRngOf(r: EffectRolls = {}): Rng {
   const seq = [
@@ -79,6 +83,8 @@ function effectRngOf(r: EffectRolls = {}): Rng {
     r.flash ?? 0,
     r.pseudo ?? 0,
     ...Array<number>(6).fill(r.navi ?? 0),
+    r.buildup ?? 0,
+    r.buildupText ?? 0,
   ];
   let i = 0;
   return () => seq[i++ % seq.length] ?? 0.99;
@@ -857,19 +863,25 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     expect(screen.queryByTestId('promote')).not.toBeInTheDocument();
   });
 
-  it('プレミアム：押した瞬間から約 2.4 秒出して（ロゴが読める）、そのあとでリールが止まり始める', async () => {
+  it('プレミアム：押した瞬間に暗転（1.8 秒）、明けてから約 2.4 秒出して（ロゴが読める）、そのあとでリールが止まり始める', async () => {
     await setupFull({}, premiumFirst());
     fireEvent.click(spinButton());
-    // 保存が終わる前から出ている
-    expect(screen.getByTestId('premium')).toBeInTheDocument();
+    // 保存が終わる前から暗転している（PREMIUM はまだ出さない）
+    expect(screen.getByTestId('buildup')).toHaveAttribute('data-kind', 'blackout');
+    expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
     await act(async () => {});
+    advance(1750);
+    expect(screen.getByTestId('buildup')).toBeInTheDocument();
+    advance(50); // 1.8 秒：暗転が明けて PREMIUM
+    expect(screen.queryByTestId('buildup')).not.toBeInTheDocument();
+    expect(screen.getByTestId('premium')).toBeInTheDocument();
     advance(2300);
     expect(screen.getByTestId('premium')).toBeInTheDocument();
     expect(stoppedCount()).toBe(0);
-    advance(100); // 2.40 秒：消える（2.35 秒）
+    advance(100); // 4.20 秒：消える
     expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
     expect(stoppedCount()).toBe(0);
-    advance(60); // 2.46 秒：確定ステージ（発展ビュー）に切り替わる（2.4 秒 + STOP_LEAD）
+    advance(60); // 4.26 秒：確定ステージ（発展ビュー）に切り替わる（1.8 + 2.4 秒 + STOP_LEAD）
     expect(screen.getByTestId('develop')).toHaveAttribute('data-kind', 'premium');
     expect(screen.getByTestId('develop')).toHaveTextContent('👑 PREMIUM STAGE');
     expect(stoppedCount()).toBe(0);
@@ -879,10 +891,11 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     expect(screen.getByTestId('develop-finish')).toHaveTextContent('確定!!');
   });
 
-  it('プレミアムを保存が終わる前にタップしても、保存が終わりしだい結果がすぐ出る', async () => {
+  it('プレミアムの暗転を保存が終わる前にタップしても、保存が終わりしだい結果がすぐ出る', async () => {
     await setupFull({}, premiumFirst());
     fireEvent.click(spinButton());
-    fireEvent.click(screen.getByTestId('premium'));
+    fireEvent.click(screen.getByTestId('buildup'));
+    expect(screen.queryByTestId('buildup')).not.toBeInTheDocument();
     expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
     await act(async () => {});
     expect(stoppedCount()).toBe(6);
@@ -1400,7 +1413,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     try {
       fireEvent.click(spinButton());
       await act(async () => {});
-      act(() => vi.advanceTimersByTime(2000));
+      act(() => vi.advanceTimersByTime(3800));
       expect(screen.queryByRole('button', { name: 'この神引きを𝕏でシェア' })).not.toBeInTheDocument();
       act(() => vi.advanceTimersByTime(5500));
       expect(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' })).toBeInTheDocument();
@@ -1790,7 +1803,8 @@ describe('確変モード（第 8 週 ステップ 5 の受入基準）', () => 
     it('突入の回：お祝いのあとに「🔥 確変突入!!」の全画面が出て、背景が炎のステージに変わり、少しして消える', async () => {
       await setupFull(premiumFirst());
       await click(spinButton());
-      advanceUntil(() => overlay() !== null);
+      // PREMIUM の暗転（1.8 秒）のぶん長く待つ
+      advanceUntil(() => overlay() !== null, 15_000);
       expect(overlay()).toHaveAttribute('data-kind', 'enter');
       expect(overlay()).toHaveTextContent('🔥 確変突入!!');
       expect(overlay()).toHaveTextContent('👑 PREMIUM 確定で突入！');
@@ -1909,5 +1923,148 @@ describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ス
     await second.user.click(spinButton());
     expect(within(screen.getByTestId('premium')).getByTestId('premium-logo')).toHaveAttribute('src', '/art/logo-premium.webp');
     expect(screen.getByTestId('premium')).toHaveTextContent('確定!!');
+  }, 30_000);
+});
+
+describe('溜め（パチスロ風の予兆：「これは…？」・暗転・カーテン。full：偽のタイマー）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function setupFull(effect: EffectRolls, extra: { rng?: Rng; art?: ArtLibrary; sound?: SoundPlayer } = {}) {
+    render(
+      <GameScreen
+        backend={fakeSupabase()}
+        fallback={createLocalBackend(memoryStorage())}
+        rng={extra.rng ?? zero}
+        animation="full"
+        effectRng={effectRngOf(effect)}
+        settingsStorage={bgmOff()}
+        {...(extra.art ? { art: extra.art } : {})}
+        {...(extra.sound ? { sound: extra.sound } : {})}
+      />,
+    );
+    await screen.findByRole('list', { name: 'ステータス' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+  }
+  async function click(el: HTMLElement) {
+    fireEvent.click(el);
+    await act(async () => {});
+  }
+  const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const stoppedCount = () => screen.queryAllByTestId('gain').length;
+  const buildup = () => screen.queryByTestId('buildup');
+
+  it('大当たりの回の暗転：リールが回ったまま真っ暗になり、ロゴ「JACKPOT」が光って出て、明けてからリールが止まる', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.95 }, { art: WITH_LOGOS, sound: player });
+    await click(spinButton());
+    expect(buildup()).toHaveAttribute('data-kind', 'blackout');
+    expect(within(buildup() ?? document.body).getByRole('img', { name: 'JACKPOT!!' })).toHaveAttribute('src', '/art/logo-jackpot.webp');
+    expect(calls).toContain('cue:blackout-hit');
+    advance(1750);
+    expect(buildup()).toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(50); // 1.8 秒：明ける
+    expect(buildup()).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(460); // 2.26 秒：いちばん左が止まる（溜めのぶんだけ遅れる）
+    expect(stoppedCount()).toBe(1);
+    advance(3000);
+    expect(stoppedCount()).toBe(6);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('ロゴの画像がなければ、文字のロゴを出す', async () => {
+    await setupFull({ buildup: 0.95 });
+    await click(spinButton());
+    expect(screen.getByTestId('buildup-reveal')).toHaveTextContent('JACKPOT!!');
+  });
+
+  it('「これは…？」：画面は止めずに下のほうに文字だけ出て、1.6 秒で消える', async () => {
+    await setupFull({ buildup: 0.7, buildupText: 0.99 });
+    await click(spinButton());
+    expect(buildup()).toHaveAttribute('data-kind', 'kore');
+    expect(buildup()).toHaveTextContent('まさか…！？');
+    expect(screen.queryByTestId('buildup-reveal')).not.toBeInTheDocument();
+    advance(1600);
+    expect(buildup()).not.toBeInTheDocument();
+  });
+
+  it('溜めは「演出スキップ ▶▶」で飛ばせる（あとから溜めもカットインも出ない）', async () => {
+    await setupFull({ buildup: 0.95 });
+    await click(spinButton());
+    expect(buildup()).toBeInTheDocument();
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    expect(buildup()).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(6);
+    advance(6000);
+    expect(buildup()).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+  });
+
+  it('暗転・カーテンはタップで飛ばせる', async () => {
+    await setupFull({ buildup: 0.95 });
+    await click(spinButton());
+    await click(screen.getByTestId('buildup'));
+    expect(buildup()).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(6);
+  });
+
+  it('instant（自動テスト・視差効果を減らす設定）では溜めを出さない', async () => {
+    const { user } = await setup(fakeSupabase(), { effectRng: effectRngOf({ buildup: 0.95 }) });
+    await user.click(spinButton());
+    expect(buildup()).not.toBeInTheDocument();
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('何もない回は、溜めの乱数が低ければ出ない', async () => {
+    await setupFull({ buildup: 0.5 });
+    await click(spinButton());
+    expect(buildup()).not.toBeInTheDocument();
+  });
+
+  it('30 歳のゴールの回は、カーテンが閉まって「30年の集大成が…！」とゴールのロゴ', async () => {
+    await setupFull({}, { art: WITH_LOGOS });
+    for (let i = 0; i < 14; i++) await click(spinButton());
+    await click(spinButton());
+    expect(buildup()).toHaveAttribute('data-kind', 'curtain');
+    expect(buildup()).toHaveTextContent('30年の集大成が…！');
+    expect(within(buildup() ?? document.body).getByRole('img', { name: '30th GOAL!!' })).toHaveAttribute('src', '/art/logo-goal.webp');
+    advance(2400);
+    expect(buildup()).not.toBeInTheDocument();
+  });
+
+  it('もう一度人生を始めてモンスター娘ルートになったら、カーテンに「👹 ？？？」が浮かんでから隠しルートの全画面（タップで早送り）', async () => {
+    const { player, calls } = recordingSound();
+    let i = 0;
+    const rng: Rng = () => (i++ === NEW_GAME_DRAWS + 15 * SPIN_DRAWS + MONSTER_DRAW ? 0.99 : 0);
+    await setupFull({}, { rng, sound: player });
+    for (let k = 0; k < 15; k++) await click(spinButton());
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    await click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(buildup()).toHaveAttribute('data-kind', 'curtain');
+    expect(buildup()).toHaveTextContent('👹 ？？？');
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    expect(calls).toContain('cue:curtain');
+    expect(calls).not.toContain('cue:monster');
+    advance(2400);
+    expect(buildup()).not.toBeInTheDocument();
+    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
+    expect(calls).toContain('cue:monster');
+  }, 30_000);
+
+  it('モンスター娘のカーテンはタップすると、すぐ隠しルートの全画面になる', async () => {
+    let i = 0;
+    const rng: Rng = () => (i++ === NEW_GAME_DRAWS + 15 * SPIN_DRAWS + MONSTER_DRAW ? 0.99 : 0);
+    await setupFull({}, { rng });
+    for (let k = 0; k < 15; k++) await click(spinButton());
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    await click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    await click(screen.getByTestId('buildup'));
+    expect(buildup()).not.toBeInTheDocument();
+    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
+    advance(3000);
+    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
   }, 30_000);
 });

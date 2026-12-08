@@ -52,6 +52,11 @@
   - ステップ 2 も実装・公開済み：画面全体が切り替わる演出を熱い回だけに絞った（シャッターは赤オーラのゾーンだけ、発展ビューは PREMIUM・×3 だけ。節目は光のカーテンをやめて、画面を止めない「デビュー帯」と背景のクロスフェード。ミッションの決着は帯とカード）。全スピンの約 52% → 約 6%。DB の変更はなし。
   - ステップ 1 は実装・公開済み：ネタバレ防止。総合値・順位と成長ログは、6 マスの停止・後告知・ミッションのボーナスまで終わった時刻（`revealTimeline` の `summary`）にまとめて更新する。それまでは回す前の値。スキップ・次の「回す」ですぐ更新。DB の変更はなし。
 
+- 第 8 週の仕上げ：DB に接続できないときのエラー文を画面から外し（`console.warn` だけ）、`VITE_SUPABASE_URL` を origin にそろえた。カットイン・ロゴ・帯を 1.8〜2.6 秒の読める長さにした。
+  - パチスロ風の溜め（予兆。`src/domain/buildup.ts`・`BuildupOverlay`）：「これは…？」の文字（画面は止めない）・急な暗転（スポットライト → 一瞬の無音 → ロゴが光る）・劇場のカーテン（閉まる → ロゴ・文字が浮かぶ → 開く）。
+  - 熱さ（PREMIUM ＞ 30 歳のゴール ＞ 確変突入 ＞ 大当たりのカットイン ＞ 小当たり（ゴールド 2 マス以上）＞ なし）ごとの抽選表 `BUILDUP_TABLE`。PREMIUM は必ず暗転、ゴールは必ずカーテン、確変突入はカーテン（「🔥 SUPER KAKUHEN」。開くと炎のステージ）か「これは…？」。ガセ（何もない回の溜め）は約 1.7%。溜めは全スピンの約 19%。
+  - ロゴ・文字は本当の結果のときだけ（`buildup.test.ts` の 10 万回の抽選）。溜めは押した瞬間から 1.6〜2.4 秒（`BUILDUP_DURATION`）、明けてからプレミアム・シャッター・停止。instant では出さない。もう一度人生を始めてモンスター娘ルートになったときも、カーテン（「👹 ？？？」）のあとで全画面。タップ・「演出スキップ ▶▶」・次の「回す」で飛ばせる。DB の変更はなし。
+
 マイグレーションは `20261226000000_peer_million.sql` まで Supabase で実行済み（第 8 週のステップ 1〜6 はすべて公開済み）。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
@@ -80,6 +85,7 @@ src/
     story.ts     いちばん伸びたステータス（topGainStat）と、年代ごとの成長ストーリー（lifeStory）、BAD のマスのアクシデント（accidentStory）
     life.ts      turn → 年齢・ライフステージ・ゴール（ageOf / toPeriod）。1 回転 = 2 歳、15 回で 30 歳ゴール。節目のデビュー（debutOf）
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
+    buildup.ts   パチスロ風の溜め（「これは…？」・暗転・カーテン）。結果の熱さ（heatInputOf）から演出の乱数で選ぶ（buildupOf。乱数 2 個）。ロゴは本当の結果のときだけ
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知（プレミアムは結果の lastSpin.premium をそのまま出す）
     heroine.ts   ヒロイン 7 人の ID・抽選（rollHeroine。7% でモンスター娘）・モンスター娘の絵文字と文言
     kakuhen.ts   確変（突入・継続の抽選 nextKakuhen、その回の出来事 kakuhenEventOf、読み込むときの組み立て直し restoreKakuhen、PREMIUM の抽選の条件）
@@ -112,7 +118,7 @@ src/
   assets/art/  イラストの置き場所：<ヒロインID>/ に 10 枚ずつ、直下にロゴ 3 つ（README.md に名前・縦横比・大きさ）。決まりにない名前・フォルダのファイルがあると artCatalog.test.ts が失敗する
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・BuildupOverlay（溜め）・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
   GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -129,7 +135,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。BGM は画面の最初のクリック（キャプチャ）か BGM ボタンで流し始める。音の内容（音程・タイミング）を変えるときは `schedule.ts`・`bgm.ts` を直し、それぞれのテストで確かめる。BGM の 1 音は効果音の主な音より小さくする（`bgm.test.ts`）。
 - シェアは `Sharer` インターフェース経由で行う（`window.open`・`navigator.share`・`navigator.clipboard` を直接触るのは `src/share/sharer.ts` だけ）。ポップアップ止めとクリップボードの制限があるので、開く・コピーはクリックの処理の中で、`await` の前に呼ぶ。文面は `src/domain/share.ts` の純粋関数で作る。
 - 演出（リール・カットイン・紙吹雪など）は `GameScreen` が `revealTimeline` の時刻どおりにタイマーで進める。タイマーはスキップ・次のスピン・アンマウントで必ず片づける。`animation` は `full`（通常）／`instant`（待ちなし。自動テストと「視差効果を減らす」設定の利用者）。画面テストは `instant` で書き、時間の流れは偽のタイマー（`vi.useFakeTimers`）で `full` を確かめる。カットイン・紙吹雪のような画面全体に重ねる要素は、シェイク（transform）の影響を受けないよう `<main>` の外に置く。アニメーションは `src/index.css` の `@theme` に `--animate-*` として定義する（使われない `@keyframes` は出力されないので、変数から参照しないものは `@theme` の外に書く）。
-- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`（1 回 16 個：6 マス 12 個・前兆・オーラ・PREMIUM・確変）、演出は結果を見て `presentationOf(before, after, effectRng)` で選ぶ（別の乱数なので結果に影響しない）。PREMIUM と確変の突入・継続は結果の側で決める。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス・確変突入／継続）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 23 個を決まった順に使う）。
+- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`（1 回 16 個：6 マス 12 個・前兆・オーラ・PREMIUM・確変）、演出は結果を見て `presentationOf(before, after, effectRng)` と `buildupOf(heatInputOf(before, after), effectRng)` で選ぶ（別の乱数なので結果に影響しない）。PREMIUM と確変の突入・継続は結果の側で決める。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス・確変突入／継続）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 25 個を決まった順に使う：presentationOf の 23 個 → 溜めの 2 個。instant でも使う）。溜めのロゴも `buildup.test.ts` の 10 万回の抽選で、本当の結果のときだけ出ることを確かめている。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
 - バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる、30 歳の順位は 100 万人中で中央値が数万〜十数万位・上位 10% は数千位以内・上位 0.5% は数十位以内・1 位は 0.1〜0.5%、★ のピラミッド 等）を満たすこと。**
 

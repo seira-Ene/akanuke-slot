@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { STOP_INTERVAL, STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
+import { revealDelay, STOP_INTERVAL, STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
 import { CONFETTI_COLORS, confettiPieces } from './confetti';
 import {
+  BUILDUP_DURATION,
   CELEBRATE_LEAD,
   CONFETTI_DURATION,
   CUT_IN_DURATION,
@@ -90,6 +91,29 @@ describe('revealTimeline（演出の時間割り）', () => {
       start: 0,
       end: MISSION_DURATION,
     });
+  });
+
+  it('溜め：「回す」から溜めの長さだけ待ってから、プレミアム・シャッター・回転へ（保存にかかった時間は差し引く）', () => {
+    const base = { premium: false, pseudo: 1, promote: false } as const;
+    expect(holdOf({ ...base, buildup: 'kore' })).toBeCloseTo(BUILDUP_DURATION.kore + WHIRR_DURATION);
+    expect(holdOf({ ...base, premium: true, buildup: 'blackout' })).toBeCloseTo(BUILDUP_DURATION.blackout + PREMIUM_DURATION);
+    expect(holdOf({ ...base, shutter: true, buildup: 'curtain' })).toBeCloseTo(BUILDUP_DURATION.curtain + SHUTTER_DURATION);
+    for (const elapsed of [0, 0.5]) {
+      const plan = { ...base, premium: true, buildup: 'blackout' } as const;
+      const t = revealTimeline(6, revealDelay(elapsed, holdOf(plan)), 'full', plan);
+      // 押してから 1.8 秒で明ける（保存が終わった時刻から数える）
+      expect(t.buildupEnd).toBeCloseTo(BUILDUP_DURATION.blackout - elapsed);
+      expect(t.premiumEnd).toBeCloseTo(BUILDUP_DURATION.blackout + PREMIUM_DURATION - elapsed);
+      expect(t.stops[0]).toBeGreaterThan(t.premiumEnd);
+    }
+    // 保存に溜めより長くかかったら、すぐ明ける
+    const slow = { ...base, buildup: 'kore' } as const;
+    expect(revealTimeline(6, revealDelay(3, holdOf(slow)), 'full', slow).buildupEnd).toBe(0);
+    expect(revealTimeline(6, 0, 'instant', slow).buildupEnd).toBe(0);
+    for (const d of Object.values(BUILDUP_DURATION)) {
+      expect(d).toBeGreaterThanOrEqual(1.6);
+      expect(d).toBeLessThanOrEqual(2.4);
+    }
   });
 
   it('シャッター：チャンスゾーンの回は「回す」から 0.8 秒待って、開いてから止まり始める（プレミアムの回はプレミアムの長さ）', () => {

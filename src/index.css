@@ -91,6 +91,141 @@
   --animate-fire-rise: fire-rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
   /* 炎のゆらめき */
   --animate-flicker: flicker 0.35s ease-in-out infinite alternate;
+  /* 溜め（予兆）：「これは…？」の文字（1.6 秒。timeline.ts の BUILDUP_DURATION と同じ） */
+  --animate-kore: kore 1.6s ease-in-out both;
+  @keyframes kore {
+    0% {
+      opacity: 0;
+      transform: translateY(12px) scale(0.92);
+      filter: blur(4px);
+    }
+    15%,
+    85% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+    }
+    50% {
+      transform: translateY(0) scale(1.04);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-6px) scale(1);
+    }
+  }
+  /* 溜め：急な暗転（1.8 秒）。0.9 秒の闇とスポットライトのあと、ロゴが光って出る */
+  --animate-blackout: blackout 1.8s linear both;
+  --animate-blackout-dots: blackout-dots 1.8s linear both;
+  --animate-blackout-reveal: blackout-reveal 1.8s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-blackout-flash: blackout-flash 1.8s linear both;
+  @keyframes blackout {
+    0% {
+      opacity: 0;
+    }
+    5%,
+    90% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes blackout-dots {
+    0%,
+    10% {
+      opacity: 0;
+    }
+    20%,
+    44% {
+      opacity: 1;
+    }
+    50%,
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes blackout-reveal {
+    0%,
+    48% {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    56% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+    62%,
+    92% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.05);
+    }
+  }
+  @keyframes blackout-flash {
+    0%,
+    48% {
+      opacity: 0;
+    }
+    50% {
+      opacity: 0.95;
+    }
+    64%,
+    100% {
+      opacity: 0;
+    }
+  }
+  /* 溜め：劇場のカーテン（2.4 秒）。「ザッ！」と閉まり、ロゴが浮かび上がって、開く */
+  --animate-curtain-left: curtain-left 2.4s cubic-bezier(0.7, 0, 0.3, 1) both;
+  --animate-curtain-right: curtain-right 2.4s cubic-bezier(0.7, 0, 0.3, 1) both;
+  --animate-curtain-reveal: curtain-reveal 2.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  @keyframes curtain-left {
+    0% {
+      transform: translateX(-102%);
+    }
+    12%,
+    84% {
+      transform: translateX(0);
+    }
+    100% {
+      transform: translateX(-102%);
+    }
+  }
+  @keyframes curtain-right {
+    0% {
+      transform: translateX(102%);
+    }
+    12%,
+    84% {
+      transform: translateX(0);
+    }
+    100% {
+      transform: translateX(102%);
+    }
+  }
+  @keyframes curtain-reveal {
+    0%,
+    18% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    28% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+    34%,
+    80% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    86%,
+    100% {
+      opacity: 0;
+      transform: scale(1);
+    }
+  }
   /* モンスター娘ルートの全画面でコウモリがふわふわ飛ぶ */
   --animate-bat: bat 2.4s ease-in-out infinite;
   @keyframes bat {
@@ -529,6 +664,17 @@ body {
 }
 
 /* シャッターの板（ゴールド × マゼンタの金属の板） */
+/* 溜めの劇場カーテン：深紅のベルベットのひだと、金のふさ */
+.curtain-panel {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0 6px, rgba(255, 255, 255, 0.06) 14px, rgba(0, 0, 0, 0.35) 26px),
+    linear-gradient(180deg, #7f1d1d, #b91c1c 40%, #450a0a);
+}
+/* 溜めの暗転：真ん中だけうっすら明るいスポットライト */
+.blackout-spot {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.14) 0, rgba(0, 0, 0, 0.97) 40%);
+}
+
 .shutter-panel {
   background: repeating-linear-gradient(180deg, #2a0f3a 0 14px, #3d1452 14px 16px), linear-gradient(90deg, #86198f, #b45309);
   background-blend-mode: screen;

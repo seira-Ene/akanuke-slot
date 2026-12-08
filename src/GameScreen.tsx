@@ -4,6 +4,7 @@ import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
+import { BuildupOverlay } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
 import { catalogOf, charaArt, cutInArt, logoOf, NO_ART, resultArt, type ArtLibrary } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
@@ -28,6 +29,7 @@ import { StoryLog, type LogEntry } from './components/StoryLog';
 import { SummaryBar } from './components/SummaryBar';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
+import { buildupOf, heatInputOf, MONSTER_BUILDUP, type Buildup } from './domain/buildup';
 import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
 import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
@@ -56,7 +58,7 @@ import {
 } from './domain/stage';
 import { accidentStory, lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
-import { holdOf, revealTimeline, SHAKE_DURATION, type AnimationMode } from './effects/timeline';
+import { BUILDUP_DURATION, holdOf, revealTimeline, SHAKE_DURATION, type AnimationMode } from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
 
 type Phase =
@@ -110,6 +112,9 @@ interface Show extends SpinShow {
   readonly confetti: boolean;
   /** デビュー（ライフステージの節目）で進行バーを光らせる */
   readonly barFlash: boolean;
+  /** 溜め（「これは…？」・暗転・カーテン。なければ null）と、出しているか。溜めのあとでプレミアム・シャッターを出す */
+  readonly buildup: Buildup | null;
+  readonly buildupVisible: boolean;
   /** 👑 PREMIUM 確定!! を出している */
   readonly premiumVisible: boolean;
   /** 出している擬似連の帯（0 = なし） */
@@ -172,6 +177,7 @@ function rollingShow(
   develop: DevelopKind | null,
   shutter: boolean,
   summaryBefore: SummaryBefore,
+  buildup: Buildup | null,
 ): Show {
   const stage = stageOf(before.turn, before.chance !== null, before.kakuhen !== null);
   return {
@@ -188,7 +194,10 @@ function rollingShow(
     shake: false,
     confetti: false,
     barFlash: false,
-    premiumVisible: presentation.premium,
+    buildup,
+    buildupVisible: buildup !== null,
+    // 溜めがある回は、溜めが終わってからプレミアム・シャッターを出す
+    premiumVisible: presentation.premium && buildup === null,
     pseudoStep: 0,
     pseudoReached: 1,
     promote: 'none',
@@ -201,7 +210,7 @@ function rollingShow(
     lucky: null,
     stage,
     stageAfter: stage,
-    shutterVisible: shutter,
+    shutterVisible: shutter && buildup === null,
     develop,
     developPhase: 'none',
     debut: null,
@@ -221,6 +230,7 @@ function finalShow(s: Show, panels: number): Show {
     stopped: panels,
     celebrated: true,
     promoted: true,
+    buildupVisible: false,
     premiumVisible: false,
     pseudoStep: 0,
     pseudoReached: s.presentation.pseudo,
@@ -245,10 +255,11 @@ function finalShow(s: Show, panels: number): Show {
 /** 演出の途中か（スキップできるか） */
 function inProgress(show: Show | null, panels: number): boolean {
   if (show === null) return false;
-  if (!show.saved) return show.premiumVisible || show.shutterVisible;
+  if (!show.saved) return show.buildupVisible || show.premiumVisible || show.shutterVisible;
   return (
     show.stopped < panels ||
     !show.celebrated ||
+    show.buildupVisible ||
     show.premiumVisible ||
     show.pseudoStep > 0 ||
     show.promote !== 'none' ||
@@ -273,6 +284,18 @@ const FLASH_CUE: Record<FlashColor, Cue> = {
   red: 'flash-red',
   rainbow: 'flash-rainbow',
 };
+
+/** 溜めの音（暗転は、ロゴが光る回だけ一瞬の無音のあとに「ドン」） */
+function buildupCueOf(b: Buildup): Cue {
+  if (b.kind === 'kore') return 'kore';
+  if (b.kind === 'curtain') return 'curtain';
+  return b.reveal !== null ? 'blackout-hit' : 'blackout';
+}
+
+/** 溜めに浮かび上がるロゴの画像（ロゴを出さない溜め・画像がないときは null） */
+function buildupLogoOf(art: ArtLibrary, b: Buildup): string | null {
+  return b.reveal !== null && 'logo' in b.reveal ? logoOf(art, b.reveal.logo) : null;
+}
 
 /** 経過時間の計測用（クリックの処理の中だけで使う） */
 function nowSeconds(): number {
@@ -332,6 +355,8 @@ export function GameScreen({
   const [bgmOn, setBgmOn] = useState(() => loadBgmEnabled(settingsStorage));
   /** 隠しルート「モンスター娘」の全画面（人生を始めた直後だけ。タップ・回すで閉じる） */
   const [monsterIntro, setMonsterIntro] = useState(false);
+  /** モンスター娘の全画面の前に閉まるカーテン（もう一度人生を始めたときだけ。タップで全画面へ） */
+  const [monsterCurtain, setMonsterCurtain] = useState(false);
 
   function clearTimers() {
     for (const id of timers.current) window.clearTimeout(id);
@@ -350,8 +375,8 @@ export function GameScreen({
     skipRequested.current = true;
     setShow((s) => {
       if (s === null) return s;
-      // 保存中（プレミアム・シャッターを出している間）なら、それだけ消して、保存が終わりしだい結果を出す
-      return s.saved ? finalShow(s, STAT_IDS.length) : { ...s, premiumVisible: false, shutterVisible: false };
+      // 保存中（溜め・プレミアム・シャッターを出している間）なら、それだけ消して、保存が終わりしだい結果を出す
+      return s.saved ? finalShow(s, STAT_IDS.length) : { ...s, buildupVisible: false, premiumVisible: false, shutterVisible: false };
     });
   }
 
@@ -516,6 +541,7 @@ export function GameScreen({
     // 前の回の演出が残っていれば飛ばして、そのまま次を回す
     clearTimers();
     setMonsterIntro(false);
+    setMonsterCurtain(false);
     skipRequested.current = false;
     setBusy(true);
     setOpError(null);
@@ -531,21 +557,29 @@ export function GameScreen({
       // 赤オーラのチャンスゾーンの回は、シャッターが閉じて開くとチャンスステージ（プレミアムの回はプレミアムを優先）。
       // ほかのゾーンは背景と帯だけ（画面全体は切り替えない）
       const shutter = shutterOf(current.chance, p.premium) && !instant;
+      // 溜め（「これは…？」・暗転・カーテン）：結果を見て演出の乱数で選ぶ。乱数は instant でも使う（並びをそろえるため）が、出さない
+      const rolledBuildup = buildupOf(heatInputOf(current, next), effectRng);
+      const buildup = instant ? null : rolledBuildup;
       // 押した瞬間の演出（先バレ）：プレミアム／シャッター／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
       const summaryBefore: SummaryBefore = { logs: logs.length, previous };
-      setShow(rollingShow(current, p, develop, shutter, summaryBefore));
+      setShow(rollingShow(current, p, develop, shutter, summaryBefore, buildup));
       if (soundOn) {
         // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
         sound.unlock();
         sound.startSpin();
-        if (p.premium) sound.cue('premium');
+        // 溜めの回は溜めの音だけ（プレミアム・シャッターの音は溜めが終わってから）
+        if (buildup) sound.cue(buildupCueOf(buildup));
+        else if (p.premium) sound.cue('premium');
         else if (p.lamp) sound.cue('kyuin');
         else if (shutter) sound.cue('shutter');
         else if (current.chance !== null) sound.cue('zone');
         else if (p.flash) sound.cue(FLASH_CUE[p.flash]);
       }
       await active.game.saveSpin(next);
-      const delay = revealDelay(nowSeconds() - clickedAt, holdOf({ premium: p.premium, pseudo: p.pseudo, promote: false, shutter }));
+      const delay = revealDelay(
+        nowSeconds() - clickedAt,
+        holdOf({ premium: p.premium, pseudo: p.pseudo, promote: false, shutter, buildup: buildup?.kind ?? null }),
+      );
       setGame(next);
       setPrevious({ total, peerRank: peerRank(total, current.turn) });
       const last = next.lastSpin;
@@ -576,6 +610,7 @@ export function GameScreen({
         develop: develop !== null,
         debut: debutTo !== null,
         kakuhen: kakuhenScreen,
+        buildup: buildup?.kind ?? null,
       });
       const dv = t.develop;
       // 発展ビューの回は、1 マスずつの停止音の代わりにビューの音と「ドン！」（下でタイマーに入れる）
@@ -674,7 +709,7 @@ export function GameScreen({
       const party = cutIn !== null || rarities.includes('rainbow');
       // 演出が終わったあとのステージ：確変が続いていれば炎のステージ、それ以外は年代のステージ
       const stageAfter: StageId = next.kakuhen !== null ? 'kakuhen' : lifeStageIdOf(next.turn);
-      const rolling = rollingShow(current, p, develop, shutter, summaryBefore);
+      const rolling = rollingShow(current, p, develop, shutter, summaryBefore, buildup);
       const saved: Show = {
         ...rolling,
         // instant では、チャンスゾーンの回はチャンスステージのまま、それ以外はすぐ新しい年代のステージ
@@ -698,6 +733,24 @@ export function GameScreen({
         return;
       }
       setShow(saved);
+      if (buildup) {
+        // 溜めが明けたら、プレミアム・シャッター（あれば）。確変突入のカーテンは、開くと炎のステージ
+        const toKakuhen = buildup.reveal !== null && 'title' in buildup.reveal;
+        schedule(t.buildupEnd, () => {
+          setShow(
+            (s) =>
+              s && {
+                ...s,
+                buildupVisible: false,
+                premiumVisible: p.premium,
+                shutterVisible: shutter,
+                stage: toKakuhen ? 'kakuhen' : s.stage,
+              },
+          );
+          if (soundOn && p.premium) sound.cue('premium');
+          else if (soundOn && shutter) sound.cue('shutter');
+        });
+      }
       if (p.premium) schedule(t.premiumEnd, () => setShow((s) => s && { ...s, premiumVisible: false }));
       if (shutter) schedule(t.shutterEnd, () => setShow((s) => s && { ...s, shutterVisible: false }));
       if (dv) {
@@ -853,6 +906,14 @@ export function GameScreen({
     }
   }
 
+  /** モンスター娘のカーテンを閉じて、隠しルートの全画面を出す（カーテンのタップでもすぐ出す） */
+  function openMonsterIntro() {
+    clearTimers();
+    setMonsterCurtain(false);
+    setMonsterIntro(true);
+    if (soundOn) sound.cue('monster');
+  }
+
   async function handleRestart() {
     if (busy || !goal) return;
     setBusy(true);
@@ -869,8 +930,15 @@ export function GameScreen({
       // 次の人生がモンスター娘ルートなら、全画面と音とログで知らせる
       const monster = isMonster(next.heroine);
       setLogs(monster ? [monsterIntroLog(next.cycle)] : []);
-      setMonsterIntro(monster);
-      if (monster && soundOn) sound.cue('monster');
+      if (monster && animation === 'full') {
+        // 溜め：カーテンが閉まり「👹 ？？？」が浮かんでから、隠しルートの全画面
+        setMonsterCurtain(true);
+        if (soundOn) sound.cue('curtain');
+        schedule(BUILDUP_DURATION.curtain, openMonsterIntro);
+      } else {
+        setMonsterIntro(monster);
+        if (monster && soundOn) sound.cue('monster');
+      }
     } catch (e) {
       setOpError(errorMessage(e));
     } finally {
@@ -989,6 +1057,10 @@ export function GameScreen({
           {aura !== null && <ChanceAura level={aura} />}
           {show && show.zone !== null && !show.celebrated && animation === 'full' && <ZoneStrip level={show.zone} />}
           {show?.confetti && <Confetti seed={show.seed} />}
+          {show?.buildup && show.buildupVisible && (
+            <BuildupOverlay buildup={show.buildup} logoUrl={buildupLogoOf(art, show.buildup)} onSkip={skipShow} />
+          )}
+          {monsterCurtain && <BuildupOverlay buildup={MONSTER_BUILDUP} logoUrl={null} onSkip={openMonsterIntro} />}
           {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} logo={logoOf(art, 'premium')} />}
           {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
           {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}

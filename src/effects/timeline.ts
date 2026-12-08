@@ -1,4 +1,5 @@
 import { STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
+import type { BuildupKind } from '../domain/buildup';
 import type { Pseudo } from '../domain/presentation';
 
 /**
@@ -6,7 +7,7 @@ import type { Pseudo } from '../domain/presentation';
  * - full：停止音と同じ時刻に左から 1 マスずつ止まり、最後のマスのあとにお祝い
  * - instant：待たずにすぐ結果とお祝いを出す（自動テスト・「視差効果を減らす」設定の利用者）
  *
- * full の流れ：（プレミアム／シャッター）→ 回転 → 擬似連 ×2 →（×3）→ 左から停止（発展ビューの回はビューの中で一度に）
+ * full の流れ：（溜め：「これは…？」／暗転／カーテン）→（プレミアム／シャッター）→ 回転 → 擬似連 ×2 →（×3）→ 左から停止（発展ビューの回はビューの中で一度に）
  *   →（後告知：…… → 昇格!!）→ お祝い →（節目のデビュー帯・ミッションの帯。どちらも画面は止めない）
  *   →（確変：突入!! ／ 継続の抽選 → 継続!! か 終了）→ 前兆のオーラ
  * 画面全体が切り替わる演出（シャッター・発展ビュー・確変）は、熱い回だけ（src/domain/stage.ts）
@@ -52,6 +53,14 @@ export const DEVELOP_REVEAL = 1.8;
 /** 「ドン！」から決めの文字が出るまで */
 export const DEVELOP_FINISH_LEAD = 0.3;
 export const DEVELOP_CLOSE = 0.4;
+/**
+ * 溜め（予兆）の長さ（「回す」を押した時点から。この間リールは回り続け、溜めが終わってから止まり始める）。
+ * index.css の kore・blackout・curtain のアニメーションの長さと同じ。暗転は 0.9 秒の闇と無音のあと、ロゴが光る
+ */
+export const BUILDUP_DURATION: Readonly<Record<BuildupKind, number>> = { kore: 1.6, blackout: 1.8, curtain: 2.4 };
+/** 暗転のあと、ロゴが光って出る時刻（溜めの始まりから） */
+export const BLACKOUT_REVEAL = 0.9;
+
 /** お祝い（ミッションの帯があればその後）から、確変の全画面を出すまで */
 export const KAKUHEN_LEAD = 0.15;
 /** 確変突入!! を出している長さ */
@@ -78,13 +87,16 @@ export interface RevealPlan {
   readonly debut?: boolean;
   /** 確変の全画面（突入・継続の抽選）を出す回なら、その種類 */
   readonly kakuhen?: 'enter' | 'judge' | null;
+  /** 溜め（予兆）の種類（なければ null）。プレミアム・シャッターより先に出す */
+  readonly buildup?: BuildupKind | null;
 }
 
 /** 保存が終わったあと、最初のマスを止めるまで待つ長さの基準（「回す」を押した時点から） */
 export function holdOf(plan: RevealPlan): number {
-  if (plan.premium) return PREMIUM_DURATION;
-  if (plan.shutter) return SHUTTER_DURATION;
-  return WHIRR_DURATION;
+  const lead = plan.buildup ? BUILDUP_DURATION[plan.buildup] : 0;
+  if (plan.premium) return lead + PREMIUM_DURATION;
+  if (plan.shutter) return lead + SHUTTER_DURATION;
+  return lead + WHIRR_DURATION;
 }
 
 export const PLAIN_REVEAL: RevealPlan = { premium: false, pseudo: 1, promote: false };
@@ -96,6 +108,8 @@ export interface Timeline {
   readonly stops: readonly number[];
   /** プレミアムを消す時刻（プレミアムなしなら 0） */
   readonly premiumEnd: number;
+  /** 溜めを消して、プレミアム・シャッターを出す時刻（溜めなしなら 0。保存に時間がかかって過ぎていれば 0） */
+  readonly buildupEnd: number;
   /** 後告知：暗転・昇格（マスが虹に変わる）・「昇格!!」を消す時刻（後告知なしなら null） */
   readonly promote: { readonly start: number; readonly promoted: number; readonly end: number } | null;
   readonly celebrate: number;
@@ -139,6 +153,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
       pseudoSteps: [],
       stops: Array.from({ length: panels }, () => 0),
       premiumEnd: plan.premium ? PREMIUM_DURATION : 0,
+      buildupEnd: 0,
       promote: plan.promote ? { start: 0, promoted: 0, end: PROMOTE_SHOW } : null,
       celebrate: 0,
       shakeEnd: SHAKE_DURATION,
@@ -185,6 +200,8 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     pseudoSteps,
     stops,
     premiumEnd: plan.premium ? Math.max(0, delay - STOP_LEAD) : 0,
+    // 溜めは押した時点から BUILDUP_DURATION。そのあとのプレミアム・シャッター・回転の長さを引いた時刻
+    buildupEnd: plan.buildup ? Math.max(0, delay - STOP_LEAD - (holdOf(plan) - BUILDUP_DURATION[plan.buildup])) : 0,
     promote,
     celebrate,
     shakeEnd: celebrate + SHAKE_DURATION,

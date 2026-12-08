@@ -142,7 +142,11 @@ export type Cue =
   | 'kakuhen-judge'
   | 'kakuhen-continue'
   | 'kakuhen-end'
-  | 'monster';
+  | 'monster'
+  | 'kore'
+  | 'blackout'
+  | 'blackout-hit'
+  | 'curtain';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -320,6 +324,36 @@ export function cueNotes(cue: Cue): Note[] {
         { at: 0, freq: 660, dur: 0.5, type: 'triangle', gain: 0.04, slideTo: 330 },
         { at: 0.1, freq: 3000, dur: 0.5, type: 'noise', gain: 0.03, slideTo: 200 },
         ...[0, 3, 7].map((n): Note => ({ at: 0.5, freq: semitone(C5, n), dur: 0.6, type: 'sine', gain: 0.04 })),
+      ];
+    case 'kore':
+      // 「これは…？」：ゆらぐ低いうなりと、問いかけるような 2 音
+      return [
+        { at: 0, freq: 110, dur: 0.9, type: 'sine', gain: 0.05, slideTo: 140 },
+        { at: 0.35, freq: semitone(C5, 1), dur: 0.25, type: 'triangle', gain: 0.035 },
+        { at: 0.65, freq: semitone(C5, 6), dur: 0.45, type: 'triangle', gain: 0.035 },
+      ];
+    case 'blackout':
+      // 暗転：「ドン」と沈む音のあと無音（ガセ・PREMIUM の前。明けたあとの音はそれぞれの演出が鳴らす）
+      return [
+        { at: 0, freq: 120, dur: 0.4, type: 'sine', gain: 0.09, slideTo: 40 },
+        { at: 0, freq: 1500, dur: 0.25, type: 'noise', gain: 0.04, slideTo: 100 },
+      ];
+    case 'blackout-hit':
+      // 暗転 → 無音 → ロゴが光る：きらめきの爆発と駆け上がる和音
+      return [
+        { at: 0, freq: 120, dur: 0.4, type: 'sine', gain: 0.09, slideTo: 40 },
+        { at: 0, freq: 1500, dur: 0.25, type: 'noise', gain: 0.04, slideTo: 100 },
+        { at: 0.9, freq: 300, dur: 0.35, type: 'noise', gain: 0.07, slideTo: 6000 },
+        ...arpeggio(C5, [0, 4, 7, 12, 16], 0.9, 0.05, 'square', 0.04, 0.12),
+        ...[12, 16, 19].map((n): Note => ({ at: 1.2, freq: semitone(C5, n), dur: 0.55, type: 'triangle', gain: 0.045 })),
+      ];
+    case 'curtain':
+      // カーテン：「ザッ！」と閉まる音 → ロゴのきらめき → 開く音
+      return [
+        { at: 0, freq: 5000, dur: 0.3, type: 'noise', gain: 0.07, slideTo: 400 },
+        { at: 0.02, freq: 90, dur: 0.25, type: 'sine', gain: 0.07 },
+        ...arpeggio(C5, [7, 12, 16, 19], 0.55, 0.08, 'triangle', 0.04, 0.2),
+        { at: 2.0, freq: 400, dur: 0.35, type: 'noise', gain: 0.05, slideTo: 4000 },
       ];
     case 'monster':
       // 隠しルート解放：コウモリの羽音と、ちょっと妖しい短調のアルペジオ → 明るく解決
