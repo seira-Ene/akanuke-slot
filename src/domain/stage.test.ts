@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { seededRng } from '../test/helpers';
 import { debutOf, GOAL_TURN } from './life';
 import { newGame, spin } from './game';
+import { isKakuhenJudge, kakuhenEventOf } from './kakuhen';
 import { hasPromotion, NO_PRESENTATION, presentationOf, type Presentation } from './presentation';
 import {
   debutStageOf,
   developFinish,
   developOf,
   fullScreenOf,
+  kakuhenScreenOf,
   lifeStageIdOf,
   stageLabel,
   stageOf,
@@ -38,9 +40,20 @@ describe('ステージ', () => {
     expect(lifeStageIdOf(turnOfAge(age))).toBe(id);
   });
 
-  it('チャンスゾーンで回している間は特別ステージ、それ以外は年代のステージ', () => {
+  it('チャンスゾーンで回している間は特別ステージ、それ以外は年代のステージ。確変の間は炎のステージ（いちばん優先）', () => {
     expect(stageOf(3, true)).toBe('chance');
     expect(stageOf(3, false)).toBe('school');
+    expect(stageOf(3, true, true)).toBe('kakuhen');
+    expect(stageOf(3, false, true)).toBe('kakuhen');
+    expect(stageLabel('kakuhen')).toBe('🔥 SUPER KAKUHEN 🔥');
+  });
+
+  it('確変の全画面は、突入と継続の抽選（継続・終了）の回だけ。30 歳のゴールで終わる回とセットの途中は出さない', () => {
+    expect(kakuhenScreenOf({ kind: 'enter', trigger: 'premium' })).toBe('enter');
+    expect(kakuhenScreenOf({ kind: 'continue', set: 2 })).toBe('judge');
+    expect(kakuhenScreenOf({ kind: 'end', spins: 3, gain: 300, judged: true })).toBe('judge');
+    expect(kakuhenScreenOf({ kind: 'end', spins: 2, gain: 200, judged: false })).toBeNull();
+    expect(kakuhenScreenOf(null)).toBeNull();
   });
 
   it('札の文字（チャンスは両側にきらめき）', () => {
@@ -48,9 +61,9 @@ describe('ステージ', () => {
     expect(stageLabel('chance')).toBe('✨ 垢抜けチャンスステージ ✨');
   });
 
-  it('ステージの名前は 7 つともちがう', () => {
+  it('ステージの名前は 8 つともちがう（年代 6・チャンス・確変）', () => {
     const names = Object.values(STAGES).map((s) => s.name);
-    expect(new Set(names).size).toBe(7);
+    expect(new Set(names).size).toBe(8);
   });
 
   it('デビュー帯は年代の節目（6・12・16・18・22 歳）を迎えた回だけ。30 歳のゴールでは出さない', () => {
@@ -127,7 +140,13 @@ describe('発展ビュー', () => {
       if (raw.premium && kind !== 'premium') violations.push(`${i}: PREMIUM なのに確定ステージがない`);
       if (kind === 'hot' && raw.pseudo !== 3) violations.push(`${i}: ×3 でないのに激アツ発展`);
       if (raw.pseudo === 3 && kind !== 'hot') violations.push(`${i}: ×3 なのに激アツ発展がない`);
-      if (fullScreenOf(before.chance, raw) && kind === null && !shutterOf(before.chance, raw.premium)) {
+      const kakuhen = kakuhenEventOf(before, after);
+      if (
+        fullScreenOf(before.chance, raw, kakuhen) &&
+        kind === null &&
+        !shutterOf(before.chance, raw.premium) &&
+        kakuhenScreenOf(kakuhen) === null
+      ) {
         violations.push(`${i}: 熱い回でないのに全画面`);
       }
       if (shutterOf(before.chance, raw.premium) && before.chance !== 4) violations.push(`${i}: 赤オーラでないのにシャッター`);
@@ -138,7 +157,12 @@ describe('発展ビュー', () => {
         raw.pseudo === 3 ||
         last.missionResult !== null;
       if (oldFull) fullBefore++;
-      if (fullScreenOf(before.chance, raw)) fullNow++;
+      if (fullScreenOf(before.chance, raw, kakuhen)) fullNow++;
+      // 確変の全画面は、本当に突入した回と、継続の抽選をした回だけ
+      const ks = kakuhenScreenOf(kakuhen);
+      if (ks === 'enter' && !(before.kakuhen === null && after.kakuhen !== null)) violations.push(`${i}: 突入していないのに確変突入`);
+      if (ks === 'judge' && !isKakuhenJudge(before, after)) violations.push(`${i}: 継続の抽選でないのに確変ジャッジ`);
+      if (raw.premium && after.turn < GOAL_TURN && after.kakuhen === null) violations.push(`${i}: PREMIUM なのに確変に入らない`);
       if (kind !== null && hasPromotion(p)) violations.push(`${i}: 発展ビューの回に後告知`);
       const wins = STAT_IDS.filter((id) => last.gains[id].rarity === 'rainbow').length;
       const golds = STAT_IDS.filter((id) => last.gains[id].rarity === 'gold').length;

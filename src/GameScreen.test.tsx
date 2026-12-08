@@ -27,7 +27,30 @@ import { memoryStorage } from './test/helpers';
  */
 const zero = () => 0;
 
-/** 演出の乱数の並び（1 回のスピンで 23 個：プレミアム・先告知・後告知・化け 12 個・予告・擬似連・ナビ 6 個） */
+/** 結果の乱数の数：新しい人生で 8 個、1 回のスピンで 16 個（6 マスの 12 個・前兆・オーラ・PREMIUM・確変の抽選） */
+const NEW_GAME_DRAWS = 8;
+const SPIN_DRAWS = 16;
+/** そのスピンの中の位置：PREMIUM の抽選と、確変の突入・継続の抽選 */
+const PREMIUM_DRAW = 14;
+const KAKUHEN_DRAW = 15;
+
+/** rng = 0 のまま、pick が値を返した位置（何回目のスピンの何個目か。どちらも 0 始まり）だけ変える */
+function zeroExcept(pick: (spinIndex: number, k: number) => number | null): Rng {
+  let i = 0;
+  return () => {
+    const n = i++;
+    if (n < NEW_GAME_DRAWS) return 0;
+    return pick(Math.floor((n - NEW_GAME_DRAWS) / SPIN_DRAWS), (n - NEW_GAME_DRAWS) % SPIN_DRAWS) ?? 0;
+  };
+}
+
+/** 1 回目のスピンが PREMIUM（全マス虹なので出してよい回）。PREMIUM の回は必ず確変に突入する */
+const premiumFirst = () => zeroExcept((s, k) => (s === 0 && k === PREMIUM_DRAW ? 0.99 : null));
+
+/**
+ * 演出の乱数の並び（1 回のスピンで 23 個：プレミアム（今は使わない）・先告知・後告知・化け 12 個・予告・擬似連・ナビ 6 個）。
+ * PREMIUM は結果の乱数で決まる（premiumFirst）
+ */
 interface EffectRolls {
   premium?: number;
   lamp?: number;
@@ -395,12 +418,12 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
    * performance も止めるので、保存にかかった時間は 0 秒 → 最初のマスは 0.45 秒後に止まり、以降 0.11 秒ごと。
    * お祝いは 1.12 秒後、カットインは 2.32 秒後に消える。
    */
-  async function setupFull(effect: EffectRolls = {}, backend: Backend = fakeSupabase()) {
+  async function setupFull(effect: EffectRolls = {}, backend: Backend = fakeSupabase(), rng: Rng = zero) {
     render(
       <GameScreen
         backend={backend}
         fallback={createLocalBackend(memoryStorage())}
-        rng={zero}
+        rng={rng}
         animation="full"
         effectRng={effectRngOf(effect)}
       />,
@@ -632,7 +655,8 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
     const { user } = await setup(fakeSupabase(), {
       sound: player,
       settingsStorage: bgmOff(),
-      effectRng: effectRngOf({ premium: 0, lamp: 0, flash: 0.9 }),
+      rng: premiumFirst(),
+      effectRng: effectRngOf({ lamp: 0, flash: 0.9 }),
     });
     await user.click(spinButton());
 
@@ -669,12 +693,12 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     vi.useRealTimers();
   });
 
-  async function setupFull(effect: EffectRolls) {
+  async function setupFull(effect: EffectRolls, rng: Rng = zero) {
     render(
       <GameScreen
         backend={fakeSupabase()}
         fallback={createLocalBackend(memoryStorage())}
-        rng={zero}
+        rng={rng}
         animation="full"
         effectRng={effectRngOf(effect)}
       />,
@@ -818,7 +842,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
   });
 
   it('プレミアム：押した瞬間から約 1.5 秒出して、そのあとでリールが止まり始める', async () => {
-    await setupFull({ premium: 0 });
+    await setupFull({}, premiumFirst());
     fireEvent.click(spinButton());
     // 保存が終わる前から出ている
     expect(screen.getByTestId('premium')).toBeInTheDocument();
@@ -840,7 +864,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
   });
 
   it('プレミアムを保存が終わる前にタップしても、保存が終わりしだい結果がすぐ出る', async () => {
-    await setupFull({ premium: 0 });
+    await setupFull({}, premiumFirst());
     fireEvent.click(spinButton());
     fireEvent.click(screen.getByTestId('premium'));
     expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
@@ -1095,12 +1119,8 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
   });
 
   it('赤オーラ（いちばん強い前兆）のチャンスゾーンの回だけ、シャッターが閉じて開いてから止まり始める', async () => {
-    // 毎回のスピンの 14 個目（オーラの強さ）を 0.95 にして、赤のオーラにする（新しい人生の 8 個のあと、14 個ずつ）
-    let i = 0;
-    const redAura: Rng = () => {
-      const k = i++;
-      return k >= 8 && (k - 8) % 14 === 13 ? 0.95 : 0;
-    };
+    // 毎回のスピンの 14 個目（オーラの強さ）を 0.95 にして、赤のオーラにする
+    const redAura = zeroExcept((_s, k) => (k === 13 ? 0.95 : null));
     render(
       <GameScreen
         backend={fakeSupabase()}
@@ -1322,7 +1342,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
 
   it('神引きのシェア：PREMIUM 確定の回は、しるしの横の「𝕏 シェア」で年齢入りの投稿画面を開く', async () => {
     const { sharer, calls } = recordingSharer();
-    const { user } = await setup(fakeSupabase(), { sharer, effectRng: effectRngOf({ premium: 0 }) });
+    const { user } = await setup(fakeSupabase(), { sharer, rng: premiumFirst() });
     await user.click(spinButton());
     await user.click(screen.getByTestId('premium'));
     await user.click(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' }));
@@ -1351,9 +1371,9 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
       <GameScreen
         backend={fakeSupabase()}
         fallback={createLocalBackend(memoryStorage())}
-        rng={zero}
+        rng={premiumFirst()}
         animation="full"
-        effectRng={effectRngOf({ premium: 0 })}
+        effectRng={effectRngOf()}
       />,
     );
     await screen.findByRole('list', { name: 'ステータス' });
@@ -1659,5 +1679,125 @@ describe('成長アルバム（第 7 週 ステップ 4 の受入基準）', () 
     expect(await screen.findByRole('alert')).toHaveTextContent('アルバムを読み込めませんでした：通信エラー');
     await user.click(screen.getByRole('button', { name: '◀ ゲームに戻る' }));
     expect(spinButton()).toBeInTheDocument();
+  });
+});
+
+describe('確変モード（第 8 週 ステップ 5 の受入基準）', () => {
+  const label = () => screen.getByTestId('stage-label');
+  const strip = () => screen.queryByTestId('kakuhen-strip');
+  const kakuhenLogs = () => within(screen.getByRole('region', { name: '成長ログ' })).queryAllByTestId('log-kakuhen');
+
+  it('PREMIUM の回は必ず確変に突入：炎のステージ・「あと 3 回」の帯・ログ。3 回回すと継続の抽選に外れて終了（回数と伸び）', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: premiumFirst() });
+    await user.click(spinButton());
+    expect(label()).toHaveAttribute('data-stage', 'kakuhen');
+    expect(label()).toHaveTextContent('🔥 SUPER KAKUHEN 🔥');
+    expect(screen.getByTestId('stage-backdrop')).toHaveAttribute('data-stage', 'kakuhen');
+    expect(strip()).toHaveTextContent('🔥 確変中 あと 3 回');
+    expect(kakuhenLogs().map((l) => l.textContent)).toEqual(['🔥 確変突入！ SUPER KAKUHEN（👑 PREMIUM 確定）']);
+    // 確変中は前兆に入らない
+    expect(screen.queryByText(/前兆発生中/)).not.toBeInTheDocument();
+
+    await user.click(spinButton());
+    expect(strip()).toHaveTextContent('🔥 確変中 あと 2 回');
+    await user.click(spinButton());
+    expect(strip()).toHaveTextContent('🔥 確変中 あと 1 回');
+    // 3 回目：継続の抽選（乱数 0）に外れて終了。年代のステージに戻る
+    await user.click(spinButton());
+    expect(strip()).not.toBeInTheDocument();
+    expect(label()).toHaveAttribute('data-stage', 'school');
+    expect(kakuhenLogs().at(-1)).toHaveTextContent(/^確変終了：3 回で 総合 \+[\d,]+$/);
+  }, 30_000);
+
+  it('継続の抽選に当たると「🔥 確変継続！ 2 セット目」で、もう 3 回', async () => {
+    const rng = zeroExcept((s, k) => ((s === 0 && k === PREMIUM_DRAW) || (s === 3 && k === KAKUHEN_DRAW) ? 0.99 : null));
+    const { user } = await setup(fakeSupabase(), { rng });
+    await spinTimes(user, 4);
+    expect(kakuhenLogs().at(-1)).toHaveTextContent('🔥 確変継続！ 2 セット目');
+    expect(strip()).toHaveTextContent('🔥 確変中 あと 3 回（2 セット目）');
+    expect(label()).toHaveAttribute('data-stage', 'kakuhen');
+  }, 30_000);
+
+  it('再読み込みしても、炎のステージと残りの回数が残る', async () => {
+    const storage = memoryStorage();
+    const first = await setup(fakeSupabase(storage), { rng: premiumFirst() });
+    await spinTimes(first.user, 2);
+    first.unmount();
+    await setup(fakeSupabase(storage));
+    expect(label()).toHaveAttribute('data-stage', 'kakuhen');
+    expect(strip()).toHaveTextContent('🔥 確変中 あと 2 回');
+  }, 30_000);
+
+  describe('full：全画面の確変突入と継続の抽選', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+    /** 条件を満たすまで 50 ミリ秒ずつ進める（最大 max ミリ秒） */
+    function advanceUntil(ok: () => boolean, max = 10_000) {
+      for (let t = 0; t < max && !ok(); t += 50) advance(50);
+      expect(ok()).toBe(true);
+    }
+    const overlay = () => screen.queryByTestId('kakuhen-overlay');
+
+    async function setupFull(rng: Rng) {
+      render(
+        <GameScreen
+          backend={fakeSupabase()}
+          fallback={createLocalBackend(memoryStorage())}
+          rng={rng}
+          animation="full"
+          effectRng={effectRngOf()}
+        />,
+      );
+      await screen.findByRole('list', { name: 'ステータス' });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+    }
+    async function click(el: HTMLElement) {
+      fireEvent.click(el);
+      await act(async () => {});
+    }
+
+    it('突入の回：お祝いのあとに「🔥 確変突入!!」の全画面が出て、背景が炎のステージに変わり、少しして消える', async () => {
+      await setupFull(premiumFirst());
+      await click(spinButton());
+      advanceUntil(() => overlay() !== null);
+      expect(overlay()).toHaveAttribute('data-kind', 'enter');
+      expect(overlay()).toHaveTextContent('🔥 確変突入!!');
+      expect(overlay()).toHaveTextContent('👑 PREMIUM 確定で突入！');
+      expect(screen.getByTestId('stage-backdrop')).toHaveAttribute('data-stage', 'kakuhen');
+      advanceUntil(() => overlay() === null, 3000);
+      expect(screen.getByTestId('kakuhen-strip')).toHaveTextContent('あと 3 回');
+    });
+
+    it('セットの最後：「🔥 継続抽選…」の煽りのあとに「🔥 確変継続!!」。タップで飛ばせる', async () => {
+      await setupFull(zeroExcept((s, k) => ((s === 0 && k === PREMIUM_DRAW) || (s === 3 && k === KAKUHEN_DRAW) ? 0.99 : null)));
+      // 1〜3 回目は演出を待たずに次を回す
+      for (let i = 0; i < 3; i++) await click(spinButton());
+      await click(spinButton());
+      advanceUntil(() => overlay() !== null);
+      expect(overlay()).toHaveAttribute('data-phase', 'tease');
+      expect(overlay()).toHaveTextContent('🔥 継続抽選…');
+      advanceUntil(() => overlay()?.getAttribute('data-phase') === 'result', 2000);
+      expect(overlay()).toHaveTextContent('🔥 確変継続!!');
+      expect(overlay()).toHaveTextContent('2 セット目');
+      const el = overlay();
+      if (el === null) throw new Error('確変の全画面がありません');
+      fireEvent.click(el);
+      expect(overlay()).not.toBeInTheDocument();
+      advance(5000);
+      expect(overlay()).not.toBeInTheDocument();
+    });
+
+    it('継続の抽選に外れると「確変終了…」と、確変の回数と伸び', async () => {
+      await setupFull(premiumFirst());
+      for (let i = 0; i < 3; i++) await click(spinButton());
+      await click(spinButton());
+      advanceUntil(() => overlay()?.getAttribute('data-phase') === 'result');
+      expect(overlay()).toHaveAttribute('data-kind', 'end');
+      expect(overlay()).toHaveTextContent('確変終了…');
+      expect(overlay()).toHaveTextContent(/3 回で 総合 \+[\d,]+/);
+    });
   });
 });

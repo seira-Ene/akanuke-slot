@@ -78,6 +78,9 @@ export interface LifeStep {
   readonly chance: ChanceLevel | null;
   readonly missionResult: MissionResult | null;
   readonly bonus: number;
+  /** 確変中に回した回か・PREMIUM の回か */
+  readonly kakuhen: boolean;
+  readonly premium: boolean;
 }
 
 export interface LifeTrack {
@@ -112,6 +115,8 @@ export function lifeTrack(finalStats: Stats, spins: readonly SpinRecord[], categ
       chance: s.chance,
       missionResult: s.missionResult,
       bonus: s.bonus,
+      kakuhen: s.kakuhen,
+      premium: s.premium,
     });
     after = before;
   }

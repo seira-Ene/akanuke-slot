@@ -87,6 +87,21 @@ export interface SpinRecord {
   readonly bonus: number;
   /** このスピンでミッションの結果が出たら、その結果 */
   readonly missionResult: MissionResult | null;
+  /** 確変中に回した回か */
+  readonly kakuhen: boolean;
+  /** 👑 PREMIUM 確定の回か（確変に必ず突入する。結果の乱数で決める） */
+  readonly premium: boolean;
+}
+
+/** 確変（SUPER KAKUHEN）の状態。1 セット 3 回、セットの最後に継続の抽選 */
+export interface Kakuhen {
+  /** 次の回から数えた、このセットの残りの回数（1〜3） */
+  readonly remaining: number;
+  /** 何セット目か（1 始まり） */
+  readonly set: number;
+  /** この確変で回した回数と、その間に伸びた総合値 */
+  readonly spins: number;
+  readonly gain: number;
 }
 
 /** ゲームの状態（保存・復元の単位） */
@@ -106,6 +121,8 @@ export interface GameState {
   readonly chance: ChanceLevel | null;
   /** 進行中の特別ミッション。なければ null */
   readonly mission: Mission | null;
+  /** 確変中なら、その状態（次の回が確変）。なければ null */
+  readonly kakuhen: Kakuhen | null;
 }
 
 /**

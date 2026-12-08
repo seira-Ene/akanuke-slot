@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LifeRecord } from '../domain/album';
+import { KAKUHEN_SET, restoreKakuhen } from '../domain/kakuhen';
 import { ageOf } from '../domain/life';
 import type { GameState, SpinRecord } from '../domain/types';
-import { parseGameState } from './parseGameState';
+import { parseGameState, parseSpinRecord } from './parseGameState';
 import { parseLifeRecord, parseLifeSpin } from './parseLife';
 import { isRecord, requireInt } from './validate';
 
@@ -175,22 +176,30 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
   return {
     async load() {
       await ensureSignedIn();
-      const player = await client.from('players').select('cycle, turn, age, stats, strong, weak, chance, mission').maybeSingle();
+      const player = await client.from('players').select('cycle, turn, age, stats, strong, weak, chance, mission, kakuhen').maybeSingle();
       if (player.error) throw new Error(`プレイヤーの取得に失敗しました: ${player.error.message}`);
       if (player.data === null) return null;
       const row = toRecord(player.data);
 
-      // 今の周の最新のスピン
-      const spin = await client
-        .from('spins')
-        .select('turn, gains, chance, bonus, mission_result')
-        .eq('cycle', row.cycle)
-        .order('turn', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (spin.error) throw new Error(`スピンの取得に失敗しました: ${spin.error.message}`);
+      if (row.kakuhen === null || row.kakuhen === undefined) {
+        // 今の周の最新のスピン
+        const spin = await client
+          .from('spins')
+          .select(SPIN_COLUMNS)
+          .eq('cycle', row.cycle)
+          .order('turn', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (spin.error) throw new Error(`スピンの取得に失敗しました: ${spin.error.message}`);
+        return parseGameState({ ...row, kakuhen: null, lastSpin: spinRowToRecord(spin.data) });
+      }
 
-      return parseGameState({ ...row, lastSpin: spinRowToRecord(spin.data) });
+      // 確変中：保存しているのは残りの回数だけなので、今の周のスピンの記録から何セット目か・伸びを組み立て直す
+      const spins = await client.from('spins').select(SPIN_COLUMNS).eq('cycle', row.cycle).order('turn', { ascending: true });
+      if (spins.error) throw new Error(`スピンの取得に失敗しました: ${spins.error.message}`);
+      const records = spins.data.map((r, i) => parseSpinRecord(spinRowToRecord(r), `spins[${i}]`));
+      const remaining = requireInt(row.kakuhen, 'players.kakuhen', 1, KAKUHEN_SET);
+      return parseGameState({ ...row, kakuhen: restoreKakuhen(remaining, records), lastSpin: records.at(-1) ?? null });
     },
 
     async create(state) {
@@ -218,6 +227,10 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
         p_spin_chance: spin.chance,
         p_mission_result: spin.missionResult,
         p_bonus: spin.bonus,
+        // 確変の状態は残りの回数だけを保存する（何セット目か・伸びは、読み込むときにスピンの記録から組み立て直す）
+        p_kakuhen: next.kakuhen?.remaining ?? null,
+        p_spin_kakuhen: spin.kakuhen,
+        p_premium: spin.premium,
       });
       if (error) throw new Error(`スピンの保存に失敗しました: ${error.message}`);
     },
@@ -239,11 +252,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
 
     async loadSpins(cycle) {
       await ensureSignedIn();
-      const res = await client
-        .from('spins')
-        .select('turn, gains, chance, bonus, mission_result')
-        .eq('cycle', cycle)
-        .order('turn', { ascending: true });
+      const res = await client.from('spins').select(SPIN_COLUMNS).eq('cycle', cycle).order('turn', { ascending: true });
       if (res.error) throw new Error(`スピンの記録の取得に失敗しました: ${res.error.message}`);
       return res.data.map((row, i) => parseLifeSpin(spinRowToRecord(row), `spins[${i}]`));
     },
@@ -292,9 +301,20 @@ function toRecord(v: unknown): Record<string, unknown> {
   return v;
 }
 
+/** spins から読む列 */
+const SPIN_COLUMNS = 'turn, gains, chance, bonus, mission_result, kakuhen, premium';
+
 /** spins の行を GameState.lastSpin の形にする。中身の検証は parseGameState が行う */
 export function spinRowToRecord(row: unknown): unknown {
   if (row === null) return null;
   const r = toRecord(row);
-  return { turn: r.turn, gains: r.gains, chance: r.chance, bonus: r.bonus, missionResult: r.mission_result };
+  return {
+    turn: r.turn,
+    gains: r.gains,
+    chance: r.chance,
+    bonus: r.bonus,
+    missionResult: r.mission_result,
+    kakuhen: r.kakuhen,
+    premium: r.premium,
+  };
 }

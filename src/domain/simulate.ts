@@ -27,6 +27,9 @@ export interface SimulationResult {
   /** ミッションが発生した回数と達成した回数 */
   readonly missionsIssued: number;
   readonly missionsSucceeded: number;
+  /** 確変に突入した回数と、確変で回した回数 */
+  readonly kakuhenEntries: number;
+  readonly kakuhenSpins: number;
   /** 結果が出たミッション（種類と、達成したか） */
   readonly missionResults: readonly { readonly kind: MissionKind; readonly success: boolean }[];
 }
@@ -40,11 +43,15 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
   let zones = 0;
   let missionsIssued = 0;
   let missionsSucceeded = 0;
+  let kakuhenEntries = 0;
+  let kakuhenSpins = 0;
   const missionResults: { kind: MissionKind; success: boolean }[] = [];
   for (let i = 0; i < turns; i++) {
     const before = state;
     state = spin(state, rng);
     if (state.lastSpin?.chance != null) zones++;
+    if (state.lastSpin?.kakuhen) kakuhenSpins++;
+    if (before.kakuhen === null && state.kakuhen !== null) kakuhenEntries++;
     if (state.mission !== null && state.mission.issuedTurn === state.turn) missionsIssued++;
     if (state.lastSpin?.missionResult === 'success') missionsSucceeded++;
     const result = state.lastSpin?.missionResult;
@@ -70,6 +77,8 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
     zones,
     missionsIssued,
     missionsSucceeded,
+    kakuhenEntries,
+    kakuhenSpins,
     missionResults,
   };
 }

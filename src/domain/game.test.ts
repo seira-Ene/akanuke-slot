@@ -15,6 +15,7 @@ const base: GameState = {
   lastSpin: null,
   chance: null,
   mission: null,
+  kakuhen: null,
 };
 
 describe('newGame', () => {
@@ -41,7 +42,15 @@ describe('applySpin', () => {
     expect(base).toEqual(snapshot);
     expect(next.turn).toBe(1);
     expect(next.stats.skincare).toBe(13);
-    expect(next.lastSpin).toEqual({ turn: 0, gains: gains(3), chance: null, bonus: 0, missionResult: null });
+    expect(next.lastSpin).toEqual({
+      turn: 0,
+      gains: gains(3),
+      chance: null,
+      bonus: 0,
+      missionResult: null,
+      kakuhen: false,
+      premium: false,
+    });
   });
 
   it('チャンスゾーンはそのスピンで使い切り、スピンの記録に残る', () => {

@@ -28,6 +28,7 @@ export function LifeDetail({ life, categories, track, art }: Props) {
     : [];
   const missions = track ? track.steps.filter((s) => s.missionResult !== null) : [];
   const zones = track ? track.steps.filter((s) => s.chance !== null).length : 0;
+  const kakuhens = track ? track.steps.filter((s) => s.kakuhen).length : 0;
   return (
     <article aria-label={`${life.cycle + 1}周目の人生`} className="flex flex-col gap-3">
       <header className="flex items-end gap-3 rounded-2xl bg-night-900/85 p-3 ring-1 ring-white/10">
@@ -89,6 +90,7 @@ export function LifeDetail({ life, categories, track, art }: Props) {
               {missions.length === 0
                 ? 'なし'
                 : `${missions.filter((m) => m.missionResult === 'success').length}勝${missions.filter((m) => m.missionResult === 'failure').length}敗`}
+              ／🔥 確変 {kakuhens}回
             </p>
           </section>
 
@@ -109,8 +111,14 @@ export function LifeDetail({ life, categories, track, art }: Props) {
                 </p>
                 <p className="mt-0.5 text-[13px] leading-snug text-ink">{s.story}</p>
                 {s.accident && <p className="mt-0.5 text-[12px] leading-snug font-bold text-violet-200">⚡ {s.accident}</p>}
-                {(s.chance !== null || s.missionResult !== null) && (
+                {(s.chance !== null || s.missionResult !== null || s.kakuhen || s.premium) && (
                   <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">
+                    {s.kakuhen && (
+                      <span className="rounded-full bg-gradient-to-r from-red-600/40 to-orange-500/40 px-2 py-0.5 text-orange-100">
+                        🔥 確変
+                      </span>
+                    )}
+                    {s.premium && <span className="rounded-full bg-pink-500/25 px-2 py-0.5 text-pink-100">👑 PREMIUM</span>}
                     {s.chance !== null && (
                       <span className="rounded-full bg-fuchsia-500/20 px-2 py-0.5 text-fuchsia-200">
                         🌀 チャンスゾーン（{CHANCE_AURA[s.chance].color}）

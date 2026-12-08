@@ -13,6 +13,7 @@ const fresh: GameState = {
   lastSpin: null,
   chance: null,
   mission: null,
+  kakuhen: null,
 };
 const spun = applySpin(
   fresh,
@@ -34,6 +35,14 @@ describe('parseGameState', () => {
       { ...spun, chance: 4, mission: { kind: 'totalGain', issuedTurn: 1, deadlineTurn: 3, base: 300, progress: 0 } },
     ],
     ['BAD のマス（負の数）つき', badSpun],
+    [
+      '確変中（PREMIUM の回のあと）',
+      {
+        ...spun,
+        lastSpin: spun.lastSpin && { ...spun.lastSpin, premium: true },
+        kakuhen: { remaining: 3, set: 1, spins: 0, gain: 0 },
+      },
+    ],
   ])('JSON にして戻すと同じ状態になる（%s）', (_label, state) => {
     expect(parseGameState(JSON.parse(JSON.stringify(state)))).toEqual(state);
   });
@@ -57,6 +66,10 @@ describe('parseGameState', () => {
     ['BAD が −15 より大きく下がる', withHair({ delta: -16, rarity: 'bad' }), 'hair.delta'],
     ['BAD なのに正の数', withHair({ delta: 5, rarity: 'bad' }), 'hair.delta'],
     ['BAD でないのに負の数', withHair({ delta: -5, rarity: 'normal' }), 'hair.delta'],
+    ['確変の残りが 0', { ...spun, kakuhen: { remaining: 0, set: 1, spins: 0, gain: 0 } }, 'kakuhen.remaining'],
+    ['確変の残りが 4', { ...spun, kakuhen: { remaining: 4, set: 1, spins: 0, gain: 0 } }, 'kakuhen.remaining'],
+    ['確変中に前兆', { ...spun, chance: 1, kakuhen: { remaining: 2, set: 1, spins: 1, gain: 100 } }, '確変中に前兆'],
+    ['確変の回かが true / false でない', { ...spun, lastSpin: { ...spun.lastSpin, kakuhen: 'yes' } }, 'lastSpin.kakuhen'],
     ['DB の年齢が turn と合わない', { ...spun, age: 4 }, 'state.age'],
     ['DB の年齢が整数でない', { ...spun, age: 'two' }, 'state.age'],
     ['前兆のオーラが範囲外', { ...spun, chance: 5 }, 'state.chance'],
@@ -90,6 +103,18 @@ describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
       chance: undefined,
       bonus: undefined,
       missionResult: undefined,
+      kakuhen: undefined,
+      premium: undefined,
+    });
+  });
+
+  it('確変の回・PREMIUM の回の列（kakuhen・premium）を読む。前の版の行（列なし）は false', () => {
+    const row = { turn: 0, gains: spun.lastSpin?.gains, chance: null, bonus: 0, mission_result: null, kakuhen: true, premium: true };
+    const player = { cycle: 0, turn: 1, age: 2, stats: spun.stats, strong: 'skincare', weak: 'hair' };
+    expect(parseGameState({ ...player, lastSpin: spinRowToRecord(row) }).lastSpin).toMatchObject({ kakuhen: true, premium: true });
+    expect(parseGameState({ ...player, lastSpin: spinRowToRecord({ turn: 0, gains: spun.lastSpin?.gains }) }).lastSpin).toMatchObject({
+      kakuhen: false,
+      premium: false,
     });
   });
 
@@ -98,7 +123,7 @@ describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
     const state = parseGameState({ ...player, lastSpin: spinRowToRecord({ turn: 0, gains: spun.lastSpin?.gains }) });
     expect(state.chance).toBeNull();
     expect(state.mission).toBeNull();
-    expect(state.lastSpin).toMatchObject({ chance: null, bonus: 0, missionResult: null });
+    expect(state.lastSpin).toMatchObject({ chance: null, bonus: 0, missionResult: null, kakuhen: false, premium: false });
   });
 
   it('前兆・ミッション・ボーナスつきの行を読める', () => {

@@ -24,6 +24,7 @@ export function PremiumOverlay({ onSkip }: SkipProps) {
           PREMIUM
         </span>
         <span className="mt-1 block rounded-full bg-white/90 px-4 py-1 text-lg font-extrabold text-pink-600 shadow">確定!!</span>
+        <span className="mt-2 block text-sm font-extrabold text-white [text-shadow:0_0_8px_rgba(249,115,22,0.95)]">🔥 確変突入確定</span>
       </span>
     </button>
   );

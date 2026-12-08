@@ -65,6 +65,12 @@
   --animate-debut-band: debut-band 1.4s cubic-bezier(0.2, 1.2, 0.4, 1) both;
   /* チャンスステージで光の粒が流れる */
   --animate-stage-drift: stage-drift 6s linear infinite;
+  /* 確変の炎のステージで火の粉が立ちのぼる */
+  --animate-embers: embers 3.2s linear infinite;
+  /* 確変突入!! の炎の帯（下から燃え上がる） */
+  --animate-fire-rise: fire-rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  /* 炎のゆらめき */
+  --animate-flicker: flicker 0.35s ease-in-out infinite alternate;
   @keyframes shutter-top {
     0% {
       transform: translateY(-100%);
@@ -119,6 +125,38 @@
     100% {
       opacity: 0;
       transform: translateY(-40%);
+    }
+  }
+  @keyframes embers {
+    from {
+      background-position:
+        0 0,
+        0 0;
+    }
+    to {
+      background-position:
+        20px -300px,
+        -30px -420px;
+    }
+  }
+  @keyframes fire-rise {
+    0% {
+      opacity: 0;
+      transform: translateY(60%) scaleY(0.4);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes flicker {
+    from {
+      opacity: 0.85;
+      transform: scaleY(1);
+    }
+    to {
+      opacity: 1;
+      transform: scaleY(1.06);
     }
   }
   @keyframes stage-drift {
@@ -427,6 +465,28 @@ body {
     radial-gradient(circle at 0% 80%, rgba(217, 70, 239, 0.4) 0, transparent 55%),
     radial-gradient(circle at 100% 70%, rgba(217, 70, 239, 0.3) 0, transparent 50%);
 }
+/* 確変の炎のステージ（赤 × オレンジ。下から熱が上がる） */
+.stage-kakuhen {
+  background:
+    radial-gradient(ellipse at 50% 110%, rgba(249, 115, 22, 0.6) 0, transparent 60%),
+    radial-gradient(circle at 0% 90%, rgba(220, 38, 38, 0.5) 0, transparent 55%),
+    radial-gradient(circle at 100% 85%, rgba(220, 38, 38, 0.45) 0, transparent 50%),
+    linear-gradient(180deg, rgba(127, 29, 29, 0.35), rgba(194, 65, 12, 0.3));
+}
+/* 炎のステージの火の粉 */
+.stage-embers {
+  background-image:
+    radial-gradient(circle, rgba(253, 186, 116, 0.95) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(254, 240, 138, 0.85) 0 1px, transparent 2px);
+  background-size:
+    80px 100px,
+    120px 140px;
+}
+/* 確変の全画面の炎（下から赤 → オレンジ → 黄） */
+.fire-band {
+  background: linear-gradient(0deg, #7f1d1d 0%, #dc2626 25%, #f97316 55%, #facc15 80%, transparent 100%);
+}
+
 /* チャンスステージの光の粒 */
 .stage-sparkles {
   background-image:

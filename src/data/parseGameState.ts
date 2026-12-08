@@ -1,10 +1,12 @@
 import { RARITY_RANGE, STAT_MAX } from '../domain/growth';
+import { KAKUHEN_SET } from '../domain/kakuhen';
 import { ageOf } from '../domain/life';
 import {
   isStatId,
   mapStatIds,
   type ChanceLevel,
   type GameState,
+  type Kakuhen,
   type Mission,
   type MissionKind,
   type MissionResult,
@@ -56,6 +58,26 @@ function parseMission(raw: unknown, turn: number): Mission | null {
   };
 }
 
+/** 確変の状態（なし・未保存の前の版は null） */
+function parseKakuhen(raw: unknown): Kakuhen | null {
+  if (raw === null || raw === undefined) return null;
+  const where = 'state.kakuhen';
+  if (!isRecord(raw)) throw new Error(`${where} がオブジェクトではありません`);
+  return {
+    remaining: requireInt(raw.remaining, `${where}.remaining`, 1, KAKUHEN_SET),
+    set: requireInt(raw.set, `${where}.set`, 1, MAX_TURN),
+    spins: requireInt(raw.spins, `${where}.spins`, 0, MAX_TURN),
+    gain: requireInt(raw.gain, `${where}.gain`, 0, MAX_TURN),
+  };
+}
+
+/** true / false（前の版の保存データにはないので、なければ false） */
+function parseFlag(raw: unknown, where: string): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw !== 'boolean') throw new Error(`${where} が true / false ではありません`);
+  return raw;
+}
+
 /**
  * 保存されていた値（Supabase の行から組み立てたもの・localStorage の JSON）を検証して GameState にする。
  * 期待する形は GameState と同じ（camelCase）。形や値の範囲が違えばエラー。
@@ -81,7 +103,9 @@ export function parseGameState(raw: unknown): GameState {
   }
   const chance = parseChance(raw.chance, 'state.chance');
   const mission = parseMission(raw.mission, turn);
-  return { cycle, turn, stats, strong, weak, lastSpin, chance, mission };
+  const kakuhen = parseKakuhen(raw.kakuhen);
+  if (kakuhen !== null && chance !== null) throw new Error('確変中に前兆に入っています（state.kakuhen と state.chance）');
+  return { cycle, turn, stats, strong, weak, lastSpin, chance, mission, kakuhen };
 }
 
 export function parseStats(raw: unknown, where: string): Stats {
@@ -116,6 +140,8 @@ export function parseSpinRecord(raw: unknown, where = 'state.lastSpin'): SpinRec
     chance: parseChance(raw.chance, `${where}.chance`),
     bonus: raw.bonus === undefined ? 0 : requireInt(raw.bonus, `${where}.bonus`, 0, STAT_MAX),
     missionResult,
+    kakuhen: parseFlag(raw.kakuhen, `${where}.kakuhen`),
+    premium: parseFlag(raw.premium, `${where}.premium`),
   };
 }
 

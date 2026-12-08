@@ -11,6 +11,7 @@ import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
 import { DevelopView, type DevelopPhase } from './components/DevelopView';
 import { HeartLamp } from './components/HeartLamp';
+import { KakuhenOverlay, KakuhenStrip } from './components/KakuhenOverlay';
 import { LifeDetail } from './components/LifeDetail';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
@@ -29,6 +30,7 @@ import type { KeyValueStorage } from './data/gameRepository';
 import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
 import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
+import { kakuhenEventOf, kakuhenLogText, kakuhenStatusText, type KakuhenEvent } from './domain/kakuhen';
 import { ageOf, debutOf } from './domain/life';
 import { missionProgressText, missionText, missionTurnsLeft } from './domain/mission';
 import { requireGameCategories } from './domain/menu';
@@ -41,6 +43,7 @@ import {
   debutStageOf,
   developFinish,
   developOf,
+  kakuhenScreenOf,
   lifeStageIdOf,
   shutterOf,
   stageLabel,
@@ -51,7 +54,7 @@ import {
 } from './domain/stage';
 import { accidentStory, lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
-import { holdOf, revealTimeline, type AnimationMode } from './effects/timeline';
+import { holdOf, revealTimeline, SHAKE_DURATION, type AnimationMode } from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
 
 type Phase =
@@ -138,6 +141,9 @@ interface Show extends SpinShow {
   /** 節目のデビュー帯で移る先のステージ（節目でなければ null）と、帯を出しているか */
   readonly debut: StageId | null;
   readonly debutVisible: boolean;
+  /** この回の確変の出来事（なければ null）と、全画面の段階（none：出していない／tease：継続抽選の煽り／result：結果） */
+  readonly kakuhen: KakuhenEvent | null;
+  readonly kakuhenPhase: 'none' | 'tease' | 'result';
   /**
    * 総合値・順位と成長ログを、この回の結果に更新したか（ネタバレ防止）。
    * それまでは回す前の値（before）と、回す前のログ（logsBefore 行まで）・差分（previousBefore）を出す
@@ -166,7 +172,7 @@ function rollingShow(
   shutter: boolean,
   summaryBefore: SummaryBefore,
 ): Show {
-  const stage = stageOf(before.turn, before.chance !== null);
+  const stage = stageOf(before.turn, before.chance !== null, before.kakuhen !== null);
   return {
     before,
     saved: false,
@@ -199,6 +205,8 @@ function rollingShow(
     developPhase: 'none',
     debut: null,
     debutVisible: false,
+    kakuhen: null,
+    kakuhenPhase: 'none',
     summarized: false,
     logsBefore: summaryBefore.logs,
     previousBefore: summaryBefore.previous,
@@ -228,6 +236,7 @@ function finalShow(s: Show, panels: number): Show {
     shutterVisible: false,
     developPhase: 'none',
     debutVisible: false,
+    kakuhenPhase: 'none',
     summarized: true,
   };
 }
@@ -250,6 +259,7 @@ function inProgress(show: Show | null, panels: number): boolean {
     show.shutterVisible ||
     show.developPhase !== 'none' ||
     show.debutVisible ||
+    show.kakuhenPhase !== 'none' ||
     !show.missionSettled ||
     !show.summarized ||
     !show.auraVisible
@@ -537,6 +547,9 @@ export function GameScreen({
       // ミッションの帯：成否と新しい発生（画面全体は切り替えず、帯とカードで見せる）
       const missionEvent =
         last.missionResult !== null || issued !== null ? { result: last.missionResult, bonus: last.bonus, issued } : null;
+      // 確変：突入・継続の抽選の回は全画面（結果は spin で決まっているので、演出はそれを見せるだけ）
+      const kakuhen = kakuhenEventOf(current, next);
+      const kakuhenScreen = kakuhenScreenOf(kakuhen);
       const t = revealTimeline(categories.length, delay, animation, {
         premium: p.premium,
         pseudo: p.pseudo,
@@ -546,6 +559,7 @@ export function GameScreen({
         shutter,
         develop: develop !== null,
         debut: debutTo !== null,
+        kakuhen: kakuhenScreen,
       });
       const dv = t.develop;
       // 発展ビューの回は、1 マスずつの停止音の代わりにビューの音と「ドン！」（下でタイマーに入れる）
@@ -626,6 +640,9 @@ export function GameScreen({
           text: `✨ 特別ミッション発生：${missionText(issued, nameOf(next.weak))}`,
         });
       }
+      if (kakuhen) {
+        entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-kakuhen`, tone: 'kakuhen', text: kakuhenLogText(kakuhen) });
+      }
       if (isGoal(next)) {
         entries.push({
           kind: 'goal',
@@ -637,7 +654,8 @@ export function GameScreen({
 
       // 演出：（プレミアム）→ 擬似連 → 左から停止 →（後告知）→ お祝い（カットイン・シェイク・紙吹雪・バーの光・ランクアップ）
       const party = cutIn !== null || rarities.includes('rainbow');
-      const stageAfter = lifeStageIdOf(next.turn);
+      // 演出が終わったあとのステージ：確変が続いていれば炎のステージ、それ以外は年代のステージ
+      const stageAfter: StageId = next.kakuhen !== null ? 'kakuhen' : lifeStageIdOf(next.turn);
       const rolling = rollingShow(current, p, develop, shutter, summaryBefore);
       const saved: Show = {
         ...rolling,
@@ -645,6 +663,7 @@ export function GameScreen({
         stage: instant && current.chance === null ? stageAfter : rolling.stage,
         stageAfter,
         debut: debutTo,
+        kakuhen,
         saved: true,
         rankUps,
         seed: next.cycle * 100 + next.turn,
@@ -724,8 +743,10 @@ export function GameScreen({
       // 節目のデビュー帯：帯が降りてくると同時に、背景が新しいステージにふわっと変わる（画面は止めない）
       const dt = t.debut;
       if (dt && debutTo) {
+        // 確変で回した回は、節目でも炎のステージのまま（帯だけ出す）。確変が終わる回は、演出がすべて終わってから年代のステージへ
+        const stageAtDebut: StageId = current.kakuhen !== null ? 'kakuhen' : debutTo;
         schedule(dt.start, () => {
-          setShow((s) => s && { ...s, debutVisible: true, stage: debutTo });
+          setShow((s) => s && { ...s, debutVisible: true, stage: stageAtDebut });
           if (soundOn) sound.cue('debut');
         });
         schedule(dt.end, () => setShow((s) => s && { ...s, debutVisible: false }));
@@ -741,6 +762,31 @@ export function GameScreen({
         }
       });
       if (m) schedule(m.end, () => setShow((s) => s && { ...s, missionVisible: false }));
+      // 確変の全画面：突入は炎のステージに切り替えて「確変突入!!」。継続の抽選は煽りのあとに「継続!!」か「終了」
+      const kt = t.kakuhen;
+      if (kt && kakuhen && kakuhenScreen) {
+        schedule(kt.start, () => {
+          setShow(
+            (s) =>
+              s && {
+                ...s,
+                kakuhenPhase: kakuhenScreen === 'enter' ? 'result' : 'tease',
+                stage: kakuhenScreen === 'enter' ? 'kakuhen' : s.stage,
+                shake: kakuhenScreen === 'enter' ? true : s.shake,
+              },
+          );
+          if (soundOn) sound.cue(kakuhenScreen === 'enter' ? 'kakuhen-enter' : 'kakuhen-judge');
+        });
+        if (kakuhenScreen === 'enter') schedule(kt.start + SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+        if (kakuhenScreen === 'judge') {
+          schedule(kt.reveal, () => {
+            setShow((s) => s && { ...s, kakuhenPhase: 'result', shake: kakuhen.kind === 'continue' });
+            if (soundOn) sound.cue(kakuhen.kind === 'continue' ? 'kakuhen-continue' : 'kakuhen-end');
+          });
+          if (kakuhen.kind === 'continue') schedule(kt.reveal + SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+        }
+        schedule(kt.end, () => setShow((s) => s && { ...s, kakuhenPhase: 'none' }));
+      }
       // ネタバレ防止：6 マスの停止・後告知・ミッションのボーナスまで終わってから、総合値・順位と成長ログをまとめて更新する
       schedule(t.summary, () => setShow((s) => s && { ...s, summarized: true }));
       // 前兆のオーラは最後に（instant はすぐ）。チャンスステージから年代のステージに戻す（instant はこの回の間チャンスステージのまま）
@@ -886,11 +932,14 @@ export function GameScreen({
   // ミッションのカード：その回の出来事を反映するまでは、回す前のミッションを出す
   const missionState = show !== null && !show.missionSettled ? show.before : current;
   const activeMission = missionState.mission;
-  const stage = show ? show.stage : lifeStageIdOf(current.turn);
+  // 演出がなければ、確変中は炎のステージ、それ以外は年代のステージ（再読み込みしても確変は残る）
+  const stage = show ? show.stage : stageOf(current.turn, false, current.kakuhen !== null);
   // 年齢の帯の立ち絵：光のカーテンで新しいステージに切り替わるまでは、前の年代のまま（ネタばらししない）
   const charaTurn =
     show && animation === 'full' && show.debut !== null && show.stage !== show.debut && !show.auraVisible ? show.before.turn : current.turn;
   const lastSpin = current.lastSpin;
+  // 確変の帯：回している間は回す前の残りの回数、演出が終わったら新しい残りの回数
+  const kakuhenNow = show !== null && !show.auraVisible ? show.before.kakuhen : current.kakuhen;
 
   return (
     <Shell
@@ -940,6 +989,9 @@ export function GameScreen({
           {show?.cutIn && show.cutInVisible && (
             <CutInOverlay cutIn={show.cutIn} art={cutInArt(art, show.cutIn.kind === 'goal' ? 'goal' : 'jackpot')} onSkip={skipShow} />
           )}
+          {show?.kakuhen && show.kakuhenPhase !== 'none' && (
+            <KakuhenOverlay event={show.kakuhen} phase={show.kakuhenPhase} onSkip={skipShow} />
+          )}
           {show?.mission && show.missionVisible && (
             <MissionBanner
               result={show.mission.result}
@@ -953,6 +1005,7 @@ export function GameScreen({
     >
       <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} art={charaArt(art, charaTurn)} />
       <StageLabel stage={stage} />
+      {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
 
       {phase.notice && (
         <p role="status" className="rounded-xl bg-amber-400/15 p-3 text-xs font-bold text-amber-200 ring-1 ring-amber-300/30">

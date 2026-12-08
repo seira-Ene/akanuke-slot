@@ -13,6 +13,10 @@ import {
   DEVELOP_REVEAL,
   DEVELOP_TEASE,
   holdOf,
+  KAKUHEN_ENTER,
+  KAKUHEN_LEAD,
+  KAKUHEN_RESULT,
+  KAKUHEN_TEASE,
   PREMIUM_DURATION,
   PROMOTE_DARK,
   PROMOTE_LEAD,
@@ -127,6 +131,23 @@ describe('revealTimeline（演出の時間割り）', () => {
     const plainCelebrate = revealTimeline(6, 0.3, 'full', { ...plan, debut: false }).celebrate;
     expect(t.celebrate).toBeCloseTo(plainCelebrate);
     expect(revealTimeline(6, 0.3, 'full').end).toBeCloseTo(revealTimeline(6, 0.3, 'full').celebrate);
+  });
+
+  it('確変：お祝い（ミッションの帯があれば消えてから）に全画面。突入はすぐ、継続の抽選は煽りのあとに結果。instant は出さない', () => {
+    const base = { premium: false, pseudo: 1, promote: false } as const;
+    const enter = revealTimeline(6, 0.3, 'full', { ...base, cutIn: true, kakuhen: 'enter' });
+    expect(enter.kakuhen?.start).toBeCloseTo(enter.cutInEnd + KAKUHEN_LEAD);
+    expect(enter.kakuhen?.reveal).toBeCloseTo(enter.kakuhen?.start ?? -1);
+    expect(enter.kakuhen?.end).toBeCloseTo((enter.kakuhen?.start ?? 0) + KAKUHEN_ENTER);
+    expect(enter.end).toBeCloseTo(enter.kakuhen?.end ?? 0);
+    const judge = revealTimeline(6, 0.3, 'full', { ...base, mission: true, kakuhen: 'judge' });
+    expect(judge.kakuhen?.start).toBeCloseTo((judge.mission?.end ?? 0) + KAKUHEN_LEAD);
+    expect(judge.kakuhen?.reveal).toBeCloseTo((judge.kakuhen?.start ?? 0) + KAKUHEN_TEASE);
+    expect(judge.kakuhen?.end).toBeCloseTo((judge.kakuhen?.reveal ?? 0) + KAKUHEN_RESULT);
+    // 総合値・順位の更新は確変の全画面を待たない
+    expect(judge.summary).toBeLessThan(judge.kakuhen?.start ?? 0);
+    expect(revealTimeline(6, 0.3, 'instant', { ...base, kakuhen: 'judge' }).kakuhen).toBeNull();
+    expect(revealTimeline(6, 0.3, 'full', base).kakuhen).toBeNull();
   });
 
   it('instant：シャッター・発展ビュー・デビュー帯は出さず、すべて時刻 0', () => {

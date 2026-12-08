@@ -16,7 +16,17 @@ import {
   type Cue,
   type Note,
 } from './schedule';
-import { DEBUT_DURATION, DEVELOP_OPEN, DEVELOP_TEASE, PREMIUM_DURATION, PSEUDO_STEP, SHUTTER_DURATION } from '../effects/timeline';
+import {
+  DEBUT_DURATION,
+  DEVELOP_OPEN,
+  DEVELOP_TEASE,
+  KAKUHEN_ENTER,
+  KAKUHEN_RESULT,
+  KAKUHEN_TEASE,
+  PREMIUM_DURATION,
+  PSEUDO_STEP,
+  SHUTTER_DURATION,
+} from '../effects/timeline';
 
 const maxFreq = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.freq));
 const end = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.at + n.dur));
@@ -104,6 +114,10 @@ describe('音の安全性', () => {
         'debut',
         'develop',
         'don',
+        'kakuhen-enter',
+        'kakuhen-judge',
+        'kakuhen-continue',
+        'kakuhen-end',
       ] as const
     ).map((c): [string, Note[]] => [c, cueNotes(c)]),
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {
@@ -179,6 +193,18 @@ describe('演出の合図の音', () => {
     for (const c of ['mission-issued', 'mission-success', 'mission-failure'] as const) expect(end(cueNotes(c))).toBeLessThanOrEqual(1.4);
     const fail = cueNotes('mission-failure');
     expect(fail[1]?.freq).toBeLessThan(fail[0]?.freq ?? 0);
+  });
+
+  it('確変の音は全画面の長さに収まる。継続の抽選の太鼓はだんだん速くなり、終了は下がっていく', () => {
+    expect(end(cueNotes('kakuhen-enter'))).toBeLessThanOrEqual(KAKUHEN_ENTER);
+    expect(end(cueNotes('kakuhen-judge'))).toBeLessThanOrEqual(KAKUHEN_TEASE);
+    expect(end(cueNotes('kakuhen-continue'))).toBeLessThanOrEqual(KAKUHEN_RESULT);
+    expect(end(cueNotes('kakuhen-end'))).toBeLessThanOrEqual(KAKUHEN_RESULT);
+    const beats = cueNotes('kakuhen-judge').map((n) => n.at);
+    const gaps = beats.slice(1).map((at, i) => at - (beats[i] ?? 0));
+    expect(gaps).toEqual([...gaps].sort((a, b) => b - a));
+    const [first] = cueNotes('kakuhen-end');
+    expect(first?.slideTo).toBeLessThan(first?.freq ?? 0);
   });
 
   it('昇格は暗転の低い音のあとに、はじける音と駆け上がるアルペジオ', () => {

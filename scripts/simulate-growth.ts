@@ -5,6 +5,7 @@ import { FLASH_COLORS, hasPromotion, presentationOf, type Presentation } from '.
 import { RANKS } from '../src/domain/rank';
 import { peerRank } from '../src/domain/ranking';
 import { median, quantile, simulatePlayer } from '../src/domain/simulate';
+import { kakuhenEventOf, type KakuhenEvent } from '../src/domain/kakuhen';
 import { fullScreenOf } from '../src/domain/stage';
 import { STAT_IDS, type ChanceLevel } from '../src/domain/types';
 
@@ -60,6 +61,13 @@ const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 console.log(
   `チャンスゾーン: 1 周あたり平均 ${(sum(runs.map((r) => r.zones)) / players).toFixed(2)} 回（0 回の人 ${runs.filter((r) => r.zones === 0).length} 人）`,
 );
+{
+  const entries = sum(runs.map((r) => r.kakuhenEntries));
+  const kSpins = sum(runs.map((r) => r.kakuhenSpins));
+  console.log(
+    `確変: 1 回以上突入した人生 ${((runs.filter((r) => r.kakuhenEntries > 0).length / players) * 100).toFixed(1)}% / 1 周あたり突入 ${(entries / players).toFixed(2)} 回 / 1 回の突入で平均 ${(kSpins / Math.max(1, entries)).toFixed(2)} 回 / 確変で回したスピン ${((kSpins / (players * 15)) * 100).toFixed(1)}%`,
+  );
+}
 const issued = sum(runs.map((r) => r.missionsIssued));
 console.log(
   `特別ミッション: 1 周あたり発生 ${(issued / players).toFixed(2)} 回 / 成功率 ${((sum(runs.map((r) => r.missionsSucceeded)) / issued) * 100).toFixed(1)}%`,
@@ -73,7 +81,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
 // スロットの期待度演出：出現率と信頼度（虹 2 マス以上だった割合）
 {
   const lives = players;
-  const samples: { p: Presentation; rainbows: number; bads: number; zone: ChanceLevel | null }[] = [];
+  const samples: { p: Presentation; rainbows: number; bads: number; zone: ChanceLevel | null; kakuhen: KakuhenEvent | null }[] = [];
   for (let n = 0; n < lives; n++) {
     let state = newGame(Math.random);
     while (state.turn < GOAL_TURN) {
@@ -84,6 +92,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
         rainbows: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'rainbow').length : 0,
         bads: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'bad').length : 0,
         zone: state.chance,
+        kakuhen: kakuhenEventOf(state, next),
       });
       state = next;
     }
@@ -126,5 +135,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
   console.log(
     `  BAD のマス: どこかに出るスピン ${pct(of((s) => s.bads > 0).length / samples.length)} / 1 人生あたり ${(sum(samples.map((s) => s.bads)) / lives).toFixed(2)} マス`,
   );
-  console.log(`  画面全体が切り替わる回（シャッター・発展ビュー）: ${pct(of((s) => fullScreenOf(s.zone, s.p)).length / samples.length)}`);
+  console.log(
+    `  画面全体が切り替わる回（シャッター・発展ビュー・確変の突入と継続の抽選）: ${pct(of((s) => fullScreenOf(s.zone, s.p, s.kakuhen)).length / samples.length)}`,
+  );
 }

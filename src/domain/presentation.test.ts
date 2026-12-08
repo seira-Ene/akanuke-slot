@@ -126,9 +126,14 @@ describe('演出の抽選（決まった乱数での例）', () => {
     }
   });
 
-  it('プレミアムの回は、ほかの予告・告知・ナビ・擬似連を出さない', () => {
-    const { before, after } = spinWith([R, R, N, N, N, N]);
-    const p = presentationOf(before, after, rolls({ premium: 0, lamp: 0, flash: 0.99, pseudo: 0.99, navi: 0.99 }));
+  it('プレミアムは結果（lastSpin.premium）のとおりに出し、ほかの予告・告知・ナビ・擬似連を出さない', () => {
+    const { before, after: plain } = spinWith([R, R, N, N, N, N]);
+    const last = plain.lastSpin;
+    if (last === null) throw new Error('スピンの記録がありません');
+    // 演出の乱数ではプレミアムを選ばない（乱数 0 でも、結果がプレミアムでなければ出さない）
+    expect(presentationOf(before, plain, rolls({ premium: 0 })).premium).toBe(false);
+    const after: GameState = { ...plain, lastSpin: { ...last, premium: true } };
+    const p = presentationOf(before, after, rolls({ premium: 0.99, lamp: 0, flash: 0.99, pseudo: 0.99, navi: 0.99 }));
     expect(p).toMatchObject({ premium: true, lamp: false, flash: null, pseudo: 1 });
     expect(Object.values(p.navi).every((n) => n === null)).toBe(true);
     expect(hasPromotion(p)).toBe(false);
@@ -197,6 +202,8 @@ describe('確定演出はうそをつかない（10 万回の抽選で確かめ�
     for (const s of all) {
       if (s.p.flash === 'rainbow') expect(s.rainbows).toBeGreaterThanOrEqual(2);
       if (s.p.premium) expect(premiumEligible(s.before, s.after)).toBe(true);
+      // プレミアムは結果と同じ（結果がプレミアムなら必ず出す）
+      expect(s.p.premium).toBe(s.after.lastSpin?.premium ?? false);
     }
   });
 

@@ -7,8 +7,9 @@ import type { Pseudo } from '../domain/presentation';
  * - instant：待たずにすぐ結果とお祝いを出す（自動テスト・「視差効果を減らす」設定の利用者）
  *
  * full の流れ：（プレミアム／シャッター）→ 回転 → 擬似連 ×2 →（×3）→ 左から停止（発展ビューの回はビューの中で一度に）
- *   →（後告知：…… → 昇格!!）→ お祝い →（節目のデビュー帯・ミッションの帯。どちらも画面は止めない）→ 前兆のオーラ
- * 画面全体が切り替わる演出（シャッター・発展ビュー）は、熱い回だけ（src/domain/stage.ts）
+ *   →（後告知：…… → 昇格!!）→ お祝い →（節目のデビュー帯・ミッションの帯。どちらも画面は止めない）
+ *   →（確変：突入!! ／ 継続の抽選 → 継続!! か 終了）→ 前兆のオーラ
+ * 画面全体が切り替わる演出（シャッター・発展ビュー・確変）は、熱い回だけ（src/domain/stage.ts）
  */
 export type AnimationMode = 'full' | 'instant';
 
@@ -45,6 +46,14 @@ export const DEVELOP_REVEAL = 0.6;
 /** 「ドン！」から決めの文字が出るまで */
 export const DEVELOP_FINISH_LEAD = 0.3;
 export const DEVELOP_CLOSE = 0.4;
+/** お祝い（ミッションの帯があればその後）から、確変の全画面を出すまで */
+export const KAKUHEN_LEAD = 0.15;
+/** 確変突入!! を出している長さ */
+export const KAKUHEN_ENTER = 1.8;
+/** 継続の抽選の煽り（「継続抽選…」）の長さ。このあと「継続!!」か「終了」 */
+export const KAKUHEN_TEASE = 1.1;
+/** 継続の抽選の結果を出している長さ */
+export const KAKUHEN_RESULT = 1.5;
 
 /** その回の演出のうち、時間割りに関わるもの */
 export interface RevealPlan {
@@ -61,6 +70,8 @@ export interface RevealPlan {
   readonly develop?: boolean;
   /** 年代の節目でデビュー帯を出す回か */
   readonly debut?: boolean;
+  /** 確変の全画面（突入・継続の抽選）を出す回なら、その種類 */
+  readonly kakuhen?: 'enter' | 'judge' | null;
 }
 
 /** 保存が終わったあと、最初のマスを止めるまで待つ長さの基準（「回す」を押した時点から） */
@@ -100,6 +111,11 @@ export interface Timeline {
   /** 節目のデビュー帯：出す（背景が新しいステージに変わる）・消す時刻（節目でなければ null） */
   readonly debut: { readonly start: number; readonly end: number } | null;
   /**
+   * 確変の全画面：出す・結果を出す（突入はすぐ、継続の抽選は煽りのあと）・消す時刻（なければ null）。
+   * instant では出さない（炎のステージ・確変の帯・成長ログで分かる）
+   */
+  readonly kakuhen: { readonly start: number; readonly reveal: number; readonly end: number } | null;
+  /**
    * 総合値・順位と成長ログをまとめて更新する時刻（ネタバレ防止）。
    * 6 マスの停止・後告知・お祝いのあと、ミッションのボーナスを反映する時刻（ミッションがなければお祝いの時刻）
    */
@@ -126,6 +142,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
       shutterEnd: 0,
       develop: null,
       debut: null,
+      kakuhen: null,
       summary: 0,
       end: 0,
     };
@@ -152,6 +169,12 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
   const debut = plan.debut ? { start: afterCutIn + DEBUT_LEAD, end: afterCutIn + DEBUT_LEAD + DEBUT_DURATION } : null;
   const missionStart = afterCutIn + MISSION_LEAD;
   const mission = plan.mission ? { start: missionStart, end: missionStart + MISSION_DURATION } : null;
+  let kakuhen: Timeline['kakuhen'] = null;
+  if (plan.kakuhen) {
+    const start = (mission ? mission.end : afterCutIn) + KAKUHEN_LEAD;
+    const reveal = plan.kakuhen === 'judge' ? start + KAKUHEN_TEASE : start;
+    kakuhen = { start, reveal, end: plan.kakuhen === 'judge' ? reveal + KAKUHEN_RESULT : start + KAKUHEN_ENTER };
+  }
   return {
     pseudoSteps,
     stops,
@@ -165,7 +188,8 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     shutterEnd: plan.shutter ? Math.max(0, delay - STOP_LEAD) : 0,
     develop,
     debut,
+    kakuhen,
     summary: mission ? mission.start : celebrate,
-    end: Math.max(celebrate, mission ? mission.end : 0, debut ? debut.end : 0),
+    end: Math.max(celebrate, mission ? mission.end : 0, debut ? debut.end : 0, kakuhen ? kakuhen.end : 0),
   };
 }

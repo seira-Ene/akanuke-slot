@@ -1,6 +1,6 @@
 import { stageLabel, type StageId } from '../domain/stage';
 
-const STAGE_IDS: readonly StageId[] = ['cradle', 'school', 'afterschool', 'youth', 'campus', 'city', 'chance'];
+const STAGE_IDS: readonly StageId[] = ['cradle', 'school', 'afterschool', 'youth', 'campus', 'city', 'chance', 'kakuhen'];
 
 /**
  * 画面のいちばん後ろの背景の層。ステージごとの色の層を重ねておき、今のステージだけを見せる（色がふわっと切り替わる）。
@@ -16,6 +16,9 @@ export function StageBackdrop({ stage }: { stage: StageId }) {
         />
       ))}
       {stage === 'chance' && <div className="stage-sparkles absolute inset-0 animate-stage-drift motion-reduce:animate-none" />}
+      {stage === 'kakuhen' && (
+        <div data-testid="embers" className="stage-embers absolute inset-0 animate-embers motion-reduce:animate-none" />
+      )}
     </div>
   );
 }
@@ -29,6 +32,8 @@ const LABEL_STYLE: Record<StageId, string> = {
   city: 'bg-gradient-to-r from-pink-500/30 to-cyan-400/30 text-cyan-100 ring-cyan-300/40',
   chance:
     'bg-gradient-to-r from-amber-400/35 via-fuchsia-500/35 to-amber-400/35 text-amber-100 ring-amber-300/60 animate-sparkle motion-reduce:animate-none',
+  kakuhen:
+    'bg-gradient-to-r from-red-600/50 via-orange-500/50 to-red-600/50 text-amber-50 ring-orange-300/70 animate-sparkle motion-reduce:animate-none [text-shadow:0_0_8px_rgba(251,146,60,0.9)]',
 };
 
 /** 年齢の帯の下に出す、今のステージ名の札（例「🎒 ランドセルステージ」） */

@@ -43,7 +43,7 @@ describe('前兆とチャンスゾーン', () => {
     expect(rollChance(GOAL_TURN - 2, 0, 0)).toBe(1);
   });
 
-  it('spin は前兆の抽選まで含めて、毎回 14 個の乱数を使う', () => {
+  it('spin は前兆・PREMIUM・確変の抽選まで含めて、毎回 16 個の乱数を使う', () => {
     let count = 0;
     const rng = () => {
       count++;
@@ -51,13 +51,17 @@ describe('前兆とチャンスゾーン', () => {
     };
     let s = newGame(seededRng(1));
     for (let i = 0; i < 3; i++) s = spin(s, rng);
-    expect(count).toBe(3 * 14);
+    expect(count).toBe(3 * 16);
   });
 
   it('前兆に入ると保存される状態に残り、次の 1 回でゾーンを使い切る', () => {
-    // 乱数 0：全マス虹、前兆（白）に入る
-    const zero = () => 0;
-    const first = spin(newGame(zero), zero);
+    // 6 マスはノーマル（0.5）、前兆に入る（0）・白のオーラ（0）、PREMIUM なし（0.99）・確変の抽選（0.99）
+    const draws = [...Array.from({ length: 12 }, () => 0.5), 0, 0, 0.99, 0.99];
+    let i = 0;
+    const first = spin(
+      newGame(() => 0),
+      () => draws[i++] ?? 0.5,
+    );
     expect(first.chance).toBe(1);
     expect(first.lastSpin?.chance).toBeNull();
     const second = spin(first, () => 0.99);

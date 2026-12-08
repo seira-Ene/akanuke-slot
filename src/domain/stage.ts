@@ -1,16 +1,17 @@
 import { ageOf, debutOf, lifeStageOf, type LifeStageName } from './life';
+import type { KakuhenEvent } from './kakuhen';
 import { NO_PRESENTATION, type Presentation } from './presentation';
 import { STAT_IDS, type ChanceLevel, type SpinGains } from './types';
 
 /**
  * 画面全体の「ステージ」（背景のテーマとステージ名の札）と、全画面の演出（シャッター・発展ビュー）。
  * どれも状態と演出の抽選結果から決まる純粋関数で、保存はしない。
- * 画面全体が切り替わる演出は、本当に熱い回（PREMIUM・擬似連 ×3・赤オーラのチャンスゾーン）だけに絞る（第 8 週）。
+ * 画面全体が切り替わる演出は、本当に熱い回（PREMIUM・擬似連 ×3・赤オーラのチャンスゾーン・確変の突入と継続の抽選）だけに絞る（第 8 週）。
  * 節目やミッションの決着は、帯とカードで見せて画面は止めない。
  */
 
-/** 年代のステージ 6 つと、チャンスゾーンの特別ステージ */
-export type StageId = 'cradle' | 'school' | 'afterschool' | 'youth' | 'campus' | 'city' | 'chance';
+/** 年代のステージ 6 つと、チャンスゾーンの特別ステージ、確変の炎のステージ */
+export type StageId = 'cradle' | 'school' | 'afterschool' | 'youth' | 'campus' | 'city' | 'chance' | 'kakuhen';
 
 export interface StageInfo {
   /** 表示名（ステージ名の札・光のカーテン）。名前はすべてオリジナル */
@@ -26,9 +27,10 @@ export const STAGES: Readonly<Record<StageId, StageInfo>> = {
   campus: { name: 'キャンパスステージ', emoji: '🎓' },
   city: { name: 'シティナイトステージ', emoji: '💼' },
   chance: { name: '垢抜けチャンスステージ', emoji: '✨' },
+  kakuhen: { name: 'SUPER KAKUHEN', emoji: '🔥' },
 };
 
-const STAGE_OF_LIFE: Readonly<Record<LifeStageName, Exclude<StageId, 'chance'>>> = {
+const STAGE_OF_LIFE: Readonly<Record<LifeStageName, LifeStageId>> = {
   乳幼児: 'cradle',
   小学生: 'school',
   中学生: 'afterschool',
@@ -37,19 +39,23 @@ const STAGE_OF_LIFE: Readonly<Record<LifeStageName, Exclude<StageId, 'chance'>>>
   社会人: 'city',
 };
 
-/** 札に出す文字（例「🎒 ランドセルステージ」「✨ 垢抜けチャンスステージ ✨」） */
+/** 年代のステージ */
+export type LifeStageId = Exclude<StageId, 'chance' | 'kakuhen'>;
+
+/** 札に出す文字（例「🎒 ランドセルステージ」「✨ 垢抜けチャンスステージ ✨」「🔥 SUPER KAKUHEN 🔥」） */
 export function stageLabel(id: StageId): string {
   const s = STAGES[id];
-  return id === 'chance' ? `${s.emoji} ${s.name} ${s.emoji}` : `${s.emoji} ${s.name}`;
+  return id === 'chance' || id === 'kakuhen' ? `${s.emoji} ${s.name} ${s.emoji}` : `${s.emoji} ${s.name}`;
 }
 
 /** その回数（turn）の年代のステージ */
-export function lifeStageIdOf(turn: number): Exclude<StageId, 'chance'> {
+export function lifeStageIdOf(turn: number): LifeStageId {
   return STAGE_OF_LIFE[lifeStageOf(ageOf(turn)).name];
 }
 
-/** 画面のステージ。チャンスゾーンで回している間は特別ステージ、それ以外は年代のステージ */
-export function stageOf(turn: number, zone: boolean): StageId {
+/** 画面のステージ（確変 ＞ チャンスゾーン ＞ 年代）。確変の間は炎のステージ、チャンスゾーンで回す間は特別ステージ */
+export function stageOf(turn: number, zone: boolean, kakuhen = false): StageId {
+  if (kakuhen) return 'kakuhen';
   return zone ? 'chance' : lifeStageIdOf(turn);
 }
 
@@ -57,7 +63,7 @@ export function stageOf(turn: number, zone: boolean): StageId {
  * 節目のデビュー帯で移る先のステージ（年代の節目を迎えた回だけ。30 歳のゴールの回は出さない）。
  * 画面は止めず、上から帯が降りてきて、背景がふわっと新しいステージに変わる
  */
-export function debutStageOf(beforeTurn: number, afterTurn: number): Exclude<StageId, 'chance'> | null {
+export function debutStageOf(beforeTurn: number, afterTurn: number): LifeStageId | null {
   return debutOf(beforeTurn, afterTurn) === null ? null : lifeStageIdOf(afterTurn);
 }
 
@@ -87,9 +93,17 @@ export function developOf(p: Presentation): DevelopKind | null {
   return null;
 }
 
-/** 画面全体が切り替わる演出（シャッター・発展ビュー）が出る回か（頻度の確認に使う） */
-export function fullScreenOf(zone: ChanceLevel | null, p: Presentation): boolean {
-  return developOf(p) !== null || shutterOf(zone, p.premium);
+/** 確変の全画面（突入・継続の抽選）を出す回なら、その種類。30 歳のゴールで終わる回は出さない */
+export function kakuhenScreenOf(event: KakuhenEvent | null): 'enter' | 'judge' | null {
+  if (event === null) return null;
+  if (event.kind === 'enter') return 'enter';
+  if (event.kind === 'continue' || event.judged) return 'judge';
+  return null;
+}
+
+/** 画面全体が切り替わる演出（シャッター・発展ビュー・確変の突入と継続の抽選）が出る回か（頻度の確認に使う） */
+export function fullScreenOf(zone: ChanceLevel | null, p: Presentation, kakuhen: KakuhenEvent | null = null): boolean {
+  return developOf(p) !== null || shutterOf(zone, p.premium) || kakuhenScreenOf(kakuhen) !== null;
 }
 
 /** 発展ビューの回の演出：後告知（化けるマス）は使わない。結果はビューの中で本当のレアリティで一度に出す */

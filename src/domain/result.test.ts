@@ -10,9 +10,18 @@ const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: Ga
   stats,
   strong,
   weak,
-  lastSpin: { turn: 14, gains: mapStatIds(() => ({ delta: 15, rarity: 'normal' as const })), chance: null, bonus: 0, missionResult: null },
+  lastSpin: {
+    turn: 14,
+    gains: mapStatIds(() => ({ delta: 15, rarity: 'normal' as const })),
+    chance: null,
+    bonus: 0,
+    missionResult: null,
+    kakuhen: false,
+    premium: false,
+  },
   chance: null,
   mission: null,
+  kakuhen: null,
 });
 
 /** 30 歳の同世代の平均（総合値）に近い 6 ステータス */
@@ -21,11 +30,11 @@ const even = (total: number) => mapStatIds(() => Math.round(total / 6));
 
 describe('resultOf（最終称号・★1〜★10）', () => {
   it.each([
-    [2400, 10, '頂点に立つ伝説の垢抜け女神'],
-    [2100, 9, '世紀の垢抜け女神'],
-    [1950, 7, '光をまとうカリスマ美人'],
-    [1812, 5, '街で噂の垢抜けヒロイン'],
-    [1700, 3, '笑顔がまぶしいナチュラル美人'],
+    [2600, 10, '頂点に立つ伝説の垢抜け女神'],
+    [2400, 9, '世紀の垢抜け女神'],
+    [2200, 7, '光をまとうカリスマ美人'],
+    [1950, 5, '街で噂の垢抜けヒロイン'],
+    [1750, 3, '笑顔がまぶしいナチュラル美人'],
     [900, 1, 'これから咲くつぼみ美人'],
   ])('総合値 %i → ★%i「%s」', (total, stars, title) => {
     const r = resultOf(atGoal(even(total)), SAMPLE_CATEGORIES);

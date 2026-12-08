@@ -1,4 +1,3 @@
-import { RANKS, toRank } from './rank';
 import { mapStatIds, STAT_IDS, type GameState, type Rarity, type Rng, type SpinGains, type StatId } from './types';
 
 /**
@@ -113,11 +112,11 @@ export const PROMOTE_RATE = 0.12;
 export const DISGUISE_RATE = 0.5;
 /** 化けさせるとき、ゴールドに見せる確率（残りはノーマル） */
 export const DISGUISE_GOLD_RATE = 0.6;
-/** プレミアムの確率（条件を満たす回のうち） */
-export const PREMIUM_RATE = 0.04;
+// PREMIUM はスピンの結果の側で抽選する（必ず確変に突入するので、うそをつかないように）。抽選は src/domain/kakuhen.ts
+export { PREMIUM_RATE, premiumEligible } from './kakuhen';
 
 export interface Presentation {
-  /** 👑 PREMIUM 確定!!（虹 2 マス以上か、2 ランク以上上がるステータスがある回だけ） */
+  /** 👑 PREMIUM 確定!!（結果の lastSpin.premium をそのまま出す。確変突入が確定） */
   readonly premium: boolean;
   /** 先告知：ハートランプが光る（虹 1 マス以上が確定） */
   readonly lamp: boolean;
@@ -152,14 +151,6 @@ export function gradeOf(gains: SpinGains): Grade {
   return 0;
 }
 
-/** プレミアムを出してよい回か（虹 2 マス以上、または 1 回で 2 ランク以上上がるステータスがある） */
-export function premiumEligible(before: GameState, after: GameState): boolean {
-  const last = after.lastSpin;
-  if (last === null) return false;
-  if (countOf(last.gains, 'rainbow') >= 2) return true;
-  return STAT_IDS.some((id) => RANKS.indexOf(toRank(after.stats[id])) - RANKS.indexOf(toRank(before.stats[id])) >= 2);
-}
-
 /** 表から 1 つ選ぶ（r は 0 以上 1 未満） */
 export function pick<T>(table: Table<T>, r: number): T {
   let acc = 0;
@@ -175,11 +166,12 @@ export function pick<T>(table: Table<T>, r: number): T {
 /**
  * 結果（before → after）に合わせて演出を選ぶ。
  * 乱数は常に同じ数（23 個）を同じ順で使う：
- * プレミアム → 先告知 → 後告知 → 化けさせるか・見せる色（STAT_IDS の順に 2 個ずつ） → 予告 → 擬似連 → ナビ（STAT_IDS の順）
+ * （プレミアムの分は読み飛ばす） → 先告知 → 後告知 → 化けさせるか・見せる色（STAT_IDS の順に 2 個ずつ） → 予告 → 擬似連 → ナビ（STAT_IDS の順）
+ * プレミアムは結果（lastSpin.premium）で決まっている
  */
-export function presentationOf(before: GameState, after: GameState, rng: Rng): Presentation {
+export function presentationOf(_before: GameState, after: GameState, rng: Rng): Presentation {
   const last = after.lastSpin;
-  const rPremium = rng();
+  rng(); // 以前のプレミアムの抽選の分（数と順番を変えないため）
   const rLamp = rng();
   const rPromote = rng();
   const rDisguise = STAT_IDS.map((): readonly [number, number] => [rng(), rng()]);
@@ -192,7 +184,7 @@ export function presentationOf(before: GameState, after: GameState, rng: Rng): P
   const rainbows = countOf(gains, 'rainbow');
 
   // プレミアム：それだけで見せる（ほかの予告・告知は出さない）
-  if (premiumEligible(before, after) && rPremium < PREMIUM_RATE) {
+  if (last.premium) {
     return { ...NO_PRESENTATION, premium: true };
   }
   // 先告知：ランプが光るだけ（予告・ナビ・擬似連は出さない）

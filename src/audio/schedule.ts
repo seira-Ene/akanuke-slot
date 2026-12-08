@@ -117,7 +117,7 @@ export function cutInNotes(): Note[] {
   ];
 }
 
-/** 演出の合図の音（予告・先告知・プレミアム・擬似連・後告知・ミッション・ステージ移行・発展ビュー） */
+/** 演出の合図の音（予告・先告知・プレミアム・擬似連・後告知・ミッション・ステージ移行・発展ビュー・確変） */
 export type Cue =
   | 'flash-blue'
   | 'flash-yellow'
@@ -137,7 +137,11 @@ export type Cue =
   | 'shutter'
   | 'debut'
   | 'develop'
-  | 'don';
+  | 'don'
+  | 'kakuhen-enter'
+  | 'kakuhen-judge'
+  | 'kakuhen-continue'
+  | 'kakuhen-end';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -290,6 +294,31 @@ export function cueNotes(cue: Cue): Note[] {
         { at: 0, freq: 3000, dur: 0.5, type: 'noise', gain: 0.09, slideTo: 120 },
         { at: 0, freq: 100, dur: 0.45, type: 'sine', gain: 0.09, slideTo: 35 },
         ...[0, 4, 7, 12, 16, 19].map((n): Note => ({ at: 0.06, freq: semitone(C5, n + 12), dur: 0.5, type: 'triangle', gain: 0.035 })),
+      ];
+    case 'kakuhen-enter':
+      // 確変突入：炎が燃え上がる音と、駆け上がるファンファーレ
+      return [
+        { at: 0, freq: 200, dur: 0.6, type: 'noise', gain: 0.08, slideTo: 5000 },
+        { at: 0, freq: 80, dur: 0.5, type: 'sawtooth', gain: 0.04, slideTo: 320 },
+        ...arpeggio(C5, [0, 4, 7, 12, 16, 19, 24], 0.35, 0.06, 'square', 0.04, 0.1),
+        ...[12, 16, 19, 24].map((n): Note => ({ at: 0.8, freq: semitone(C5, n), dur: 0.8, type: 'sawtooth', gain: 0.035 })),
+      ];
+    case 'kakuhen-judge':
+      // 継続の抽選：だんだん速くなる太鼓
+      return [0, 0.22, 0.4, 0.55, 0.67, 0.77, 0.85, 0.92, 0.98].map((at): Note => ({ at, freq: 90, dur: 0.08, type: 'sine', gain: 0.08 }));
+    case 'kakuhen-continue':
+      // 継続!!：明るい上昇と和音
+      return [
+        { at: 0, freq: 2000, dur: 0.3, type: 'noise', gain: 0.06, slideTo: 300 },
+        ...arpeggio(C5, [0, 7, 12, 19], 0, 0.07, 'square', 0.04, 0.1),
+        ...[12, 16, 19, 24].map((n): Note => ({ at: 0.3, freq: semitone(C5, n), dur: 0.7, type: 'triangle', gain: 0.045 })),
+      ];
+    case 'kakuhen-end':
+      // 確変終了：火が消えていく下降音
+      return [
+        { at: 0, freq: 660, dur: 0.5, type: 'triangle', gain: 0.04, slideTo: 330 },
+        { at: 0.1, freq: 3000, dur: 0.5, type: 'noise', gain: 0.03, slideTo: 200 },
+        ...[0, 3, 7].map((n): Note => ({ at: 0.5, freq: semitone(C5, n), dur: 0.6, type: 'sine', gain: 0.04 })),
       ];
   }
 }
