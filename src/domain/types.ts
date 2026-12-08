@@ -11,13 +11,13 @@ export function isStatId(v: unknown): v is StatId {
 /** 0 以上 1 未満の数を返す乱数関数。テストでは固定値を返す関数を渡す。 */
 export type Rng = () => number;
 
-/** リアルアクションの候補（DB の items） */
+/** カテゴリの項目（DB の items。第 4 週でリアルアクションを廃止したため、今はゲームでは使っていない） */
 export interface MenuItem {
   readonly id: number;
   readonly title: string;
 }
 
-/** ステータス 1 つぶんのカテゴリと、そのリアルアクション候補 */
+/** ステータス 1 つぶんのカテゴリ */
 export interface Category {
   readonly id: StatId;
   readonly name: string;
@@ -40,39 +40,25 @@ export interface StatGain {
 /** 1 回のスピンで 6 マスに出た成長 */
 export type SpinGains = Readonly<Record<StatId, StatGain>>;
 
-export type ActionStatus = 'pending' | 'done' | 'skipped';
-export type ActionResolution = Exclude<ActionStatus, 'pending'>;
-
-/** スピンで出た「今日のリアル垢抜けアクション」 */
-export interface RealAction {
-  readonly itemId: number;
-  readonly statId: StatId;
-  readonly title: string;
-  readonly status: ActionStatus;
-}
-
-/** 1 回のスピンの記録 */
+/** 1 回のスピン（= 1 年ぶん）の記録 */
 export interface SpinRecord {
-  /** このスピンが何回目か（0 始まり）。スピン前の GameState.turn と同じ値 */
+  /** この周の何回目のスピンか（0 始まり）。スピン前の GameState.turn と同じ値 */
   readonly turn: number;
   readonly gains: SpinGains;
-  readonly action: RealAction;
-  /** このスピンにブースト（レインボー確率 UP）がかかっていたか */
-  readonly boosted: boolean;
 }
 
 /** ゲームの状態（保存・復元の単位） */
 export interface GameState {
-  /** 累計スピン数 */
+  /** 何周目か（0 始まり）。卒業して「もう一度入学する」と 1 増える */
+  readonly cycle: number;
+  /** この周で回した回数（= 過ぎた年数）。GRADUATION_TURN（4）で卒業 */
   readonly turn: number;
   readonly stats: Stats;
   /** 得意カテゴリ（成長 ×1.5） */
   readonly strong: StatId;
   /** 苦手カテゴリ（成長 ×0.7） */
   readonly weak: StatId;
-  /** 次の 1 回はレインボーが出やすい（前回のアクションを完了した報酬） */
-  readonly boost: boolean;
-  /** 直近のスピン。まだ回していなければ null */
+  /** この周の直近のスピン。まだ回していなければ null */
   readonly lastSpin: SpinRecord | null;
 }
 

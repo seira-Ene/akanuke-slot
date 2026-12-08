@@ -2,7 +2,7 @@ import type { Rarity } from '../domain/types';
 
 /**
  * 効果音の「楽譜」。どの時刻に・どの高さの音を・どんな音色で鳴らすかを純粋関数で決める。
- * 実際に鳴らすのは webAudioPlayer.ts（ここはブラウザ API に依存しないのでテストできる）。
+ * 実際に鳴らすのは soundPlayer.ts（ここはブラウザ API に依存しないのでテストできる）。
  */
 export interface Note {
   /** 鳴らし始める時刻（秒。基準からの相対） */
@@ -91,15 +91,6 @@ export function revealNotes(rarities: readonly Rarity[], rankUp: boolean, delay:
   const stops = rarities.flatMap((r, i) => stopNotes(r, i, stopTime(i, delay)));
   if (!rankUp) return stops;
   return [...stops, ...fanfareNotes(stopTime(rarities.length - 1, delay) + 0.3)];
-}
-
-/** アクション完了の達成音（キラキラと上がっていく） */
-export function completeNotes(): Note[] {
-  const g5 = 783.99;
-  return [
-    ...[0, 5, 9, 12].map((n, k): Note => ({ at: k * 0.07, freq: semitone(g5, n), dur: 0.14, type: 'triangle', gain: 0.06 })),
-    { at: 0.3, freq: semitone(g5, 24), dur: 0.35, type: 'sine', gain: 0.04 },
-  ];
 }
 
 /** 効果音を ON にしたときの確認音 */

@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
 import { revealDelay } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
-import { loadSoundEnabled, saveSoundEnabled } from './audio/soundSetting';
-import { ActionLog, type LogEntry } from './components/ActionLog';
+import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
+import { AudioToggle } from './components/AudioToggle';
+import { GraduationCard } from './components/GraduationCard';
 import { PeriodHeader } from './components/PeriodHeader';
-import { SoundToggle } from './components/SoundToggle';
 import { SpinButton } from './components/SpinButton';
 import { StatGrid } from './components/StatGrid';
+import { StoryLog, type LogEntry } from './components/StoryLog';
 import { SummaryBar } from './components/SummaryBar';
-import { RARITY_LABEL } from './components/StatPanel';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
-import { seasonChanged, toPeriod } from './domain/calendar';
-import { canSpin, newGame, resolveAction, spin, totalOf } from './domain/game';
+import { toPeriod } from './domain/calendar';
+import { canSpin, isGraduated, newGame, restart, spin, totalOf } from './domain/game';
 import { requireGameCategories } from './domain/menu';
-import { toRank } from './domain/rank';
+import { RANK_MIN, toRank } from './domain/rank';
 import { peerRank } from './domain/ranking';
-import { STAT_IDS, type ActionResolution, type Category, type GameState, type Rng } from './domain/types';
+import { yearStory } from './domain/story';
+import { STAT_IDS, type Category, type GameState, type Rng } from './domain/types';
 
 type Phase =
   | { status: 'loading' }
@@ -30,13 +31,16 @@ interface Props {
   fallback: Backend;
   /** 乱数。テストでは結果を固定するために差し替える */
   rng?: Rng;
-  /** 効果音。省略時は鳴らさない（本番は Web Audio API） */
+  /** 効果音と BGM。省略時は鳴らさない（本番は Web Audio API） */
   sound?: SoundPlayer;
-  /** 効果音の ON/OFF を保存する場所（本番は localStorage）。null なら保存しない */
+  /** 効果音・BGM の ON/OFF を保存する場所（本番は localStorage）。null なら保存しない */
   settingsStorage?: KeyValueStorage | null;
 }
 
-const MAX_LOGS = 5;
+/** 経過時間の計測用（クリックの処理の中だけで使う） */
+function nowSeconds(): number {
+  return performance.now() / 1000;
+}
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -65,6 +69,7 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
   /** 直前のスピン前の総合値と順位（この画面で回したときだけ。差分表示用） */
   const [previous, setPrevious] = useState<{ total: number; peerRank: number } | null>(null);
   const [soundOn, setSoundOn] = useState(() => loadSoundEnabled(settingsStorage));
+  const [bgmOn, setBgmOn] = useState(() => loadBgmEnabled(settingsStorage));
   /** 回した直後、最初のマスの成長値を出すまでの遅れ（秒） */
   const [delay, setDelay] = useState(0);
 
@@ -77,7 +82,41 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
       sound.toggledOn();
     }
   }
-  const toggle = <SoundToggle enabled={soundOn} onToggle={toggleSound} />;
+
+  function toggleBgm() {
+    const next = !bgmOn;
+    setBgmOn(next);
+    saveBgmEnabled(settingsStorage, next);
+    if (next) {
+      sound.unlock();
+      sound.startBgm();
+    } else {
+      sound.stopBgm();
+    }
+  }
+
+  const toggle = (
+    <>
+      <AudioToggle kind="se" enabled={soundOn} onToggle={toggleSound} />
+      <AudioToggle kind="bgm" enabled={bgmOn} onToggle={toggleBgm} />
+    </>
+  );
+
+  // BGM は自動再生できないので、画面を最初にクリック（またはキー操作）したときに流し始める。
+  // キャプチャで受けるので、ボタンの処理より先に動く（最初のクリックが「BGM OFF」でも、流し始め → すぐ止める の順になる）
+  useEffect(() => {
+    if (!bgmOn) return;
+    const events = ['click', 'keydown'] as const;
+    const start = () => {
+      sound.unlock();
+      sound.startBgm();
+      for (const e of events) window.removeEventListener(e, start, true);
+    };
+    for (const e of events) window.addEventListener(e, start, true);
+    return () => {
+      for (const e of events) window.removeEventListener(e, start, true);
+    };
+  }, [bgmOn, sound]);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,36 +173,29 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
 
   const { categories, backend: active } = phase;
   const current = game;
-  const pending = current.lastSpin?.action.status === 'pending';
+  const graduated = isGraduated(current);
   const nameOf = (id: string): string => categories.find((c) => c.id === id)?.name ?? id;
-
-  function addLog(text: string) {
-    setLogs((prev) => [{ id: Date.now() + Math.random(), text }, ...prev].slice(0, MAX_LOGS));
-  }
+  const total = totalOf(current.stats);
 
   async function handleSpin() {
     if (busy || !canSpin(current)) return;
     setBusy(true);
     setOpError(null);
-    const clickedAt = performance.now();
+    const clickedAt = nowSeconds();
     if (soundOn) {
       // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
       sound.unlock();
       sound.startSpin();
     }
     try {
-      const next = spin(current, categories, rng);
+      const next = spin(current, rng);
       await active.game.saveSpin(next);
-      const d = revealDelay((performance.now() - clickedAt) / 1000);
-      setDelay(d);
+      setDelay(revealDelay(nowSeconds() - clickedAt));
       setGame(next);
       setFresh(true);
-      const beforeTotal = totalOf(current.stats);
-      setPrevious({ total: beforeTotal, peerRank: peerRank(beforeTotal, current.turn) });
+      setPrevious({ total, peerRank: peerRank(total, current.turn) });
       const last = next.lastSpin;
       if (last) {
-        const top = last.action.statId;
-        const g = last.gains[top];
         const rankUps = STAT_IDS.filter((id) => toRank(next.stats[id]) !== toRank(current.stats[id]));
         if (soundOn) {
           sound.revealSpin(
@@ -171,18 +203,22 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
             rankUps.length > 0,
           );
         }
-        addLog(
-          `${next.turn}回目：${nameOf(top)} +${g.delta}（${RARITY_LABEL[g.rarity]}）がいちばん伸びた！` +
-            rankUps.map((id) => ` ${nameOf(id)}が${toRank(next.stats[id])}ランクに！`).join(''),
+        const story = yearStory(
+          last.gains,
+          categories.map((c) => c.id),
+          toPeriod(current.turn).year,
         );
-      }
-      if (seasonChanged(current.turn, next.turn)) {
-        const p = toPeriod(next.turn);
-        addLog(
-          p.graduated && !toPeriod(current.turn).graduated
-            ? '🎓 卒業おめでとう！社会人になった'
-            : `季節がめぐって「${p.label}」になった`,
-        );
+        const entries: LogEntry[] = [
+          {
+            id: `${next.cycle}-${last.turn}`,
+            text: story.text,
+            rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
+          },
+        ];
+        if (isGraduated(next)) {
+          entries.push({ id: `${next.cycle}-graduation`, text: '🎓 卒業！ 4年間でこんなに垢抜けた！', rankUps: [] });
+        }
+        setLogs((prev) => [...prev, ...entries]);
       }
     } catch (e) {
       setOpError(errorMessage(e));
@@ -191,19 +227,17 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
     }
   }
 
-  async function handleResolve(resolution: ActionResolution) {
-    if (busy) return;
+  async function handleRestart() {
+    if (busy || !graduated) return;
     setBusy(true);
     setOpError(null);
-    if (soundOn) sound.unlock();
     try {
-      const next = resolveAction(current, resolution);
-      await active.game.resolveAction(next);
-      if (soundOn && resolution === 'done') sound.complete();
+      const next = restart(current, rng);
+      await active.game.startNewCycle(next);
       setGame(next);
       setFresh(false);
-      const title = next.lastSpin?.action.title ?? '';
-      addLog(resolution === 'done' ? `「${title}」を完了！次はレインボーが出やすい🌈` : `「${title}」をスキップ`);
+      setPrevious(null);
+      setLogs([]);
     } catch (e) {
       setOpError(errorMessage(e));
     } finally {
@@ -211,11 +245,11 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
     }
   }
 
-  const action = current.lastSpin?.action ?? null;
+  const rank = peerRank(total, current.turn);
 
   return (
     <Shell toggle={toggle}>
-      <PeriodHeader turn={current.turn} />
+      <PeriodHeader turn={current.turn} cycle={current.cycle} />
 
       {phase.notice && (
         <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
@@ -225,18 +259,19 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
 
       <StatGrid categories={categories} game={current} fresh={fresh} revealDelay={delay} />
 
-      <SpinButton
-        onSpin={() => void handleSpin()}
-        disabled={busy || pending}
-        reason={pending ? '今日のアクションを「完了」か「スキップ」すると、次を回せます' : null}
-        boost={current.boost}
-      />
+      {graduated ? (
+        <GraduationCard
+          total={total}
+          peerRank={rank}
+          countA={STAT_IDS.filter((id) => current.stats[id] >= RANK_MIN.A).length}
+          busy={busy}
+          onRestart={() => void handleRestart()}
+        />
+      ) : (
+        <SpinButton onSpin={() => void handleSpin()} disabled={busy} />
+      )}
 
-      <SummaryBar
-        total={totalOf(current.stats)}
-        peerRank={peerRank(totalOf(current.stats), current.turn)}
-        previous={previous}
-      />
+      <SummaryBar total={total} peerRank={rank} previous={previous} />
 
       {opError && (
         <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">
@@ -244,13 +279,7 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
         </p>
       )}
 
-      <ActionLog
-        action={action}
-        category={categories.find((c) => c.id === action?.statId)}
-        busy={busy}
-        onResolve={(r) => void handleResolve(r)}
-        logs={logs}
-      />
+      <StoryLog logs={logs} />
 
       <footer className="mt-auto text-center text-xs text-plum-500">
         データ：
@@ -265,9 +294,9 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
 function Shell({ children, toggle }: { children: React.ReactNode; toggle: React.ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8">
-      <div className="flex justify-end">{toggle}</div>
+      <div className="flex justify-end gap-2">{toggle}</div>
       <header className="-mt-2 text-center">
-        <p className="text-xs font-extrabold tracking-wider text-pink-500">回して、育てて、現実でも垢抜ける</p>
+        <p className="text-xs font-extrabold tracking-wider text-pink-500">回して、育てて、4年で垢抜ける</p>
         <h1 className="bg-gradient-to-r from-pink-500 to-violet-400 bg-clip-text text-3xl font-extrabold text-transparent">
           垢抜けスロット
         </h1>

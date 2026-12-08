@@ -1,7 +1,8 @@
 import type { Rarity } from '../domain/types';
-import { completeNotes, revealDelay, revealNotes, spinStartNotes, toggleOnNotes, type Note } from './schedule';
+import { BGM_LOOP_DURATION, bgmLoopNotes } from './bgm';
+import { revealDelay, revealNotes, spinStartNotes, toggleOnNotes, type Note } from './schedule';
 
-/** 画面から効果音を鳴らす窓口。テストでは呼ばれた内容を記録する偽物に差し替える */
+/** 画面から効果音・BGM を鳴らす窓口。テストでは呼ばれた内容を記録する偽物に差し替える */
 export interface SoundPlayer {
   /** ユーザーのクリックの中で呼ぶ。初回に AudioContext を作り、止まっていれば再開する（自動再生制限への対応） */
   unlock(): void;
@@ -9,10 +10,11 @@ export interface SoundPlayer {
   startSpin(): void;
   /** 結果を出すとき：6 マスの停止音（表示順のレアリティ）と、ランクアップならファンファーレ */
   revealSpin(rarities: readonly Rarity[], rankUp: boolean): void;
-  /** アクションを完了したとき */
-  complete(): void;
   /** 効果音を ON にしたとき */
   toggledOn(): void;
+  /** BGM を流し始める（流れていれば何もしない）。unlock のあとに呼ぶ */
+  startBgm(): void;
+  stopBgm(): void;
 }
 
 /** 何も鳴らさない（テスト・AudioContext がない環境用） */
@@ -20,30 +22,52 @@ export const silentSoundPlayer: SoundPlayer = {
   unlock() {},
   startSpin() {},
   revealSpin() {},
-  complete() {},
   toggledOn() {},
+  startBgm() {},
+  stopBgm() {},
 };
+
+/** 全体の音量 */
+const MASTER_VOLUME = 0.8;
+/** BGM 全体の音量（効果音より控えめに） */
+const BGM_VOLUME = 0.55;
+/** 効果音が鳴っている間、BGM をこの割合まで下げる（ダッキング） */
+const DUCK_RATIO = 0.35;
 
 /** Web Audio API で合成音を鳴らす。音声ファイルは使わない */
 export function createWebAudioPlayer(): SoundPlayer {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
+  let bgmBus: GainNode | null = null;
   let spinStartedAt = -Infinity;
+
+  let bgmPlaying = false;
+  let bgmTimer: ReturnType<typeof setTimeout> | null = null;
+  let nextLoopAt = 0;
+  const bgmSources = new Set<OscillatorNode>();
 
   function unlock() {
     if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') return;
     if (ctx === null) {
-      ctx = new window.AudioContext();
-      master = ctx.createGain();
-      master.gain.value = 0.8;
-      master.connect(ctx.destination);
+      const c = new window.AudioContext();
+      ctx = c;
+      master = c.createGain();
+      master.gain.value = MASTER_VOLUME;
+      master.connect(c.destination);
+      bgmBus = c.createGain();
+      bgmBus.gain.value = BGM_VOLUME;
+      bgmBus.connect(master);
+      // 別のタブに切り替えている間は止める（電池の節約。戻ったら続きから）
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void c.suspend();
+        else void c.resume();
+      });
     }
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
   }
 
-  function play(notes: readonly Note[], offset = 0) {
-    if (ctx === null || master === null) return;
-    const t0 = ctx.currentTime + 0.01 + offset;
+  function play(notes: readonly Note[], dest: AudioNode, t0: number, track?: Set<OscillatorNode>) {
+    if (ctx === null) return;
     for (const n of notes) {
       const start = t0 + n.at;
       const end = start + n.dur;
@@ -56,10 +80,43 @@ export function createWebAudioPlayer(): SoundPlayer {
       env.gain.exponentialRampToValueAtTime(n.gain, start + 0.005);
       env.gain.exponentialRampToValueAtTime(0.0001, end);
       osc.connect(env);
-      env.connect(master);
+      env.connect(dest);
       osc.start(start);
       osc.stop(end + 0.02);
+      if (track) {
+        track.add(osc);
+        osc.onended = () => track.delete(osc);
+      }
     }
+  }
+
+  function playSe(notes: readonly Note[]) {
+    if (ctx === null || master === null) return;
+    play(notes, master, ctx.currentTime + 0.01);
+  }
+
+  /** 効果音の間だけ BGM を小さくする */
+  function duck(seconds: number) {
+    if (ctx === null || bgmBus === null) return;
+    const t = ctx.currentTime;
+    const g = bgmBus.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(BGM_VOLUME * DUCK_RATIO, t + 0.08);
+    g.setValueAtTime(BGM_VOLUME * DUCK_RATIO, t + seconds);
+    g.linearRampToValueAtTime(BGM_VOLUME, t + seconds + 0.6);
+  }
+
+  /** 次のループを予約する。先に 1 ループ以上予約済み（タブが裏にあって時間が止まっている等）なら待つ */
+  function scheduleLoop() {
+    if (!bgmPlaying || ctx === null || bgmBus === null) return;
+    const now = ctx.currentTime;
+    if (nextLoopAt - now <= 1.5) {
+      const start = Math.max(nextLoopAt, now + 0.05);
+      play(bgmLoopNotes(), bgmBus, start, bgmSources);
+      nextLoopAt = start + BGM_LOOP_DURATION;
+    }
+    bgmTimer = setTimeout(scheduleLoop, 500);
   }
 
   return {
@@ -67,17 +124,35 @@ export function createWebAudioPlayer(): SoundPlayer {
     startSpin() {
       if (ctx === null) return;
       spinStartedAt = ctx.currentTime;
-      play(spinStartNotes());
+      duck(1.6);
+      playSe(spinStartNotes());
     },
     revealSpin(rarities, rankUp) {
       if (ctx === null) return;
-      play(revealNotes(rarities, rankUp, revealDelay(ctx.currentTime - spinStartedAt)));
-    },
-    complete() {
-      play(completeNotes());
+      duck(rankUp ? 2.2 : 1.2);
+      playSe(revealNotes(rarities, rankUp, revealDelay(ctx.currentTime - spinStartedAt)));
     },
     toggledOn() {
-      play(toggleOnNotes());
+      playSe(toggleOnNotes());
+    },
+    startBgm() {
+      if (bgmPlaying || ctx === null) return;
+      bgmPlaying = true;
+      nextLoopAt = 0;
+      scheduleLoop();
+    },
+    stopBgm() {
+      bgmPlaying = false;
+      if (bgmTimer !== null) clearTimeout(bgmTimer);
+      bgmTimer = null;
+      for (const osc of bgmSources) {
+        try {
+          osc.stop();
+        } catch {
+          // まだ始まっていない・止まっているものは無視する
+        }
+      }
+      bgmSources.clear();
     },
   };
 }

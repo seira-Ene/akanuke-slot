@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Rarity } from '../domain/types';
 import {
-  completeNotes,
   fanfareNotes,
   revealDelay,
   revealNotes,
@@ -68,18 +67,11 @@ describe('停止音', () => {
   });
 });
 
-describe('達成音など', () => {
-  it('完了の達成音は音程が上がっていく', () => {
-    const notes = completeNotes();
-    const run = notes.slice(0, 4).map((n) => n.freq);
-    expect(run).toEqual([...run].sort((a, b) => a - b));
-  });
-
+describe('音の安全性', () => {
   it.each([
     ['スタート', spinStartNotes()],
     ['停止（レインボー）', stopNotes('rainbow', 5, 0)],
     ['ファンファーレ', fanfareNotes(0)],
-    ['達成', completeNotes()],
     ['ON', toggleOnNotes()],
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {
     for (const n of notes) {

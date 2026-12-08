@@ -1,28 +1,12 @@
 import { STAT_MAX } from '../domain/growth';
-import {
-  isStatId,
-  mapStatIds,
-  type ActionStatus,
-  type GameState,
-  type Rarity,
-  type RealAction,
-  type SpinGains,
-  type SpinRecord,
-  type StatId,
-  type Stats,
-} from '../domain/types';
-import { isRecord, requireBoolean, requireInt, requireString } from './validate';
+import { isStatId, mapStatIds, type GameState, type Rarity, type SpinGains, type SpinRecord, type StatId, type Stats } from '../domain/types';
+import { isRecord, requireInt } from './validate';
 
 const MAX_TURN = 1_000_000;
 const RARITIES: readonly Rarity[] = ['normal', 'gold', 'rainbow'];
-const ACTION_STATUSES: readonly ActionStatus[] = ['pending', 'done', 'skipped'];
 
 function isRarity(v: unknown): v is Rarity {
   return RARITIES.some((r) => r === v);
-}
-
-function isActionStatus(v: unknown): v is ActionStatus {
-  return ACTION_STATUSES.some((s) => s === v);
 }
 
 /**
@@ -31,19 +15,19 @@ function isActionStatus(v: unknown): v is ActionStatus {
  */
 export function parseGameState(raw: unknown): GameState {
   if (!isRecord(raw)) throw new Error('state がオブジェクトではありません');
+  const cycle = requireInt(raw.cycle, 'state.cycle', 0, MAX_TURN);
   const turn = requireInt(raw.turn, 'state.turn', 0, MAX_TURN);
   const stats = parseStats(raw.stats, 'state.stats');
   const strong = requireStatId(raw.strong, 'state.strong');
   const weak = requireStatId(raw.weak, 'state.weak');
   if (strong === weak) throw new Error('state.strong と state.weak が同じです');
-  const boost = requireBoolean(raw.boost, 'state.boost');
   const lastSpin = raw.lastSpin === null || raw.lastSpin === undefined ? null : parseSpinRecord(raw.lastSpin);
 
   if (lastSpin === null && turn !== 0) throw new Error('state.lastSpin がないのに turn が 0 ではありません');
   if (lastSpin !== null && lastSpin.turn !== turn - 1) {
     throw new Error(`state.lastSpin.turn（${lastSpin.turn}）が state.turn - 1（${turn - 1}）と一致しません`);
   }
-  return { turn, stats, strong, weak, boost, lastSpin };
+  return { cycle, turn, stats, strong, weak, lastSpin };
 }
 
 export function parseStats(raw: unknown, where: string): Stats {
@@ -69,21 +53,6 @@ function parseSpinRecord(raw: unknown): SpinRecord {
   return {
     turn: requireInt(raw.turn, `${where}.turn`, 0, MAX_TURN),
     gains: parseGains(raw.gains, `${where}.gains`),
-    action: parseAction(raw.action),
-    boosted: requireBoolean(raw.boosted, `${where}.boosted`),
-  };
-}
-
-function parseAction(raw: unknown): RealAction {
-  const where = 'state.lastSpin.action';
-  if (!isRecord(raw)) throw new Error(`${where} がオブジェクトではありません`);
-  const status = raw.status;
-  if (!isActionStatus(status)) throw new Error(`${where}.status が不正です`);
-  return {
-    itemId: requireInt(raw.itemId, `${where}.itemId`, 1, Number.MAX_SAFE_INTEGER),
-    statId: requireStatId(raw.statId, `${where}.statId`),
-    title: requireString(raw.title, `${where}.title`),
-    status,
   };
 }
 

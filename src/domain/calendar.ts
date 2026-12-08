@@ -1,49 +1,31 @@
-/** 時間の進み方（バランス調整はここだけを変える） */
-export const SPINS_PER_SEASON = 3;
-export const SEASONS = ['春', '夏', '秋', '冬'] as const;
-export type Season = (typeof SEASONS)[number];
-export const SPINS_PER_YEAR = SPINS_PER_SEASON * SEASONS.length; // 12
+/** 時間の進み方（バランス調整はここだけを変える）。1 回のスピン = 1 年 */
 export const SCHOOL_YEARS = 4;
-export const GRADUATION_TURN = SPINS_PER_YEAR * SCHOOL_YEARS; // 48
-
-export const SEASON_EMOJI: Readonly<Record<Season, string>> = { 春: '🌸', 夏: '🌻', 秋: '🍁', 冬: '⛄' };
+/** この回数を回すと卒業（1年目 → 2年目 → 3年目 → 4年目 → 卒業） */
+export const GRADUATION_TURN = SCHOOL_YEARS;
 
 export interface Period {
-  /** 学年（1〜4）。卒業後は社会人の年数（1〜） */
+  /** 次に回すのが何年目か（1〜4）。卒業後は 4 */
   readonly year: number;
-  readonly season: Season;
-  /** その季節の何回目のスピンか（1〜SPINS_PER_SEASON） */
-  readonly step: number;
-  /** 卒業して社会人になったか */
+  /** 卒業したか（この周はもう回せない） */
   readonly graduated: boolean;
-  /** 例：「1年目 春」「社会人 1年目 夏」 */
+  /** 例：「1年目」「卒業！」 */
   readonly label: string;
   /** 卒業までの進み具合（0〜1） */
   readonly progress: number;
 }
 
 /**
- * 累計スピン数（turn）から、次に回すスピンの時期を求める。
- * turn 0 =「1年目 春」の 1 回目、turn 3 =「1年目 夏」、turn 12 =「2年目 春」、turn 48 = 社会人。
+ * この周で回した回数（turn）から、次に回すスピンの時期を求める。
+ * turn 0 =「1年目」、turn 3 =「4年目」、turn 4 = 卒業。
  */
 export function toPeriod(turn: number): Period {
   if (!Number.isInteger(turn) || turn < 0) throw new Error(`turn が不正です: ${turn}`);
   const graduated = turn >= GRADUATION_TURN;
-  const t = graduated ? turn - GRADUATION_TURN : turn;
-  const year = Math.floor(t / SPINS_PER_YEAR) + 1;
-  const season = SEASONS[Math.floor(t / SPINS_PER_SEASON) % SEASONS.length] ?? '春';
-  const step = (t % SPINS_PER_SEASON) + 1;
+  const year = Math.min(turn + 1, SCHOOL_YEARS);
   return {
     year,
-    season,
-    step,
     graduated,
-    label: graduated ? `社会人 ${year}年目 ${season}` : `${year}年目 ${season}`,
+    label: graduated ? '卒業！' : `${year}年目`,
     progress: Math.min(1, turn / GRADUATION_TURN),
   };
-}
-
-/** 2 つの turn で季節（または学年・卒業）が変わったか */
-export function seasonChanged(before: number, after: number): boolean {
-  return toPeriod(before).label !== toPeriod(after).label;
 }

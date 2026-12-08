@@ -12,8 +12,18 @@
    | 1 | `supabase/migrations/20261207000000_create_menu_tables.sql` | 第1週：カテゴリと項目のテーブル（読み取り専用） |
    | 2 | `supabase/seed.sql` | 6 カテゴリ × 8 項目の初期データ |
    | 3 | `supabase/migrations/20261214000000_create_game_tables.sql` | 第2週：プレイヤー・スピンのテーブル、RLS、保存用の関数 |
+   | 4 | `supabase/migrations/20261221000000_four_year_cycle.sql` | 第4週：周（cycle）の列、保存用の関数の入れ替え（1 回転 = 1 年・もう一度入学） |
 
-3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が空で存在することを確認する。
+3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
+
+既に第 3 週までの SQL を実行済みのプロジェクトでは、**4 だけを実行**すればよい（何度実行しても安全。既存のプレイヤーは 1 周目のまま残り、4 回以上回していた人は「卒業」になる）。**画面の新しい版を公開する前に実行する**こと。先に新しい画面が公開されると、`cycle` 列がないため DB を読めず、端末内保存に切り替わる。
+
+確認用の SQL（関数が入れ替わっていること）：
+
+```sql
+select proname from pg_proc where pronamespace = 'public'::regnamespace order by proname;
+-- record_cycle_spin と start_new_cycle があり、record_spin と resolve_action がないこと
+```
 
 ## 2. 匿名サインインを有効にする（第2週から必須）
 

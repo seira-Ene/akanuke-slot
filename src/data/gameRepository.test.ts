@@ -1,26 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { applySpin, newGame, resolveAction } from '../domain/game';
-import { mapStatIds } from '../domain/types';
+import { applySpin, newGame, restart } from '../domain/game';
+import { mapStatIds, type GameState } from '../domain/types';
 import { memoryStorage, seededRng } from '../test/helpers';
 import { createLocalGameRepository, LOCAL_GAME_KEY } from './gameRepository';
 
-const action = { itemId: 1, statId: 'skincare', title: '洗顔', status: 'pending' } as const;
-const gains = mapStatIds(() => ({ delta: 2, rarity: 'normal' as const }));
+const gains = mapStatIds(() => ({ delta: 60, rarity: 'normal' as const }));
+
+function graduate(s: GameState): GameState {
+  let next = s;
+  for (let i = 0; i < 4; i++) next = applySpin(next, gains);
+  return next;
+}
 
 describe('createLocalGameRepository', () => {
   it('何も保存されていなければ null', async () => {
     expect(await createLocalGameRepository(memoryStorage()).load()).toBeNull();
   });
 
-  it('作成 → スピン → 完了 を保存し、作り直したリポジトリでも同じ状態に戻る', async () => {
+  it('作成 → スピン を保存し、作り直したリポジトリでも同じ状態に戻る', async () => {
     const storage = memoryStorage();
     const repo = createLocalGameRepository(storage);
     const s0 = newGame(seededRng(1));
     await repo.create(s0);
-    const s1 = applySpin(s0, gains, action);
+    const s1 = applySpin(s0, gains);
     await repo.saveSpin(s1);
-    const s2 = resolveAction(s1, 'done');
-    await repo.resolveAction(s2);
+    const s2 = applySpin(s1, gains);
+    await repo.saveSpin(s2);
 
     expect(await createLocalGameRepository(storage).load()).toEqual(s2);
   });
@@ -38,20 +43,28 @@ describe('createLocalGameRepository', () => {
     const repo = createLocalGameRepository(memoryStorage());
     const s0 = newGame(seededRng(1));
     await repo.create(s0);
-    const s1 = applySpin(s0, gains, action);
+    const s1 = applySpin(s0, gains);
     await repo.saveSpin(s1);
     await expect(repo.saveSpin(s1)).rejects.toThrow('ターン');
   });
 
-  it('対応待ちでないアクションは保存しない', async () => {
-    const repo = createLocalGameRepository(memoryStorage());
+  it('卒業後に入学し直すと次の周になり、同じ入学し直しは二重に保存しない', async () => {
+    const storage = memoryStorage();
+    const repo = createLocalGameRepository(storage);
     const s0 = newGame(seededRng(1));
     await repo.create(s0);
-    const s1 = applySpin(s0, gains, action);
-    await repo.saveSpin(s1);
-    const s2 = resolveAction(s1, 'done');
-    await repo.resolveAction(s2);
-    await expect(repo.resolveAction(s2)).rejects.toThrow('対応待ち');
+    let s = s0;
+    for (let i = 0; i < 4; i++) {
+      s = applySpin(s, gains);
+      await repo.saveSpin(s);
+    }
+    const again = restart(s, seededRng(2));
+    await repo.startNewCycle(again);
+    expect(await repo.load()).toEqual(again);
+    await expect(repo.startNewCycle(again)).rejects.toThrow('周');
+
+    // 前の周のスピンは、新しい周には保存できない
+    await expect(repo.saveSpin(graduate({ ...s0 }))).rejects.toThrow('ターン');
   });
 
   it('壊れたデータは「まだ遊んでいない」扱い', async () => {

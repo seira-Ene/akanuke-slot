@@ -6,7 +6,7 @@ import { isRecord } from './validate';
 /**
  * ゲームの状態の保存先。
  * - saveSpin(next)：next.lastSpin を新しいスピンとして記録し、状態を next にする（保存済みの turn が next.turn - 1 のときだけ成功）
- * - resolveAction(next)：next.lastSpin のアクションの完了／スキップを記録する（保存済みのアクションが pending のときだけ成功）
+ * - startNewCycle(next)：卒業後にもう一度入学する。状態を next（次の周の新しいゲーム）にする（保存済みの周が next.cycle - 1 のときだけ成功）
  */
 export interface GameRepository {
   /** まだ遊んでいなければ null */
@@ -14,7 +14,7 @@ export interface GameRepository {
   /** まだなければ作る。既にあれば何もしない（同時に 2 回呼ばれても安全なように） */
   create(state: GameState): Promise<void>;
   saveSpin(next: GameState): Promise<void>;
-  resolveAction(next: GameState): Promise<void>;
+  startNewCycle(next: GameState): Promise<void>;
 }
 
 function requireLastSpin(next: GameState) {
@@ -26,7 +26,8 @@ function requireLastSpin(next: GameState) {
 
 export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-export const LOCAL_GAME_KEY = 'akanuke-slot:game:v1';
+/** 第 4 週（1 回転 = 1 年）で保存の形が変わったので v2。v1 のデータは読まない（新しく始める） */
+export const LOCAL_GAME_KEY = 'akanuke-slot:game:v2';
 
 export function createLocalGameRepository(storage: KeyValueStorage, key = LOCAL_GAME_KEY): GameRepository {
   function read(): GameState | null {
@@ -52,17 +53,16 @@ export function createLocalGameRepository(storage: KeyValueStorage, key = LOCAL_
     saveSpin(next) {
       requireLastSpin(next);
       const current = read();
-      if (current === null || current.turn !== next.turn - 1) {
+      if (current === null || current.cycle !== next.cycle || current.turn !== next.turn - 1) {
         return Promise.reject(new Error('ターンが一致しません（別のタブで回した可能性があります）'));
       }
       write(next);
       return Promise.resolve();
     },
-    resolveAction(next) {
-      requireLastSpin(next);
+    startNewCycle(next) {
       const current = read();
-      if (current === null || current.turn !== next.turn || current.lastSpin?.action.status !== 'pending') {
-        return Promise.reject(new Error('対応待ちのアクションがありません'));
+      if (current === null || current.cycle !== next.cycle - 1) {
+        return Promise.reject(new Error('周が一致しません（別のタブで入学し直した可能性があります）'));
       }
       write(next);
       return Promise.resolve();
@@ -95,26 +95,29 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
   return {
     async load() {
       await ensureSignedIn();
-      const player = await client.from('players').select('turn, stats, strong, weak, boost').maybeSingle();
+      const player = await client.from('players').select('cycle, turn, stats, strong, weak').maybeSingle();
       if (player.error) throw new Error(`プレイヤーの取得に失敗しました: ${player.error.message}`);
       if (player.data === null) return null;
+      const row = toRecord(player.data);
 
+      // 今の周の最新のスピン
       const spin = await client
         .from('spins')
-        .select('turn, gains, boosted, action_item_id, action_status, items(title, category_id)')
+        .select('turn, gains')
+        .eq('cycle', row.cycle)
         .order('turn', { ascending: false })
         .limit(1)
         .maybeSingle();
       if (spin.error) throw new Error(`スピンの取得に失敗しました: ${spin.error.message}`);
 
-      return parseGameState({ ...toRecord(player.data), lastSpin: spinRowToRecord(spin.data) });
+      return parseGameState({ ...row, lastSpin: spinRowToRecord(spin.data) });
     },
 
     async create(state) {
       await ensureSignedIn();
       // id は DB 側の既定値 auth.uid()。既にあれば何もしない
       const { error } = await client.from('players').upsert(
-        { turn: state.turn, stats: state.stats, strong: state.strong, weak: state.weak, boost: state.boost },
+        { cycle: state.cycle, turn: state.turn, stats: state.stats, strong: state.strong, weak: state.weak },
         { onConflict: 'id', ignoreDuplicates: true },
       );
       if (error) throw new Error(`プレイヤーの作成に失敗しました: ${error.message}`);
@@ -122,25 +125,23 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
 
     async saveSpin(next) {
       const spin = requireLastSpin(next);
-      const { error } = await client.rpc('record_spin', {
+      const { error } = await client.rpc('record_cycle_spin', {
+        p_cycle: next.cycle,
         p_expected_turn: next.turn - 1,
         p_stats: next.stats,
-        p_boost: next.boost,
         p_gains: spin.gains,
-        p_boosted: spin.boosted,
-        p_action_item_id: spin.action.itemId,
       });
       if (error) throw new Error(`スピンの保存に失敗しました: ${error.message}`);
     },
 
-    async resolveAction(next) {
-      const spin = requireLastSpin(next);
-      const { error } = await client.rpc('resolve_action', {
-        p_turn: spin.turn,
-        p_status: spin.action.status,
-        p_boost: next.boost,
+    async startNewCycle(next) {
+      const { error } = await client.rpc('start_new_cycle', {
+        p_expected_cycle: next.cycle - 1,
+        p_stats: next.stats,
+        p_strong: next.strong,
+        p_weak: next.weak,
       });
-      if (error) throw new Error(`アクションの保存に失敗しました: ${error.message}`);
+      if (error) throw new Error(`入学し直すときの保存に失敗しました: ${error.message}`);
     },
   };
 }
@@ -150,17 +151,9 @@ function toRecord(v: unknown): Record<string, unknown> {
   return v;
 }
 
-/** spins の行（snake_case、items は結合結果）を GameState.lastSpin の形にする。中身の検証は parseGameState が行う */
+/** spins の行を GameState.lastSpin の形にする。中身の検証は parseGameState が行う */
 export function spinRowToRecord(row: unknown): unknown {
   if (row === null) return null;
   const r = toRecord(row);
-  // 多対一の結合はオブジェクトで返るが、念のため配列にも対応する
-  const item: unknown = Array.isArray(r.items) ? r.items[0] : r.items;
-  const i = isRecord(item) ? item : {};
-  return {
-    turn: r.turn,
-    gains: r.gains,
-    boosted: r.boosted,
-    action: { itemId: r.action_item_id, statId: i.category_id, title: i.title, status: r.action_status },
-  };
+  return { turn: r.turn, gains: r.gains };
 }
