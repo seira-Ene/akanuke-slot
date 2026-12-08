@@ -73,7 +73,14 @@ const spinButton = () => screen.getByRole('button', { name: '回す' });
  */
 async function setup(
   backend: Backend = fakeSupabase(),
-  extra: { sound?: SoundPlayer; settingsStorage?: KeyValueStorage; rng?: Rng; animation?: AnimationMode; effectRng?: Rng; sharer?: Sharer } = {},
+  extra: {
+    sound?: SoundPlayer;
+    settingsStorage?: KeyValueStorage;
+    rng?: Rng;
+    animation?: AnimationMode;
+    effectRng?: Rng;
+    sharer?: Sharer;
+  } = {},
 ) {
   const user = userEvent.setup();
   const utils = render(
@@ -371,7 +378,7 @@ describe('豪華演出（instant：待ちなしでも結果とお祝いが出る
     expect(message).toHaveTextContent('0歳で生まれてから30年。');
     expect(message).toHaveTextContent('得意のスキンケアをとことん磨き上げ、Sランクまで輝かせた。');
     expect(message).toHaveTextContent('苦手だったヘアもAランクまで克服！');
-    expect(message).toHaveTextContent(/同世代10,000人中[\d,]+位、あなただけの垢抜け人生でした。/);
+    expect(message).toHaveTextContent(/同世代41億人中[\d,]+位、あなただけの垢抜け人生でした。/);
     expect(within(card).getByRole('button', { name: '👶 もう一度人生を始める' })).toBeEnabled();
   }, 30_000);
 });
@@ -388,7 +395,13 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
    */
   async function setupFull(effect: EffectRolls = {}, backend: Backend = fakeSupabase()) {
     render(
-      <GameScreen backend={backend} fallback={createLocalBackend(memoryStorage())} rng={zero} animation="full" effectRng={effectRngOf(effect)} />,
+      <GameScreen
+        backend={backend}
+        fallback={createLocalBackend(memoryStorage())}
+        rng={zero}
+        animation="full"
+        effectRng={effectRngOf(effect)}
+      />,
     );
     await screen.findByRole('list', { name: 'ステータス' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
@@ -488,7 +501,11 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
   it('予告：押した回の予告の色が鳴り、しるしに出る。ナビは対象のマスに「激アツ！」', async () => {
     const { player, calls } = recordingSound();
     // 全マス虹（格 3）。予告 0.5 → 赤、ナビ 0.9 → 激アツ！
-    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ flash: 0.5, navi: 0.9 }) });
+    const { user } = await setup(fakeSupabase(), {
+      sound: player,
+      settingsStorage: bgmOff(),
+      effectRng: effectRngOf({ flash: 0.5, navi: 0.9 }),
+    });
     await user.click(spinButton());
 
     expect(calls).toContain('cue:flash-red');
@@ -506,7 +523,11 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
 
   it('先告知：ハートランプが「キュイン！」と光り（レインボー確定）、予告・ナビは出ない', async () => {
     const { player, calls } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ lamp: 0.1, navi: 0.9 }) });
+    const { user } = await setup(fakeSupabase(), {
+      sound: player,
+      settingsStorage: bgmOff(),
+      effectRng: effectRngOf({ lamp: 0.1, navi: 0.9 }),
+    });
     expect(screen.getByTestId('heart-lamp')).not.toHaveAttribute('data-lit');
 
     await user.click(spinButton());
@@ -523,7 +544,11 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
     const { player, calls } = recordingSound();
     // 全マス虹。後告知あり、スキンケアだけゴールドに化ける
     const disguise = [0, 0, ...Array<number>(10).fill(0.9)];
-    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ promote: 0, disguise }) });
+    const { user } = await setup(fakeSupabase(), {
+      sound: player,
+      settingsStorage: bgmOff(),
+      effectRng: effectRngOf({ promote: 0, disguise }),
+    });
     await user.click(spinButton());
 
     const skincare = panel('スキンケア');
@@ -543,7 +568,11 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
 
   it('プレミアム：「👑 PREMIUM 確定!!」と専用の確定音。タップで閉じられる', async () => {
     const { player, calls } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), effectRng: effectRngOf({ premium: 0, lamp: 0, flash: 0.9 }) });
+    const { user } = await setup(fakeSupabase(), {
+      sound: player,
+      settingsStorage: bgmOff(),
+      effectRng: effectRngOf({ premium: 0, lamp: 0, flash: 0.9 }),
+    });
     await user.click(spinButton());
 
     const premium = screen.getByTestId('premium');
@@ -580,7 +609,15 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
   });
 
   async function setupFull(effect: EffectRolls) {
-    render(<GameScreen backend={fakeSupabase()} fallback={createLocalBackend(memoryStorage())} rng={zero} animation="full" effectRng={effectRngOf(effect)} />);
+    render(
+      <GameScreen
+        backend={fakeSupabase()}
+        fallback={createLocalBackend(memoryStorage())}
+        rng={zero}
+        animation="full"
+        effectRng={effectRngOf(effect)}
+      />,
+    );
     await screen.findByRole('list', { name: 'ステータス' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
   }
@@ -959,7 +996,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     const text = tweetText(calls.opened[0]);
     expect(text).toContain('30歳の最終称号は『世紀の垢抜け女神』でした！');
     expect(text).toContain('評価 ★★★★★（★5）');
-    expect(text).toContain('総合垢抜け値 3,360／同世代10,000人中 1位');
+    expect(text).toContain('総合垢抜け値 3,360／同世代41億人中 1位');
     expect(text).toMatch(/いちばん育ったのは .*スキンケア（Sランク）/);
     expect(text).toContain('#垢抜け人生スロット');
     expect(text).toContain('https://akanuke-slot.vercel.app');

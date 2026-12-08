@@ -1,14 +1,14 @@
 import { totalOf } from './game';
 import { toRank, type Rank } from './rank';
-import { peerRank } from './ranking';
+import { PEER_LABEL, peerRank } from './ranking';
 import { STAT_IDS, type Category, type GameState, type StatId } from './types';
 
-/** 最終称号（30 歳の同世代順位で決める。称号はオリジナル） */
+/** 最終称号（30 歳の同世代 41 億人中の順位で決める。称号はオリジナル） */
 export const RESULT_TIERS = [
-  { stars: 5, maxPeerRank: 150, title: '世紀の垢抜け女神' },
-  { stars: 4, maxPeerRank: 600, title: '洗練された大人のヒロイン' },
-  { stars: 3, maxPeerRank: 1500, title: 'みんなの憧れお姉さん' },
-  { stars: 2, maxPeerRank: 3500, title: '自分らしさ輝くおしゃれさん' },
+  { stars: 5, maxPeerRank: 1_000, title: '世紀の垢抜け女神' },
+  { stars: 4, maxPeerRank: 1_000_000, title: '洗練された大人のヒロイン' },
+  { stars: 3, maxPeerRank: 100_000_000, title: 'みんなの憧れお姉さん' },
+  { stars: 2, maxPeerRank: 1_000_000_000, title: '自分らしさ輝くおしゃれさん' },
   { stars: 1, maxPeerRank: Infinity, title: 'これから咲くつぼみ美人' },
 ] as const;
 
@@ -115,7 +115,7 @@ export function resultOf(state: GameState, categories: readonly Category[]): Lif
     ['B', 'A', 'S'].includes(weakRank)
       ? `苦手だった${nameOf(state.weak)}も${weakRank}ランクまで克服！`
       : `苦手だった${nameOf(state.weak)}も、少しずつ自分のものにしてきた。`,
-    `同世代${fmt(10_000)}人中${fmt(rank)}位、あなただけの垢抜け人生でした。`,
+    `同世代${PEER_LABEL}人中${fmt(rank)}位、あなただけの垢抜け人生でした。`,
   ];
 
   const stage = stageOf(stars);

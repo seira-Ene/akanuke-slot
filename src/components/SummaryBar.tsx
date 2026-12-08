@@ -1,4 +1,4 @@
-import { PEER_COUNT } from '../domain/ranking';
+import { PEER_LABEL } from '../domain/ranking';
 
 interface Props {
   total: number;
@@ -9,10 +9,18 @@ interface Props {
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
 
+/** 順位の桁が多いとき（41 億人中なので最大 13 文字）は、欄からはみ出さないよう文字を小さくする */
+function rankSize(text: string): string {
+  if (text.length <= 7) return 'text-2xl';
+  if (text.length <= 10) return 'text-xl';
+  return 'text-lg';
+}
+
 /** 総合垢抜け値と同世代ランキング */
 export function SummaryBar({ total, peerRank, previous }: Props) {
   const totalDiff = previous ? total - previous.total : 0;
   const rankDiff = previous ? previous.peerRank - peerRank : 0; // 正なら順位が上がった
+  const rankText = fmt(peerRank);
 
   return (
     <section aria-label="成長のまとめ" className="grid grid-cols-2 gap-2.5">
@@ -26,9 +34,12 @@ export function SummaryBar({ total, peerRank, previous }: Props) {
         </p>
       </div>
       <div className="rounded-2xl px-3 py-2.5 text-center bg-night-900/85 ring-1 ring-white/10 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
-        <p className="text-[11px] font-extrabold text-ink-soft">同世代 {fmt(PEER_COUNT)} 人中</p>
-        <p data-testid="peer-rank" className="text-2xl font-extrabold text-ink tabular-nums">
-          {fmt(peerRank)}
+        <p className="text-[11px] font-extrabold text-ink-soft">同世代 {PEER_LABEL}人中</p>
+        <p
+          data-testid="peer-rank"
+          className={`flex h-8 items-center justify-center font-extrabold text-ink tabular-nums ${rankSize(rankText)}`}
+        >
+          {rankText}
           <span className="text-sm">位</span>
         </p>
         <p data-testid="rank-diff" className="h-4 text-[11px] font-extrabold">

@@ -1,4 +1,4 @@
-import { PEER_COUNT } from './ranking';
+import { PEER_LABEL } from './ranking';
 import type { LifeResult } from './result';
 import type { Category } from './types';
 
@@ -20,7 +20,7 @@ export function resultShareText(result: LifeResult, top: Category | undefined): 
   return [
     `30歳の最終称号は『${result.title}』でした！`,
     `評価 ${starsText(result.stars)}（★${result.stars}）`,
-    `総合垢抜け値 ${fmt(result.total)}／同世代${fmt(PEER_COUNT)}人中 ${fmt(result.peerRank)}位`,
+    `総合垢抜け値 ${fmt(result.total)}／同世代${PEER_LABEL}人中 ${fmt(result.peerRank)}位`,
     `いちばん育ったのは ${topName}（${result.top.rank}ランク）`,
     ...footer,
   ].join('\n');

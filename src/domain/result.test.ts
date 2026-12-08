@@ -21,10 +21,11 @@ const even = (total: number) => mapStatIds(() => Math.round(total / 6));
 
 describe('resultOf（最終称号）', () => {
   it.each([
-    [mean + sd * 3.5, 5, '世紀の垢抜け女神'],
-    [mean + sd * 1.8, 4, '洗練された大人のヒロイン'],
-    [mean + sd * 1.1, 3, 'みんなの憧れお姉さん'],
-    [mean + sd * 0.6, 2, '自分らしさ輝くおしゃれさん'],
+    // 41 億人中：★5 は 1,000 位以内（約 5.0σ）、★4 は 100 万位以内（約 3.5σ）、★3 は 1 億位以内（約 2.0σ）、★2 は 10 億位以内（約 0.7σ）
+    [mean + sd * 5.5, 5, '世紀の垢抜け女神'],
+    [mean + sd * 4, 4, '洗練された大人のヒロイン'],
+    [mean + sd * 2.5, 3, 'みんなの憧れお姉さん'],
+    [mean + sd * 1.2, 2, '自分らしさ輝くおしゃれさん'],
     [mean - sd * 1, 1, 'これから咲くつぼみ美人'],
   ])('総合値 %d → ★%i「%s」', (total, stars, title) => {
     const r = resultOf(atGoal(even(total)), SAMPLE_CATEGORIES);
@@ -53,7 +54,7 @@ describe('resultOf（30 年の振り返り）', () => {
       '0歳で生まれてから30年。',
       '得意のスキンケアをとことん磨き上げ、Sランクまで輝かせた。',
       '苦手だったヘアもBランクまで克服！',
-      `同世代10,000人中${r.peerRank.toLocaleString('ja-JP')}位、あなただけの垢抜け人生でした。`,
+      `同世代41億人中${r.peerRank.toLocaleString('ja-JP')}位、あなただけの垢抜け人生でした。`,
     ]);
   });
 

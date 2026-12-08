@@ -14,33 +14,55 @@ const atAge = (age: number) => age / 2 - 1; // その年齢になったスピン
 
 console.log(`players: ${players}\n`);
 const milestones = MILESTONE_AGES.filter((a) => a > 0);
-console.log(`節目の総合値（中央値）: ${milestones.map((a) => `${a}歳 ${median(runs.map((r) => r.totalsBySpin[atAge(a)] ?? 0))}`).join(' / ')}`);
+console.log(
+  `節目の総合値（中央値）: ${milestones.map((a) => `${a}歳 ${median(runs.map((r) => r.totalsBySpin[atAge(a)] ?? 0))}`).join(' / ')}`,
+);
 console.log(
   `節目の順位（中央値）: 0歳 ${peerRank(60, 0)} / ${milestones.map((a) => `${a}歳 ${median(runs.map((r) => r.peerRanksBySpin[atAge(a)] ?? 0))}`).join(' / ')} 位`,
 );
-console.log(`年齢ごとの順位（中央値）: ${spins.map((i) => `${ageOf(i + 1)}:${median(runs.map((r) => r.peerRanksBySpin[i] ?? 0))}`).join(' ')}`);
+console.log(
+  `年齢ごとの順位（中央値）: ${spins.map((i) => `${ageOf(i + 1)}:${median(runs.map((r) => r.peerRanksBySpin[i] ?? 0))}`).join(' ')}`,
+);
 const ranks = runs.map((r) => r.finalPeerRank);
-console.log(`30歳の順位: 上位10%の人 ${quantile(ranks, 0.1)} 位 / 中央値 ${median(ranks)} 位 / 下位10%の人 ${quantile(ranks, 0.9)} 位`);
-console.log(`30歳のステータス数（中央値）: ${RANKS.map((rank) => `${rank}以上 ${median(runs.map((r) => r.countAtLeast(rank)))}`).join(' / ')}`);
+console.log(
+  `30歳の順位: 上位1%の人 ${quantile(ranks, 0.01).toLocaleString('ja-JP')} 位 / 上位10%の人 ${quantile(ranks, 0.1).toLocaleString('ja-JP')} 位 / 中央値 ${median(ranks).toLocaleString('ja-JP')} 位 / 下位10%の人 ${quantile(ranks, 0.9).toLocaleString('ja-JP')} 位 / 1位の人 ${((ranks.filter((r) => r === 1).length / ranks.length) * 100).toFixed(2)}%`,
+);
+console.log(
+  `30歳のステータス数（中央値）: ${RANKS.map((rank) => `${rank}以上 ${median(runs.map((r) => r.countAtLeast(rank)))}`).join(' / ')}`,
+);
 const strongValues = runs.map((r) => r.final.stats[r.final.strong]);
 const weakValues = runs.map((r) => r.final.stats[r.final.weak]);
-const plainValues = runs.flatMap((r) => STAT_IDS.filter((id) => id !== r.final.strong && id !== r.final.weak).map((id) => r.final.stats[id]));
+const plainValues = runs.flatMap((r) =>
+  STAT_IDS.filter((id) => id !== r.final.strong && id !== r.final.weak).map((id) => r.final.stats[id]),
+);
 console.log(`30歳の値（中央値）: 得意 ${median(strongValues)} / ふつう ${median(plainValues)} / 苦手 ${median(weakValues)}`);
-console.log(`A以上の数の分布: ${[0, 1, 2, 3, 4, 5, 6].map((n) => `${n}個 ${runs.filter((r) => r.countAtLeast('A') === n).length}`).join(' / ')}`);
+console.log(
+  `A以上の数の分布: ${[0, 1, 2, 3, 4, 5, 6].map((n) => `${n}個 ${runs.filter((r) => r.countAtLeast('A') === n).length}`).join(' / ')}`,
+);
 const rankUps = runs.flatMap((r) => r.rankUpsBySpin);
 console.log(`ランクアップのあるスピンの割合: ${((rankUps.filter((n) => n > 0).length / rankUps.length) * 100).toFixed(1)}%`);
 console.log(`全部 S でゴールした人: ${runs.filter((r) => r.countAtLeast('S') === 6).length} 人`);
 const cutInCounts = runs.map((r) => r.cutIns.filter((k) => k !== null && k !== 'goal').length);
-console.log(`カットイン（ゴール以外）の回数/周: 中央値 ${median(cutInCounts)} / 上位10% ${quantile(cutInCounts, 0.9)} / 0回の人 ${cutInCounts.filter((n) => n === 0).length} 人`);
+console.log(
+  `カットイン（ゴール以外）の回数/周: 中央値 ${median(cutInCounts)} / 上位10% ${quantile(cutInCounts, 0.9)} / 0回の人 ${cutInCounts.filter((n) => n === 0).length} 人`,
+);
 for (const kind of ['rankS', 'rainbow', 'bigGain'] as const) {
-  console.log(`  ${kind}: 1周あたり平均 ${(runs.reduce((n, r) => n + r.cutIns.filter((k) => k === kind).length, 0) / players).toFixed(2)} 回`);
+  console.log(
+    `  ${kind}: 1周あたり平均 ${(runs.reduce((n, r) => n + r.cutIns.filter((k) => k === kind).length, 0) / players).toFixed(2)} 回`,
+  );
 }
-console.log(`★の分布: ${[5, 4, 3, 2, 1].map((s) => `★${s} ${runs.filter((r) => r.stars === s).length}`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`);
+console.log(
+  `★の分布: ${[5, 4, 3, 2, 1].map((s) => `★${s} ${runs.filter((r) => r.stars === s).length}`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`,
+);
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
-console.log(`チャンスゾーン: 1 周あたり平均 ${(sum(runs.map((r) => r.zones)) / players).toFixed(2)} 回（0 回の人 ${runs.filter((r) => r.zones === 0).length} 人）`);
+console.log(
+  `チャンスゾーン: 1 周あたり平均 ${(sum(runs.map((r) => r.zones)) / players).toFixed(2)} 回（0 回の人 ${runs.filter((r) => r.zones === 0).length} 人）`,
+);
 const issued = sum(runs.map((r) => r.missionsIssued));
-console.log(`特別ミッション: 1 周あたり発生 ${(issued / players).toFixed(2)} 回 / 成功率 ${((sum(runs.map((r) => r.missionsSucceeded)) / issued) * 100).toFixed(1)}%`);
+console.log(
+  `特別ミッション: 1 周あたり発生 ${(issued / players).toFixed(2)} 回 / 成功率 ${((sum(runs.map((r) => r.missionsSucceeded)) / issued) * 100).toFixed(1)}%`,
+);
 for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as const) {
   const rs = runs.flatMap((r) => r.missionResults.filter((m) => m.kind === kind));
   if (rs.length === 0) continue;
@@ -56,7 +78,10 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
     while (state.turn < GOAL_TURN) {
       const next = spin(state, Math.random);
       const gains = next.lastSpin?.gains;
-      samples.push({ p: presentationOf(state, next, Math.random), rainbows: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'rainbow').length : 0 });
+      samples.push({
+        p: presentationOf(state, next, Math.random),
+        rainbows: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'rainbow').length : 0,
+      });
       state = next;
     }
   }
@@ -65,8 +90,34 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
   const report = (label: string, xs: typeof samples) =>
     `${label} ${pct(xs.length / samples.length)}（信頼度 ${xs.length ? pct(xs.filter((s) => s.rainbows >= 2).length / xs.length) : '-'}）`;
   console.log(`\n演出（${samples.length} スピン）`);
-  console.log(`  予告: ${FLASH_COLORS.map((c) => report(c, of((s) => s.p.flash === c))).join(' / ')}`);
-  console.log(`  擬似連: ${report('×2', of((s) => s.p.pseudo === 2))} / ${report('×3', of((s) => s.p.pseudo === 3))}`);
-  console.log(`  ${report('先告知', of((s) => s.p.lamp))} / ${report('後告知', of((s) => hasPromotion(s.p)))} / ${report('プレミアム', of((s) => s.p.premium))}`);
+  console.log(
+    `  予告: ${FLASH_COLORS.map((c) =>
+      report(
+        c,
+        of((s) => s.p.flash === c),
+      ),
+    ).join(' / ')}`,
+  );
+  console.log(
+    `  擬似連: ${report(
+      '×2',
+      of((s) => s.p.pseudo === 2),
+    )} / ${report(
+      '×3',
+      of((s) => s.p.pseudo === 3),
+    )}`,
+  );
+  console.log(
+    `  ${report(
+      '先告知',
+      of((s) => s.p.lamp),
+    )} / ${report(
+      '後告知',
+      of((s) => hasPromotion(s.p)),
+    )} / ${report(
+      'プレミアム',
+      of((s) => s.p.premium),
+    )}`,
+  );
   console.log(`  1 人生あたり: プレミアム ${(of((s) => s.p.premium).length / lives).toFixed(3)} 回`);
 }
