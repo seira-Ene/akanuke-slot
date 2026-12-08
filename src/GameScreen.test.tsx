@@ -497,6 +497,62 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('103');
     expect(screen.getAllByTestId('cut-in')).toHaveLength(1);
   });
+
+  const logSection = () => screen.getByRole('region', { name: '成長ログ' });
+
+  it('ネタバレ防止：総合値・順位・成長ログは、6 マスが全部止まってお祝いが出るまで回す前のまま。そのあとでまとめて更新する', async () => {
+    await setupFull();
+    expect(screen.getByTestId('total')).toHaveTextContent('30');
+    await click(spinButton());
+
+    // 回している間と、止まっている途中は回す前の値（↑ の差分もログの新しい行も出ない）
+    expect(screen.getByTestId('total')).toHaveTextContent('30');
+    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(30, 0).toLocaleString('ja-JP')}位`);
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('');
+    expect(logSection()).not.toHaveTextContent('2歳：');
+    advance(950); // 0.95 秒：5 マスまで止まっている
+    expect(stoppedCount()).toBe(5);
+    expect(screen.getByTestId('total')).toHaveTextContent('30');
+    expect(screen.getByTestId('rank-diff')).toHaveTextContent('');
+    expect(logSection()).not.toHaveTextContent('2歳：');
+
+    advance(80); // 1.03 秒：6 マス目も止まったが、お祝いの前なのでまだ
+    expect(stoppedCount()).toBe(6);
+    expect(screen.getByTestId('total')).toHaveTextContent('30');
+    advance(100); // 1.13 秒：お祝い → まとめて更新
+    expect(screen.getByTestId('total')).toHaveTextContent('234');
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +204');
+    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(234, 1).toLocaleString('ja-JP')}位`);
+    expect(screen.getByTestId('rank-diff')).toHaveTextContent('位アップ');
+    expect(logSection()).toHaveTextContent('2歳：');
+  });
+
+  it('ネタバレ防止：「演出スキップ ▶▶」を押すと、総合値・順位・成長ログもすぐ最終の値になる', async () => {
+    await setupFull();
+    await click(spinButton());
+    advance(460);
+    expect(screen.getByTestId('total')).toHaveTextContent('30');
+
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    expect(screen.getByTestId('total')).toHaveTextContent('234');
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +204');
+    expect(logSection()).toHaveTextContent('2歳：');
+  });
+
+  it('ネタバレ防止：演出の途中で次を回すと、前の回の結果（値とログ）を出してから、次の回は止まるまで隠す', async () => {
+    await setupFull();
+    await click(spinButton());
+    advance(700);
+    await click(spinButton());
+    // 1 回目の結果は出る
+    expect(screen.getByTestId('total')).toHaveTextContent('234');
+    expect(logSection()).toHaveTextContent('2歳：');
+    // 2 回目の結果（4 歳）はまだ
+    expect(logSection()).not.toHaveTextContent('4歳：');
+    advance(1530);
+    expect(logSection()).toHaveTextContent('4歳：');
+    expect(screen.getByTestId('total')).not.toHaveTextContent('234');
+  });
 });
 
 describe('スロットの期待度演出（instant：待ちなしでも、その回のしるしで何が起きたかわかる）', () => {
@@ -1066,6 +1122,7 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     const { player, calls } = recordingSound();
     await setupFull(player);
     await spinThrough(3);
+    const totalBefore = screen.getByTestId('total').textContent;
     await click(spinButton());
     const view = () => screen.queryByTestId('develop');
     advance(860); // 0.86 秒：シャッターが開いて、ミッション決着のビュー
@@ -1080,9 +1137,13 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     expect(screen.getByTestId('develop-finish')).toHaveTextContent('🎉 達成!! 全ステータス +15');
     expect(calls).toContain('cue:mission-success');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
+    // ネタバレ防止：ごほうびが反映されるまで、総合値は回す前のまま
+    expect(screen.getByTestId('total').textContent).toBe(totalBefore);
     advance(820); // 3.18 秒：ビューが閉じてお祝い。ごほうびが反映され、カードが消える
     expect(view()).not.toBeInTheDocument();
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('216');
+    expect(screen.getByTestId('total').textContent).not.toBe(totalBefore);
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +');
     expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('spin-marks')).toHaveTextContent('⚔️ ミッション決着');
     advance(5000);

@@ -127,9 +127,34 @@ interface Show extends SpinShow {
   /** 光のカーテンで移る先のステージ（節目でなければ null）と、出しているか */
   readonly curtain: StageId | null;
   readonly curtainVisible: boolean;
+  /**
+   * 総合値・順位と成長ログを、この回の結果に更新したか（ネタバレ防止）。
+   * それまでは回す前の値（before）と、回す前のログ（logsBefore 行まで）・差分（previousBefore）を出す
+   */
+  readonly summarized: boolean;
+  readonly logsBefore: number;
+  readonly previousBefore: Previous | null;
 }
 
-function rollingShow(before: GameState, presentation: Presentation, develop: DevelopKind | null, shutter: boolean): Show {
+/** 直前のスピン前の総合値と順位（差分の表示用） */
+interface Previous {
+  readonly total: number;
+  readonly peerRank: number;
+}
+
+/** 回した時点の画面の表示（ネタバレ防止のため、まとめて更新するまでこの値を出す） */
+interface SummaryBefore {
+  readonly logs: number;
+  readonly previous: Previous | null;
+}
+
+function rollingShow(
+  before: GameState,
+  presentation: Presentation,
+  develop: DevelopKind | null,
+  shutter: boolean,
+  summaryBefore: SummaryBefore,
+): Show {
   const stage = stageOf(before.turn, before.chance !== null);
   return {
     before,
@@ -163,6 +188,9 @@ function rollingShow(before: GameState, presentation: Presentation, develop: Dev
     developPhase: 'none',
     curtain: null,
     curtainVisible: false,
+    summarized: false,
+    logsBefore: summaryBefore.logs,
+    previousBefore: summaryBefore.previous,
   };
 }
 
@@ -189,6 +217,7 @@ function finalShow(s: Show, panels: number): Show {
     shutterVisible: false,
     developPhase: 'none',
     curtainVisible: false,
+    summarized: true,
   };
 }
 
@@ -211,6 +240,7 @@ function inProgress(show: Show | null, panels: number): boolean {
     show.developPhase !== 'none' ||
     show.curtainVisible ||
     !show.missionSettled ||
+    !show.summarized ||
     !show.auraVisible
   );
 }
@@ -271,10 +301,7 @@ export function GameScreen({
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [album, setAlbum] = useState<Album>({ status: 'closed' });
   /** 直前のスピン前の総合値と順位（この画面で回したときだけ。差分表示用） */
-  const [previous, setPrevious] = useState<{
-    total: number;
-    peerRank: number;
-  } | null>(null);
+  const [previous, setPrevious] = useState<Previous | null>(null);
   const [soundOn, setSoundOn] = useState(() => loadSoundEnabled(settingsStorage));
   const [bgmOn, setBgmOn] = useState(() => loadBgmEnabled(settingsStorage));
 
@@ -467,7 +494,8 @@ export function GameScreen({
       // チャンスゾーンの回は、シャッターが閉じて開くとチャンスステージ（プレミアムの回はプレミアムを優先）
       const shutter = current.chance !== null && !p.premium && !instant;
       // 押した瞬間の演出（先バレ）：プレミアム／シャッター／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
-      setShow(rollingShow(current, p, develop, shutter));
+      const summaryBefore: SummaryBefore = { logs: logs.length, previous };
+      setShow(rollingShow(current, p, develop, shutter, summaryBefore));
       if (soundOn) {
         // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
         sound.unlock();
@@ -590,7 +618,7 @@ export function GameScreen({
       // 演出：（プレミアム）→ 擬似連 → 左から停止 →（後告知）→ お祝い（カットイン・シェイク・紙吹雪・バーの光・ランクアップ）
       const party = cutIn !== null || rarities.includes('rainbow');
       const stageAfter = lifeStageIdOf(next.turn);
-      const rolling = rollingShow(current, p, develop, shutter);
+      const rolling = rollingShow(current, p, develop, shutter, summaryBefore);
       const saved: Show = {
         ...rolling,
         // instant では、チャンスゾーンの回はチャンスステージのまま、それ以外はすぐ新しい年代のステージ
@@ -697,6 +725,8 @@ export function GameScreen({
         }
       });
       if (m) schedule(m.end, () => setShow((s) => s && { ...s, missionVisible: false }));
+      // ネタバレ防止：6 マスの停止・後告知・ミッションのボーナスまで終わってから、総合値・順位と成長ログをまとめて更新する
+      schedule(t.summary, () => setShow((s) => s && { ...s, summarized: true }));
       // 前兆のオーラは最後に（instant はすぐ）。チャンスステージから年代のステージに戻す（instant はこの回の間チャンスステージのまま）
       schedule(t.end, () => {
         setShow((s) => s && { ...s, auraVisible: true, stage: instant ? s.stage : s.stageAfter });
@@ -816,6 +846,13 @@ export function GameScreen({
   }
 
   const rank = peerRank(total, current.turn);
+  // ネタバレ防止：この回の演出が終わるまでは、総合値・順位・成長ログを回す前のまま出す
+  const held = show !== null && !show.summarized;
+  const shownTotal = held ? totalOf(show.before.stats) : total;
+  const shownSummary = held
+    ? { total: shownTotal, peerRank: peerRank(shownTotal, show.before.turn), previous: show.previousBefore }
+    : { total, peerRank: rank, previous };
+  const shownLogs = held ? logs.slice(0, show.logsBefore) : logs;
   const playing = inProgress(show, categories.length);
   // ゴールの回は、お祝いの時刻になってからリザルトを出す
   const showResult = goal && (show === null || show.celebrated);
@@ -967,7 +1004,12 @@ export function GameScreen({
         )}
       </div>
 
-      <SummaryBar total={total} peerRank={rank} previous={previous} />
+      <SummaryBar
+        total={shownSummary.total}
+        peerRank={shownSummary.peerRank}
+        previous={shownSummary.previous}
+        popKey={held || show === null || animation === 'instant' ? null : `${current.cycle}-${current.turn}`}
+      />
 
       {opError && (
         <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
@@ -975,7 +1017,7 @@ export function GameScreen({
         </p>
       )}
 
-      <StoryLog logs={logs} />
+      <StoryLog logs={shownLogs} />
 
       <footer className="mt-auto text-center text-xs text-ink-soft">
         データ：

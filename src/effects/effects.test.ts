@@ -145,6 +145,19 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect(t.stops).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
+  it('総合値・順位の更新（ネタバレ防止）：全マスの停止・後告知のあとのお祝い、ミッションがあればボーナスを反映する時刻。instant はすぐ', () => {
+    const base = { premium: false, pseudo: 1, promote: false } as const;
+    const plain = revealTimeline(6, 0.3, 'full', base);
+    expect(plain.summary).toBeCloseTo(plain.celebrate);
+    expect(plain.summary).toBeGreaterThan(plain.stops[5] ?? 0);
+    const promoted = revealTimeline(6, 0.3, 'full', { ...base, promote: true });
+    expect(promoted.summary).toBeGreaterThanOrEqual(promoted.promote?.end ?? Infinity);
+    const mission = revealTimeline(6, 0.3, 'full', { ...base, mission: true, cutIn: true });
+    expect(mission.summary).toBeCloseTo(mission.mission?.start ?? 0);
+    expect(mission.summary).toBeGreaterThan(mission.cutInEnd);
+    expect(revealTimeline(6, 0.3, 'instant', { ...base, mission: true, promote: true }).summary).toBe(0);
+  });
+
   it('カットインは約 1.2 秒、シェイクはそれより短く、紙吹雪はそれより長い', () => {
     expect(CUT_IN_DURATION).toBeCloseTo(1.2);
     expect(SHAKE_DURATION).toBeLessThan(CUT_IN_DURATION);

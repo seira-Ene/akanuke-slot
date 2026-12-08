@@ -100,6 +100,11 @@ export interface Timeline {
   } | null;
   /** 光のカーテン：出す・ステージが切り替わる・消す時刻（カーテンなしなら null） */
   readonly curtain: { readonly start: number; readonly shift: number; readonly end: number } | null;
+  /**
+   * 総合値・順位と成長ログをまとめて更新する時刻（ネタバレ防止）。
+   * 6 マスの停止・後告知・お祝いのあと、ミッションのボーナスを反映する時刻（ミッションがなければお祝いの時刻）
+   */
+  readonly summary: number;
   /** 演出がすべて終わる時刻（前兆のオーラを出し、チャンスステージから年代のステージに戻る） */
   readonly end: number;
 }
@@ -122,6 +127,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
       shutterEnd: 0,
       develop: null,
       curtain: null,
+      summary: 0,
       end: 0,
     };
   }
@@ -161,6 +167,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     shutterEnd: plan.shutter ? Math.max(0, delay - STOP_LEAD) : 0,
     develop,
     curtain,
+    summary: mission ? mission.start : celebrate,
     end: mission ? mission.end : curtain ? curtain.end : celebrate,
   };
 }
