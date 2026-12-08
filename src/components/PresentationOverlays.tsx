@@ -7,19 +7,35 @@ interface SkipProps {
 
 /** 👑 PREMIUM 確定!!：画面全体が七色に光る超激レア演出 */
 /** logo：PREMIUM の文字の代わりに出すロゴ（なければ 👑 と文字） */
-export function PremiumOverlay({ onSkip, logo = null }: SkipProps & { logo?: string | null }) {
+export function PremiumOverlay({
+  onSkip,
+  logo = null,
+  superPremium = false,
+}: SkipProps & {
+  logo?: string | null;
+  /** フリーズのあとの SUPER PREMIUM（虹の文字を重ねる） */
+  superPremium?: boolean;
+}) {
   return (
     <button
       type="button"
       data-testid="premium"
+      data-super={superPremium ? 'true' : undefined}
       onClick={onSkip}
-      aria-label="プレミアム演出：PREMIUM 確定!!（タップで閉じる）"
+      aria-label={
+        superPremium ? 'プレミアム演出：SUPER PREMIUM 確定!!（タップで閉じる）' : 'プレミアム演出：PREMIUM 確定!!（タップで閉じる）'
+      }
       className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden"
     >
       <span aria-hidden="true" className="rainbow-ring absolute inset-0 animate-rainbow opacity-90 motion-reduce:animate-none" />
       <span aria-hidden="true" className="cutin-lines absolute -inset-1/2 animate-cutin-lines motion-reduce:animate-none" />
       <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
       <span className="relative animate-pop text-center">
+        {superPremium && (
+          <span className="step-text-rainbow mb-1 block text-[44px] leading-none font-extrabold tracking-[0.2em] text-white italic">
+            SUPER
+          </span>
+        )}
         {logo !== null ? (
           <img
             src={logo}

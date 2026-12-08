@@ -20,6 +20,8 @@ export interface SpinShow {
   readonly promoted: boolean;
   /** ミッション達成のごほうびのうち、まだ値に足して見せていない分（帯が出たら 0） */
   readonly bonusPending: number;
+  /** 逆転復活の回：一度目に止まったマスはハズレ目（ふつうの色・+??）に見せる。回り直したら false */
+  readonly dud?: boolean;
 }
 
 interface Props {
@@ -41,7 +43,8 @@ export function StatGrid({ categories, game, show }: Props) {
     >
       {categories.map((c, i) => {
         const rolling = show !== null && (!show.saved || i >= show.stopped);
-        const disguise = show !== null && !show.promoted ? show.presentation.disguise[c.id] : null;
+        const disguise =
+          show !== null && show.dud === true ? 'normal' : show !== null && !show.promoted ? show.presentation.disguise[c.id] : null;
         const hidden = !rolling && disguise !== null;
         const state = show !== null && (rolling || hidden) ? show.before : game;
         const value = state === game && show !== null ? game.stats[c.id] - show.bonusPending : state.stats[c.id];
@@ -60,7 +63,7 @@ export function StatGrid({ categories, game, show }: Props) {
             rankUp={show !== null && show.celebrated && show.rankUps.includes(c.id) && isRankUp(show.before.stats[c.id], value)}
             navi={show?.presentation.navi[c.id] ?? null}
             hidden={hidden}
-            promoted={show !== null && show.promoted && show.presentation.disguise[c.id] !== null}
+            promoted={show !== null && show.dud !== true && show.promoted && show.presentation.disguise[c.id] !== null}
           />
         );
       })}

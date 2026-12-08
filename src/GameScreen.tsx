@@ -4,7 +4,7 @@ import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
-import { BuildupOverlay } from './components/BuildupOverlay';
+import { BuildupBand, BuildupOverlay, ComebackOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
 import { catalogOf, charaArt, cutInArt, logoOf, NO_ART, resultArt, type ArtLibrary } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
@@ -29,7 +29,16 @@ import { StoryLog, type LogEntry } from './components/StoryLog';
 import { SummaryBar } from './components/SummaryBar';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
-import { buildupOf, heatInputOf, MONSTER_BUILDUP, type Buildup } from './domain/buildup';
+import {
+  buildupOf,
+  COMEBACK_TEXT,
+  heatInputOf,
+  isLeadBuildup,
+  MONSTER_BUILDUP,
+  STEP_LEVELS,
+  type Buildup,
+  type StepLevel,
+} from './domain/buildup';
 import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
 import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
@@ -58,7 +67,17 @@ import {
 } from './domain/stage';
 import { accidentStory, lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
-import { BUILDUP_DURATION, holdOf, revealTimeline, SHAKE_DURATION, type AnimationMode } from './effects/timeline';
+import {
+  BUILDUP_DURATION,
+  buildupLeadOf,
+  holdOf,
+  PUSH_IDLE,
+  PUSH_REVEAL,
+  revealTimeline,
+  SHAKE_DURATION,
+  STEPUP_STEP,
+  type AnimationMode,
+} from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
 
 type Phase =
@@ -115,6 +134,13 @@ interface Show extends SpinShow {
   /** 溜め（「これは…？」・暗転・カーテン。なければ null）と、出しているか。溜めのあとでプレミアム・シャッターを出す */
   readonly buildup: Buildup | null;
   readonly buildupVisible: boolean;
+  /** ステップアップのいまのオーラの段階（1 青〜4 虹。ステップアップでなければ 0） */
+  readonly stepLevel: number;
+  /** PUSH のいまの枠の段階（0 白〜4 虹）と、ロゴが飛び出したか */
+  readonly pushLevel: number;
+  readonly pushRevealed: boolean;
+  /** 逆転復活の全画面（crack：ヒビと「まだ終わらない…！」／return：RETURN で回り直す） */
+  readonly comebackPhase: 'none' | 'crack' | 'return';
   /** 👑 PREMIUM 確定!! を出している */
   readonly premiumVisible: boolean;
   /** 出している擬似連の帯（0 = なし） */
@@ -180,6 +206,8 @@ function rollingShow(
   buildup: Buildup | null,
 ): Show {
   const stage = stageOf(before.turn, before.chance !== null, before.kakuhen !== null);
+  // リールが回っている間の溜め（逆転復活は止まったあとなので含めない）
+  const lead = isLeadBuildup(buildup);
   return {
     before,
     saved: false,
@@ -195,9 +223,14 @@ function rollingShow(
     confetti: false,
     barFlash: false,
     buildup,
-    buildupVisible: buildup !== null,
+    buildupVisible: lead,
+    stepLevel: buildup?.kind === 'stepup' ? 1 : 0,
+    pushLevel: 0,
+    pushRevealed: false,
+    comebackPhase: 'none',
+    dud: false,
     // 溜めがある回は、溜めが終わってからプレミアム・シャッターを出す
-    premiumVisible: presentation.premium && buildup === null,
+    premiumVisible: presentation.premium && !lead,
     pseudoStep: 0,
     pseudoReached: 1,
     promote: 'none',
@@ -210,7 +243,7 @@ function rollingShow(
     lucky: null,
     stage,
     stageAfter: stage,
-    shutterVisible: shutter && buildup === null,
+    shutterVisible: shutter && !lead,
     develop,
     developPhase: 'none',
     debut: null,
@@ -231,6 +264,8 @@ function finalShow(s: Show, panels: number): Show {
     celebrated: true,
     promoted: true,
     buildupVisible: false,
+    comebackPhase: 'none',
+    dud: false,
     premiumVisible: false,
     pseudoStep: 0,
     pseudoReached: s.presentation.pseudo,
@@ -260,6 +295,7 @@ function inProgress(show: Show | null, panels: number): boolean {
     show.stopped < panels ||
     !show.celebrated ||
     show.buildupVisible ||
+    show.comebackPhase !== 'none' ||
     show.premiumVisible ||
     show.pseudoStep > 0 ||
     show.promote !== 'none' ||
@@ -285,12 +321,39 @@ const FLASH_CUE: Record<FlashColor, Cue> = {
   rainbow: 'flash-rainbow',
 };
 
-/** 溜めの音（暗転は、ロゴが光る回だけ一瞬の無音のあとに「ドン」） */
+/** 溜めの音（暗転は、ロゴが光る回だけ一瞬の無音のあとに「ドン」。フリーズは 2 秒の無音のあとに閃光） */
 function buildupCueOf(b: Buildup): Cue {
-  if (b.kind === 'kore') return 'kore';
-  if (b.kind === 'curtain') return 'curtain';
-  return b.reveal !== null ? 'blackout-hit' : 'blackout';
+  switch (b.kind) {
+    case 'kore':
+      return 'kore';
+    case 'curtain':
+      return 'curtain';
+    case 'blackout':
+      return b.reveal !== null ? 'blackout-hit' : 'blackout';
+    case 'stepup':
+      return STEP_CUE[1];
+    case 'push':
+      return 'kyuin';
+    case 'freeze':
+      return 'freeze';
+    case 'comeback':
+      return 'comeback';
+  }
 }
+
+/** ステップアップの段が上がったときの音 */
+const STEP_CUE: Record<StepLevel, Cue> = { 1: 'step-blue', 2: 'step-green', 3: 'step-red', 4: 'step-rainbow' };
+
+/** PUSH の進み具合（押した回数・届く段階・ロゴが出たか・終わったか・終わったら始める時間割り・放置のタイマー） */
+interface PushRun {
+  level: number;
+  final: number;
+  revealed: boolean;
+  done: boolean;
+  resume: (() => void) | null;
+  idle: number | null;
+}
+const NO_PUSH: PushRun = { level: 0, final: 0, revealed: true, done: true, resume: null, idle: null };
 
 /** 溜めに浮かび上がるロゴの画像（ロゴを出さない溜め・画像がないときは null） */
 function buildupLogoOf(art: ArtLibrary, b: Buildup): string | null {
@@ -369,14 +432,62 @@ export function GameScreen({
     else timers.current.push(window.setTimeout(fn, at * 1000));
   }
 
+  /** PUSH!! の進み具合（タップの処理とタイマーから読む） */
+  const push = useRef<PushRun>({ ...NO_PUSH });
+
+  /** PUSH を放っておいたら、PUSH_IDLE 秒で自動で進める */
+  function armPushIdle() {
+    const r = push.current;
+    if (r.idle !== null) window.clearTimeout(r.idle);
+    r.idle = window.setTimeout(revealPush, PUSH_IDLE * 1000);
+    timers.current.push(r.idle);
+  }
+
+  /** PUSH を押した：枠を 1 つ昇格。届く段階まで来たらロゴが飛び出す */
+  function pushTap() {
+    const r = push.current;
+    if (r.revealed) return;
+    r.level = Math.min(r.final, r.level + 1);
+    const level = r.level;
+    setShow((s) => s && { ...s, pushLevel: level });
+    if (soundOn) sound.cue('push');
+    if (level >= r.final) revealPush();
+    else armPushIdle();
+  }
+
+  function revealPush() {
+    const r = push.current;
+    if (r.revealed) return;
+    r.revealed = true;
+    r.level = r.final;
+    if (r.idle !== null) window.clearTimeout(r.idle);
+    const level = r.final;
+    setShow((s) => s && { ...s, pushLevel: level, pushRevealed: true });
+    if (soundOn) sound.cue('push-hit');
+    timers.current.push(window.setTimeout(finishPush, PUSH_REVEAL * 1000));
+  }
+
+  /** PUSH を閉じて、止める時間割りを始める（保存がまだなら、保存が終わってから） */
+  function finishPush() {
+    const r = push.current;
+    r.done = true;
+    setShow((s) => s && { ...s, buildupVisible: false });
+    const resume = r.resume;
+    r.resume = null;
+    resume?.();
+  }
+
   /** 残りの演出を飛ばして、結果をすぐ出す */
   function skipShow() {
     clearTimers();
+    push.current = { ...NO_PUSH };
     skipRequested.current = true;
     setShow((s) => {
       if (s === null) return s;
       // 保存中（溜め・プレミアム・シャッターを出している間）なら、それだけ消して、保存が終わりしだい結果を出す
-      return s.saved ? finalShow(s, STAT_IDS.length) : { ...s, buildupVisible: false, premiumVisible: false, shutterVisible: false };
+      return s.saved
+        ? finalShow(s, STAT_IDS.length)
+        : { ...s, buildupVisible: false, premiumVisible: false, shutterVisible: false, comebackPhase: 'none' };
     });
   }
 
@@ -557,29 +668,46 @@ export function GameScreen({
       // 赤オーラのチャンスゾーンの回は、シャッターが閉じて開くとチャンスステージ（プレミアムの回はプレミアムを優先）。
       // ほかのゾーンは背景と帯だけ（画面全体は切り替えない）
       const shutter = shutterOf(current.chance, p.premium) && !instant;
-      // 溜め（「これは…？」・暗転・カーテン）：結果を見て演出の乱数で選ぶ。乱数は instant でも使う（並びをそろえるため）が、出さない
-      const rolledBuildup = buildupOf(heatInputOf(current, next), effectRng);
+      // 溜め（「これは…？」・ステップアップ・暗転・カーテン・PUSH・フリーズ・逆転復活）：結果を見て演出の乱数で選ぶ。
+      // 乱数は instant でも使う（並びをそろえるため）が、出さない。逆転復活は発展ビュー・後告知の回には使わない
+      const rolledBuildup = buildupOf(heatInputOf(current, next), effectRng, develop === null && !hasPromotion(p));
       const buildup = instant ? null : rolledBuildup;
+      const leadSeconds = buildupLeadOf(buildup);
+      const comeback = buildup?.kind === 'comeback';
+      push.current =
+        buildup?.kind === 'push'
+          ? { level: 0, final: buildup.level, revealed: false, done: false, resume: null, idle: null }
+          : { ...NO_PUSH };
       // 押した瞬間の演出（先バレ）：プレミアム／シャッター／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
       const summaryBefore: SummaryBefore = { logs: logs.length, previous };
       setShow(rollingShow(current, p, develop, shutter, summaryBefore, buildup));
       if (soundOn) {
         // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
         sound.unlock();
-        sound.startSpin();
+        // フリーズは押しても何も鳴らない（回る音は明けてから）
+        if (buildup?.kind !== 'freeze') sound.startSpin();
         // 溜めの回は溜めの音だけ（プレミアム・シャッターの音は溜めが終わってから）
-        if (buildup) sound.cue(buildupCueOf(buildup));
+        if (isLeadBuildup(buildup)) sound.cue(buildupCueOf(buildup));
         else if (p.premium) sound.cue('premium');
         else if (p.lamp) sound.cue('kyuin');
         else if (shutter) sound.cue('shutter');
         else if (current.chance !== null) sound.cue('zone');
         else if (p.flash) sound.cue(FLASH_CUE[p.flash]);
       }
+      // ステップアップ：青 → 緑 → 赤 → 虹 と、決まった段まで昇格する
+      if (buildup?.kind === 'stepup') {
+        for (const k of STEP_LEVELS) {
+          if (k === 1 || k > buildup.level) continue;
+          schedule((k - 1) * STEPUP_STEP, () => {
+            setShow((s) => s && { ...s, stepLevel: k });
+            if (soundOn) sound.cue(STEP_CUE[k]);
+          });
+        }
+      }
+      if (buildup?.kind === 'push') armPushIdle();
       await active.game.saveSpin(next);
-      const delay = revealDelay(
-        nowSeconds() - clickedAt,
-        holdOf({ premium: p.premium, pseudo: p.pseudo, promote: false, shutter, buildup: buildup?.kind ?? null }),
-      );
+      const holdPlan = { premium: p.premium, pseudo: p.pseudo, promote: false, shutter, buildup: leadSeconds };
+      const delay = revealDelay(nowSeconds() - clickedAt, holdOf(holdPlan));
       setGame(next);
       setPrevious({ total, peerRank: peerRank(total, current.turn) });
       const last = next.lastSpin;
@@ -600,30 +728,6 @@ export function GameScreen({
       // 確変：突入・継続の抽選の回は全画面（結果は spin で決まっているので、演出はそれを見せるだけ）
       const kakuhen = kakuhenEventOf(current, next);
       const kakuhenScreen = kakuhenScreenOf(kakuhen);
-      const t = revealTimeline(categories.length, delay, animation, {
-        premium: p.premium,
-        pseudo: p.pseudo,
-        promote,
-        cutIn: cutIn !== null,
-        mission: missionEvent !== null,
-        shutter,
-        develop: develop !== null,
-        debut: debutTo !== null,
-        kakuhen: kakuhenScreen,
-        buildup: buildup?.kind ?? null,
-      });
-      const dv = t.develop;
-      // 発展ビューの回は、1 マスずつの停止音の代わりにビューの音と「ドン！」（下でタイマーに入れる）
-      if (soundOn && !dv) {
-        // 停止音は止まった時点で見せるレアリティで鳴らす（昇格は昇格の音で）。
-        // カットイン・プレミアム・昇格の回はファンファーレを鳴らさない（音が重ならないように）
-        sound.revealSpin(
-          categories.map((c) => shownRarity(p, last.gains, c.id)),
-          rankUps.length > 0 && cutIn === null && !p.premium && !promote,
-          instant ? undefined : t.stops[0],
-        );
-      }
-
       // 神引き：プレミアム ＞ S 到達のカットイン（ゴールの回はリザルトでシェアする）
       const newS =
         cutIn?.kind === 'rankS'
@@ -726,145 +830,204 @@ export function GameScreen({
         lucky: luckyMoment,
         // instant では擬似連の帯を出さず、しるしだけ出す
         pseudoReached: instant ? p.pseudo : 1,
+        // 逆転復活の回は、一度目はハズレ目に見せる
+        dud: comeback,
       };
       if (skipRequested.current) {
         // 保存中にスキップされていたら、待たずに最終状態
         setShow(finalShow(saved, categories.length));
         return;
       }
-      setShow(saved);
-      if (buildup) {
-        // 溜めが明けたら、プレミアム・シャッター（あれば）。確変突入のカーテンは、開くと炎のステージ
-        const toKakuhen = buildup.reveal !== null && 'title' in buildup.reveal;
-        schedule(t.buildupEnd, () => {
+      // 回したあとの表示。押してから保存までに進んだ溜め（ステップアップの段・PUSH）は引き継ぐ
+      setShow((s) =>
+        s === null
+          ? saved
+          : { ...saved, buildupVisible: s.buildupVisible, stepLevel: s.stepLevel, pushLevel: s.pushLevel, pushRevealed: s.pushRevealed },
+      );
+      /** 停止・お祝いの時間割りを組んで、タイマーに入れる（delay は最初のマスが止まり始められるまで） */
+      const runTimeline = (delay: number) => {
+        const t = revealTimeline(categories.length, delay, animation, {
+          premium: p.premium,
+          pseudo: p.pseudo,
+          promote,
+          cutIn: cutIn !== null,
+          mission: missionEvent !== null,
+          shutter,
+          develop: develop !== null,
+          debut: debutTo !== null,
+          kakuhen: kakuhenScreen,
+          buildup: leadSeconds,
+          comeback,
+        });
+        const dv = t.develop;
+        // 発展ビューの回は、1 マスずつの停止音の代わりにビューの音と「ドン！」（下でタイマーに入れる）
+        if (soundOn && !dv) {
+          // 停止音は止まった時点で見せるレアリティで鳴らす（昇格は昇格の音で）。
+          // カットイン・プレミアム・昇格の回はファンファーレを鳴らさない（音が重ならないように）
+          // 逆転復活の回は、一度目はハズレ目の音（本当の結果は回り直してから「ドン！」）
+          sound.revealSpin(
+            categories.map((c) => (comeback ? 'normal' : shownRarity(p, last.gains, c.id))),
+            rankUps.length > 0 && cutIn === null && !p.premium && !promote && !comeback,
+            instant ? undefined : t.stops[0],
+          );
+        }
+
+        if (isLeadBuildup(buildup)) {
+          // 溜めが明けたら、プレミアム・シャッター（あれば）。確変突入のカーテンは、開くと炎のステージ
+          const toKakuhen = buildup.reveal !== null && 'title' in buildup.reveal;
+          schedule(t.buildupEnd, () => {
+            setShow(
+              (s) =>
+                s && {
+                  ...s,
+                  buildupVisible: false,
+                  premiumVisible: p.premium,
+                  shutterVisible: shutter,
+                  stage: toKakuhen ? 'kakuhen' : s.stage,
+                },
+            );
+            if (soundOn && buildup.kind === 'freeze') sound.startSpin();
+            if (soundOn && p.premium) sound.cue('premium');
+            else if (soundOn && shutter) sound.cue('shutter');
+          });
+        }
+        if (p.premium) schedule(t.premiumEnd, () => setShow((s) => s && { ...s, premiumVisible: false }));
+        if (shutter) schedule(t.shutterEnd, () => setShow((s) => s && { ...s, shutterVisible: false }));
+        if (dv) {
+          schedule(dv.start, () => {
+            setShow((s) => s && { ...s, developPhase: 'open', pseudoStep: 0 });
+            if (soundOn) sound.cue('develop');
+          });
+          schedule(dv.tease, () => setShow((s) => s && { ...s, developPhase: 'tease' }));
+          schedule(dv.reveal, () => {
+            setShow((s) => s && { ...s, developPhase: 'reveal' });
+            if (soundOn) sound.cue('don');
+          });
+          schedule(dv.finish, () => setShow((s) => s && { ...s, developPhase: 'finish' }));
+          schedule(dv.end, () => setShow((s) => s && { ...s, developPhase: 'none' }));
+        }
+        t.pseudoSteps.forEach((at, k) => {
+          const step = k === 0 ? 2 : 3;
+          schedule(at, () => {
+            setShow((s) => s && { ...s, pseudoStep: step, pseudoReached: step });
+            if (soundOn) sound.cue(step === 2 ? 'pseudo2' : 'pseudo3');
+          });
+        });
+        t.stops.forEach((at, i) => {
+          schedule(at, () => setShow((s) => s && { ...s, stopped: Math.max(s.stopped, i + 1), pseudoStep: 0 }));
+        });
+        // 逆転復活：ハズレ目で止まったあと、ヒビ・「まだ終わらない…！」→「RETURN」で回り直し → 本当の結果で一度に止まる
+        const cb = t.comeback;
+        if (cb) {
+          schedule(cb.start, () => {
+            setShow((s) => s && { ...s, comebackPhase: 'crack' });
+            if (soundOn) sound.cue('comeback');
+          });
+          schedule(cb.respin, () => {
+            setShow((s) => s && { ...s, comebackPhase: 'return', stopped: 0, dud: false });
+            if (soundOn) sound.cue('comeback-return');
+          });
+          schedule(cb.restop, () => {
+            setShow((s) => s && { ...s, comebackPhase: 'none', stopped: categories.length });
+            if (soundOn) sound.cue('don');
+          });
+        }
+        const pr = t.promote;
+        if (pr) {
+          if (!instant) {
+            schedule(pr.start, () => {
+              setShow((s) => s && { ...s, promote: 'dark' });
+              if (soundOn) sound.cue('promote-dark');
+            });
+          }
+          schedule(pr.promoted, () => {
+            setShow((s) => s && { ...s, promote: 'shown', promoted: true });
+            if (soundOn) sound.cue('promote');
+          });
+          schedule(pr.end, () => setShow((s) => s && { ...s, promote: 'none' }));
+        }
+        // instant では重ねて出すのは 1 つだけ（プレミアム ＞ 昇格 ＞ カットイン）
+        const showCutIn = cutIn !== null && (!instant || (!p.premium && !promote));
+        schedule(t.celebrate, () => {
           setShow(
             (s) =>
               s && {
                 ...s,
-                buildupVisible: false,
-                premiumVisible: p.premium,
-                shutterVisible: shutter,
-                stage: toKakuhen ? 'kakuhen' : s.stage,
+                stopped: categories.length,
+                celebrated: true,
+                promoted: true,
+                cutInVisible: showCutIn,
+                shake: party,
+                confetti: party,
+                barFlash: debut !== null,
               },
           );
-          if (soundOn && p.premium) sound.cue('premium');
-          else if (soundOn && shutter) sound.cue('shutter');
+          if (showCutIn && soundOn) sound.cutIn();
         });
-      }
-      if (p.premium) schedule(t.premiumEnd, () => setShow((s) => s && { ...s, premiumVisible: false }));
-      if (shutter) schedule(t.shutterEnd, () => setShow((s) => s && { ...s, shutterVisible: false }));
-      if (dv) {
-        schedule(dv.start, () => {
-          setShow((s) => s && { ...s, developPhase: 'open', pseudoStep: 0 });
-          if (soundOn) sound.cue('develop');
-        });
-        schedule(dv.tease, () => setShow((s) => s && { ...s, developPhase: 'tease' }));
-        schedule(dv.reveal, () => {
-          setShow((s) => s && { ...s, developPhase: 'reveal' });
-          if (soundOn) sound.cue('don');
-        });
-        schedule(dv.finish, () => setShow((s) => s && { ...s, developPhase: 'finish' }));
-        schedule(dv.end, () => setShow((s) => s && { ...s, developPhase: 'none' }));
-      }
-      t.pseudoSteps.forEach((at, k) => {
-        const step = k === 0 ? 2 : 3;
-        schedule(at, () => {
-          setShow((s) => s && { ...s, pseudoStep: step, pseudoReached: step });
-          if (soundOn) sound.cue(step === 2 ? 'pseudo2' : 'pseudo3');
-        });
-      });
-      t.stops.forEach((at, i) => {
-        schedule(at, () => setShow((s) => s && { ...s, stopped: Math.max(s.stopped, i + 1), pseudoStep: 0 }));
-      });
-      const pr = t.promote;
-      if (pr) {
-        if (!instant) {
-          schedule(pr.start, () => {
-            setShow((s) => s && { ...s, promote: 'dark' });
-            if (soundOn) sound.cue('promote-dark');
+        schedule(t.shakeEnd, () => setShow((s) => s && { ...s, shake: false }));
+        schedule(t.cutInEnd, () => setShow((s) => s && { ...s, cutInVisible: false }));
+        schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, barFlash: false }));
+        // 節目のデビュー帯：帯が降りてくると同時に、背景が新しいステージにふわっと変わる（画面は止めない）
+        const dt = t.debut;
+        if (dt && debutTo) {
+          // 確変で回した回は、節目でも炎のステージのまま（帯だけ出す）。確変が終わる回は、演出がすべて終わってから年代のステージへ
+          const stageAtDebut: StageId = current.kakuhen !== null ? 'kakuhen' : debutTo;
+          schedule(dt.start, () => {
+            setShow((s) => s && { ...s, debutVisible: true, stage: stageAtDebut });
+            if (soundOn) sound.cue('debut');
           });
+          schedule(dt.end, () => setShow((s) => s && { ...s, debutVisible: false }));
         }
-        schedule(pr.promoted, () => {
-          setShow((s) => s && { ...s, promote: 'shown', promoted: true });
-          if (soundOn) sound.cue('promote');
+        // ミッション：帯を出して、カードと値（ごほうび）を反映する。instant で上の帯を出した回は、帯を出さずに反映だけ
+        const m = t.mission;
+        const showMissionBanner = missionEvent !== null && (!instant || (!p.premium && !promote && cutIn === null));
+        schedule(m ? m.start : t.celebrate, () => {
+          setShow((s) => s && { ...s, missionSettled: true, bonusPending: 0, missionVisible: showMissionBanner });
+          if (showMissionBanner && soundOn && missionEvent) {
+            const r = missionEvent.result;
+            sound.cue(r === 'success' ? 'mission-success' : r === 'failure' ? 'mission-failure' : 'mission-issued');
+          }
         });
-        schedule(pr.end, () => setShow((s) => s && { ...s, promote: 'none' }));
-      }
-      // instant では重ねて出すのは 1 つだけ（プレミアム ＞ 昇格 ＞ カットイン）
-      const showCutIn = cutIn !== null && (!instant || (!p.premium && !promote));
-      schedule(t.celebrate, () => {
-        setShow(
-          (s) =>
-            s && {
-              ...s,
-              stopped: categories.length,
-              celebrated: true,
-              promoted: true,
-              cutInVisible: showCutIn,
-              shake: party,
-              confetti: party,
-              barFlash: debut !== null,
-            },
-        );
-        if (showCutIn && soundOn) sound.cutIn();
-      });
-      schedule(t.shakeEnd, () => setShow((s) => s && { ...s, shake: false }));
-      schedule(t.cutInEnd, () => setShow((s) => s && { ...s, cutInVisible: false }));
-      schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, barFlash: false }));
-      // 節目のデビュー帯：帯が降りてくると同時に、背景が新しいステージにふわっと変わる（画面は止めない）
-      const dt = t.debut;
-      if (dt && debutTo) {
-        // 確変で回した回は、節目でも炎のステージのまま（帯だけ出す）。確変が終わる回は、演出がすべて終わってから年代のステージへ
-        const stageAtDebut: StageId = current.kakuhen !== null ? 'kakuhen' : debutTo;
-        schedule(dt.start, () => {
-          setShow((s) => s && { ...s, debutVisible: true, stage: stageAtDebut });
-          if (soundOn) sound.cue('debut');
-        });
-        schedule(dt.end, () => setShow((s) => s && { ...s, debutVisible: false }));
-      }
-      // ミッション：帯を出して、カードと値（ごほうび）を反映する。instant で上の帯を出した回は、帯を出さずに反映だけ
-      const m = t.mission;
-      const showMissionBanner = missionEvent !== null && (!instant || (!p.premium && !promote && cutIn === null));
-      schedule(m ? m.start : t.celebrate, () => {
-        setShow((s) => s && { ...s, missionSettled: true, bonusPending: 0, missionVisible: showMissionBanner });
-        if (showMissionBanner && soundOn && missionEvent) {
-          const r = missionEvent.result;
-          sound.cue(r === 'success' ? 'mission-success' : r === 'failure' ? 'mission-failure' : 'mission-issued');
-        }
-      });
-      if (m) schedule(m.end, () => setShow((s) => s && { ...s, missionVisible: false }));
-      // 確変の全画面：突入は炎のステージに切り替えて「確変突入!!」。継続の抽選は煽りのあとに「継続!!」か「終了」
-      const kt = t.kakuhen;
-      if (kt && kakuhen && kakuhenScreen) {
-        schedule(kt.start, () => {
-          setShow(
-            (s) =>
-              s && {
-                ...s,
-                kakuhenPhase: kakuhenScreen === 'enter' ? 'result' : 'tease',
-                stage: kakuhenScreen === 'enter' ? 'kakuhen' : s.stage,
-                shake: kakuhenScreen === 'enter' ? true : s.shake,
-              },
-          );
-          if (soundOn) sound.cue(kakuhenScreen === 'enter' ? 'kakuhen-enter' : 'kakuhen-judge');
-        });
-        if (kakuhenScreen === 'enter') schedule(kt.start + SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
-        if (kakuhenScreen === 'judge') {
-          schedule(kt.reveal, () => {
-            setShow((s) => s && { ...s, kakuhenPhase: 'result', shake: kakuhen.kind === 'continue' });
-            if (soundOn) sound.cue(kakuhen.kind === 'continue' ? 'kakuhen-continue' : 'kakuhen-end');
+        if (m) schedule(m.end, () => setShow((s) => s && { ...s, missionVisible: false }));
+        // 確変の全画面：突入は炎のステージに切り替えて「確変突入!!」。継続の抽選は煽りのあとに「継続!!」か「終了」
+        const kt = t.kakuhen;
+        if (kt && kakuhen && kakuhenScreen) {
+          schedule(kt.start, () => {
+            setShow(
+              (s) =>
+                s && {
+                  ...s,
+                  kakuhenPhase: kakuhenScreen === 'enter' ? 'result' : 'tease',
+                  stage: kakuhenScreen === 'enter' ? 'kakuhen' : s.stage,
+                  shake: kakuhenScreen === 'enter' ? true : s.shake,
+                },
+            );
+            if (soundOn) sound.cue(kakuhenScreen === 'enter' ? 'kakuhen-enter' : 'kakuhen-judge');
           });
-          if (kakuhen.kind === 'continue') schedule(kt.reveal + SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+          if (kakuhenScreen === 'enter') schedule(kt.start + SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+          if (kakuhenScreen === 'judge') {
+            schedule(kt.reveal, () => {
+              setShow((s) => s && { ...s, kakuhenPhase: 'result', shake: kakuhen.kind === 'continue' });
+              if (soundOn) sound.cue(kakuhen.kind === 'continue' ? 'kakuhen-continue' : 'kakuhen-end');
+            });
+            if (kakuhen.kind === 'continue') schedule(kt.reveal + SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+          }
+          schedule(kt.end, () => setShow((s) => s && { ...s, kakuhenPhase: 'none' }));
         }
-        schedule(kt.end, () => setShow((s) => s && { ...s, kakuhenPhase: 'none' }));
+        // ネタバレ防止：6 マスの停止・後告知・ミッションのボーナスまで終わってから、総合値・順位と成長ログをまとめて更新する
+        schedule(t.summary, () => setShow((s) => s && { ...s, summarized: true }));
+        // 前兆のオーラは最後に（instant はすぐ）。チャンスステージから年代のステージに戻す（instant はこの回の間チャンスステージのまま）
+        schedule(t.end, () => {
+          setShow((s) => s && { ...s, auraVisible: true, stage: instant ? s.stage : s.stageAfter });
+          if (next.chance !== null && soundOn && !(instant && showMissionBanner)) sound.cue('omen');
+        });
+      };
+      if (buildup?.kind === 'push' && !push.current.done) {
+        // PUSH はロゴが飛び出して閉じてから止め始める（押した回数で長さが変わる）
+        push.current.resume = () => runTimeline(revealDelay(0, holdOf({ ...holdPlan, buildup: 0 })));
+      } else {
+        runTimeline(delay);
       }
-      // ネタバレ防止：6 マスの停止・後告知・ミッションのボーナスまで終わってから、総合値・順位と成長ログをまとめて更新する
-      schedule(t.summary, () => setShow((s) => s && { ...s, summarized: true }));
-      // 前兆のオーラは最後に（instant はすぐ）。チャンスステージから年代のステージに戻す（instant はこの回の間チャンスステージのまま）
-      schedule(t.end, () => {
-        setShow((s) => s && { ...s, auraVisible: true, stage: instant ? s.stage : s.stageAfter });
-        if (next.chance !== null && soundOn && !(instant && showMissionBanner)) sound.cue('omen');
-      });
     } catch (e) {
       setShow(null);
       setOpError(errorMessage(e));
@@ -1051,6 +1214,7 @@ export function GameScreen({
         </>
       }
       shake={show?.shake ?? false}
+      frozen={show?.buildupVisible === true && show.buildup?.kind === 'freeze'}
       lamp={show?.presentation.lamp ?? false}
       overlay={
         <>
@@ -1060,8 +1224,21 @@ export function GameScreen({
           {show?.buildup && show.buildupVisible && (
             <BuildupOverlay buildup={show.buildup} logoUrl={buildupLogoOf(art, show.buildup)} onSkip={skipShow} />
           )}
+          {show?.buildup?.kind === 'stepup' && show.buildupVisible && <StepAura level={show.stepLevel} />}
+          {show?.buildup?.kind === 'push' && show.buildupVisible && (
+            <PushOverlay
+              buildup={show.buildup}
+              level={show.pushLevel}
+              revealed={show.pushRevealed}
+              logoUrl={buildupLogoOf(art, show.buildup)}
+              onPush={pushTap}
+            />
+          )}
+          {show && show.comebackPhase !== 'none' && <ComebackOverlay phase={show.comebackPhase} text={COMEBACK_TEXT} onSkip={skipShow} />}
           {monsterCurtain && <BuildupOverlay buildup={MONSTER_BUILDUP} logoUrl={null} onSkip={openMonsterIntro} />}
-          {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} logo={logoOf(art, 'premium')} />}
+          {show?.premiumVisible && (
+            <PremiumOverlay onSkip={skipShow} logo={logoOf(art, 'premium')} superPremium={show.buildup?.kind === 'freeze'} />
+          )}
           {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
           {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}
           {show?.shutterVisible && <ShutterTransition onSkip={skipShow} />}
@@ -1115,7 +1292,12 @@ export function GameScreen({
       <StageLabel stage={stage} route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null} />
       {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
 
-      <StatGrid categories={categories} game={current} show={show} />
+      <div className="relative">
+        <StatGrid categories={categories} game={current} show={show} />
+        {show?.buildup && show.buildupVisible && (show.buildup.kind === 'kore' || show.buildup.kind === 'stepup') && (
+          <BuildupBand buildup={show.buildup} stepLevel={show.stepLevel} />
+        )}
+      </div>
       <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
         {show && (
           <SpinMarks
@@ -1209,28 +1391,32 @@ interface ShellProps {
   lamp?: boolean;
   /** 画面全体に重ねる演出（カットイン・紙吹雪）。シェイクの transform の影響を受けないよう main の外に置く */
   overlay?: React.ReactNode;
+  /** フリーズ演出：背景も画面もアニメーションを止める */
+  frozen?: boolean;
 }
 
-function Shell({ children, stage = 'cradle', toggle, shake = false, lamp = false, overlay = null }: ShellProps) {
+function Shell({ children, stage = 'cradle', toggle, shake = false, lamp = false, overlay = null, frozen = false }: ShellProps) {
   return (
     <>
-      <StageBackdrop stage={stage} />
-      <main
-        data-shake={shake ? 'true' : undefined}
-        className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
-      >
-        <div className="flex justify-end gap-2">{toggle}</div>
-        <header className="-mt-2 text-center">
-          <p className="text-xs font-extrabold tracking-wider text-pink-300">0歳から30歳まで、垢抜け人生シミュレーション</p>
-          <div className="flex items-center justify-center gap-2">
-            <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent">
-              垢抜けスロット
-            </h1>
-            <HeartLamp lit={lamp} />
-          </div>
-        </header>
-        {children}
-      </main>
+      <div data-frozen={frozen ? 'true' : undefined} className={frozen ? 'freeze-all' : undefined}>
+        <StageBackdrop stage={stage} />
+        <main
+          data-shake={shake ? 'true' : undefined}
+          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
+        >
+          <div className="flex justify-end gap-2">{toggle}</div>
+          <header className="-mt-2 text-center">
+            <p className="text-xs font-extrabold tracking-wider text-pink-300">0歳から30歳まで、垢抜け人生シミュレーション</p>
+            <div className="flex items-center justify-center gap-2">
+              <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent">
+                垢抜けスロット
+              </h1>
+              <HeartLamp lit={lamp} />
+            </div>
+          </header>
+          {children}
+        </main>
+      </div>
       {overlay}
     </>
   );

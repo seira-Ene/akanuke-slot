@@ -66,13 +66,15 @@ interface EffectRolls {
   /** 溜めの種類と文字（既定 0：確率 100% のもの＝PREMIUM の暗転・ゴールのカーテンだけ出る） */
   buildup?: number;
   buildupText?: number;
+  /** ステップアップの段階（既定 0：青のまま） */
+  buildupLevel?: number;
 }
 
 /**
  * 演出の乱数を固定する（毎回のスピンで同じ並び）。
  * 既定は「静か」：プレミアム・先告知・後告知なし、擬似連なし、ナビなし、予告は表のいちばん弱いもの
  * （rng = 0 の全マス虹（格 3）では青、それ以外はなし）。
- * 最後の 2 個は溜め（buildupOf）。既定では PREMIUM の暗転とゴールのカーテンだけ出る（どちらも確率 100%）
+ * 最後の 3 個は溜め（buildupOf：種類・文字・段階）。既定では PREMIUM の暗転とゴールのカーテンだけ出る（どちらも確率 100%）
  */
 function effectRngOf(r: EffectRolls = {}): Rng {
   const seq = [
@@ -85,6 +87,7 @@ function effectRngOf(r: EffectRolls = {}): Rng {
     ...Array<number>(6).fill(r.navi ?? 0),
     r.buildup ?? 0,
     r.buildupText ?? 0,
+    r.buildupLevel ?? 0,
   ];
   let i = 0;
   return () => seq[i++ % seq.length] ?? 0.99;
@@ -1981,11 +1984,13 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(screen.getByTestId('buildup-reveal')).toHaveTextContent('JACKPOT!!');
   });
 
-  it('「これは…？」：画面は止めずに下のほうに文字だけ出て、1.6 秒で消える', async () => {
-    await setupFull({ buildup: 0.7, buildupText: 0.99 });
+  it('「これは…？」：画面は止めずに 6 マスの真ん中に文字だけ出て（ミッションのカードと重ならない）、1.6 秒で消える', async () => {
+    await setupFull({ buildup: 0.6, buildupText: 0.99 });
     await click(spinButton());
     expect(buildup()).toHaveAttribute('data-kind', 'kore');
     expect(buildup()).toHaveTextContent('まさか…！？');
+    // 6 マスの上に重ねる（ステータスの一覧と同じ枠の中）
+    expect(screen.getByRole('list', { name: 'ステータス' }).parentElement).toContainElement(buildup());
     expect(screen.queryByTestId('buildup-reveal')).not.toBeInTheDocument();
     advance(1600);
     expect(buildup()).not.toBeInTheDocument();
@@ -2019,9 +2024,150 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('何もない回は、溜めの乱数が低ければ出ない', async () => {
-    await setupFull({ buildup: 0.5 });
+    await setupFull({ buildup: 0.4 });
     await click(spinButton());
     expect(buildup()).not.toBeInTheDocument();
+  });
+
+  it('ステップアップ：青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」とオーラと文字が昇格し、明けてからリールが止まる', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.7, buildupLevel: 0.99 }, { sound: player });
+    await click(spinButton());
+    const aura = () => screen.queryByTestId('step-aura');
+    expect(buildup()).toHaveAttribute('data-step', '1');
+    expect(buildup()).toHaveTextContent('おや…？');
+    expect(aura()).toHaveAttribute('data-step', '1');
+    advance(600);
+    expect(buildup()).toHaveTextContent('これは…？');
+    expect(aura()).toHaveAttribute('data-step', '2');
+    advance(600);
+    expect(buildup()).toHaveTextContent('激熱!!');
+    expect(aura()).toHaveAttribute('data-step', '3');
+    expect(calls).toEqual(expect.arrayContaining(['cue:step-blue', 'cue:step-green', 'cue:step-red']));
+    expect(calls).not.toContain('cue:step-rainbow');
+    advance(1150); // 2.35 秒：まだ回っている（3 段 × 0.6 秒 + 0.6 秒）
+    expect(buildup()).toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(50);
+    expect(buildup()).not.toBeInTheDocument();
+    expect(aura()).not.toBeInTheDocument();
+    advance(3000);
+    expect(stoppedCount()).toBe(6);
+  });
+
+  it('PUSH!!：押すたびに枠が 白 → 青 → 緑 → 赤 と昇格し、ロゴが飛び出してから止まり始める', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.88 }, { art: WITH_LOGOS, sound: player });
+    await click(spinButton());
+    const pushEl = () => screen.queryByTestId('push');
+    const pushButton = () => screen.getByRole('button', { name: 'PUSH!!（連打）' });
+    expect(pushEl()).toHaveAttribute('data-color', 'white');
+    await click(pushButton());
+    expect(pushEl()).toHaveAttribute('data-color', 'blue');
+    await click(pushButton());
+    expect(pushEl()).toHaveAttribute('data-color', 'green');
+    await click(pushButton());
+    expect(pushEl()).toHaveAttribute('data-color', 'red');
+    expect(within(screen.getByTestId('push-reveal')).getByRole('img', { name: 'JACKPOT!!' })).toHaveAttribute(
+      'src',
+      '/art/logo-jackpot.webp',
+    );
+    expect(calls.filter((c) => c === 'cue:push')).toHaveLength(3);
+    expect(calls).toContain('cue:push-hit');
+    // 押している間もロゴが出ている間も、リールは回ったまま
+    advance(1150);
+    expect(pushEl()).toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(50);
+    expect(pushEl()).not.toBeInTheDocument();
+    advance(3000);
+    expect(stoppedCount()).toBe(6);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('PUSH!! は 2.5 秒放っておくと自動で進む', async () => {
+    await setupFull({ buildup: 0.88 });
+    await click(spinButton());
+    advance(2450);
+    expect(screen.queryByTestId('push-reveal')).not.toBeInTheDocument();
+    advance(50);
+    expect(screen.getByTestId('push')).toHaveAttribute('data-color', 'red');
+    expect(screen.getByTestId('push-reveal')).toHaveTextContent('JACKPOT!!');
+    advance(1200);
+    expect(screen.queryByTestId('push')).not.toBeInTheDocument();
+    advance(3000);
+    expect(stoppedCount()).toBe(6);
+  });
+
+  it('PUSH!! は「演出スキップ ▶▶」ですぐ結果が出る', async () => {
+    await setupFull({ buildup: 0.88 });
+    await click(spinButton());
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    expect(screen.queryByTestId('push')).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(6);
+    advance(6000);
+    expect(screen.queryByTestId('push')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+  });
+
+  it('逆転復活：ハズレ目（+??）で全部止まったあと、ヒビ「まだ終わらない…！」→「RETURN」で回り直し、本当の結果で止まる', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.8 }, { sound: player });
+    const valueBefore = within(panel('スキンケア')).getByTestId('value').textContent ?? '';
+    await click(spinButton());
+    expect(buildup()).not.toBeInTheDocument();
+    advance(1000); // 6 マスがハズレ目で止まる
+    expect(stoppedCount()).toBe(6);
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+??');
+    // 値も回す前のまま（ハズレ目に見せる）
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent(valueBefore);
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+    const cb = () => screen.queryByTestId('comeback');
+    advance(600);
+    expect(cb()).toHaveAttribute('data-phase', 'crack');
+    expect(cb()).toHaveTextContent('まだ終わらない…！');
+    expect(calls).toContain('cue:comeback');
+    advance(1000);
+    expect(cb()).toHaveAttribute('data-phase', 'return');
+    expect(cb()).toHaveTextContent('RETURN');
+    expect(stoppedCount()).toBe(0);
+    advance(1100);
+    expect(cb()).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(6);
+    expect(within(panel('スキンケア')).getByTestId('gain')).not.toHaveTextContent('+??');
+    advance(200);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('逆転復活はタップで飛ばせる', async () => {
+    await setupFull({ buildup: 0.8 });
+    await click(spinButton());
+    advance(1600);
+    await click(screen.getByTestId('comeback'));
+    expect(screen.queryByTestId('comeback')).not.toBeInTheDocument();
+    expect(within(panel('スキンケア')).getByTestId('gain')).not.toHaveTextContent('+??');
+    advance(5000);
+    expect(screen.queryByTestId('comeback')).not.toBeInTheDocument();
+  });
+
+  it('フリーズ（PREMIUM の一部）：押しても回る音もなく画面が 2 秒止まり、虹の閃光のあと SUPER PREMIUM', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.8 }, { rng: premiumFirst(), sound: player });
+    await click(spinButton());
+    expect(buildup()).toHaveAttribute('data-kind', 'freeze');
+    expect(document.querySelector('[data-frozen="true"]')).not.toBeNull();
+    expect(calls).not.toContain('startSpin');
+    expect(calls).toContain('cue:freeze');
+    expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
+    advance(2450);
+    expect(buildup()).toBeInTheDocument();
+    advance(50); // 2.5 秒：SUPER PREMIUM
+    expect(buildup()).not.toBeInTheDocument();
+    expect(document.querySelector('[data-frozen="true"]')).toBeNull();
+    expect(screen.getByTestId('premium')).toHaveAttribute('data-super', 'true');
+    expect(screen.getByTestId('premium')).toHaveTextContent('SUPER');
+    expect(calls).toContain('startSpin');
+    expect(calls).toContain('cue:premium');
   });
 
   it('30 歳のゴールの回は、カーテンが閉まって「30年の集大成が…！」とゴールのロゴ', async () => {

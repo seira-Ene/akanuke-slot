@@ -146,7 +146,16 @@ export type Cue =
   | 'kore'
   | 'blackout'
   | 'blackout-hit'
-  | 'curtain';
+  | 'curtain'
+  | 'step-blue'
+  | 'step-green'
+  | 'step-red'
+  | 'step-rainbow'
+  | 'push'
+  | 'push-hit'
+  | 'freeze'
+  | 'comeback'
+  | 'comeback-return';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -354,6 +363,57 @@ export function cueNotes(cue: Cue): Note[] {
         { at: 0.02, freq: 90, dur: 0.25, type: 'sine', gain: 0.07 },
         ...arpeggio(C5, [7, 12, 16, 19], 0.55, 0.08, 'triangle', 0.04, 0.2),
         { at: 2.0, freq: 400, dur: 0.35, type: 'noise', gain: 0.05, slideTo: 4000 },
+      ];
+    case 'step-blue':
+      return [{ at: 0, freq: 880, dur: 0.12, type: 'sine', gain: 0.045 }];
+    case 'step-green':
+      return arpeggio(C5, [7, 12], 0, 0.07, 'triangle', 0.045, 0.12);
+    case 'step-red':
+      // 激熱!!：低い「ドン」と警報
+      return [
+        { at: 0, freq: 110, dur: 0.3, type: 'square', gain: 0.06, slideTo: 55 },
+        ...arpeggio(C6, [0, 3, 0, 3], 0.05, 0.08, 'square', 0.035, 0.07),
+      ];
+    case 'step-rainbow':
+      // 鉄板!!：駆け上がるきらめきと和音
+      return [
+        { at: 0, freq: 300, dur: 0.3, type: 'noise', gain: 0.06, slideTo: 6000 },
+        ...arpeggio(C6, [0, 4, 7, 12, 16, 19, 24], 0, 0.04, 'triangle', 0.045),
+        ...[0, 4, 7].map((n): Note => ({ at: 0.3, freq: semitone(C6, n), dur: 0.5, type: 'sine', gain: 0.04 })),
+      ];
+    case 'push':
+      // PUSH：押すたびの「カッ」
+      return [
+        { at: 0, freq: 1800, dur: 0.05, type: 'square', gain: 0.05, slideTo: 900 },
+        { at: 0, freq: 140, dur: 0.08, type: 'sine', gain: 0.06 },
+      ];
+    case 'push-hit':
+      // ロゴが飛び出す：爆発とファンファーレ
+      return [
+        { at: 0, freq: 5000, dur: 0.6, type: 'noise', gain: 0.08, slideTo: 300 },
+        { at: 0, freq: 90, dur: 0.5, type: 'sine', gain: 0.08, slideTo: 40 },
+        ...arpeggio(C5, [0, 4, 7, 12, 16], 0.1, 0.07, 'square', 0.04, 0.12),
+        ...[12, 16, 19].map((n): Note => ({ at: 0.45, freq: semitone(C5, n), dur: 0.6, type: 'triangle', gain: 0.045 })),
+      ];
+    case 'freeze':
+      // フリーズ：2 秒の完全な無音のあと、虹の閃光（FREEZE_HOLD と同じ時刻）
+      return [
+        { at: 2, freq: 200, dur: 0.5, type: 'noise', gain: 0.09, slideTo: 8000 },
+        ...arpeggio(C6, [0, 2, 4, 7, 9, 12, 16, 19, 24], 2, 0.035, 'triangle', 0.05),
+        { at: 2.3, freq: semitone(C6, 24), dur: 0.6, type: 'sine', gain: 0.035 },
+      ];
+    case 'comeback':
+      // 逆転復活：ガラスが割れる音と、低いうなり
+      return [
+        { at: 0, freq: 7000, dur: 0.25, type: 'noise', gain: 0.08, slideTo: 2000 },
+        ...[3136, 2637, 3951].map((f, k): Note => ({ at: 0.03 + k * 0.05, freq: f, dur: 0.08, type: 'triangle', gain: 0.035 })),
+        { at: 0.3, freq: 70, dur: 0.6, type: 'sine', gain: 0.06, slideTo: 110 },
+      ];
+    case 'comeback-return':
+      // RETURN：回り直すサイレン
+      return [
+        { at: 0, freq: 220, dur: 0.5, type: 'sawtooth', gain: 0.03, slideTo: 1760 },
+        ...arpeggio(C6, [0, 7, 12], 0.45, 0.06, 'square', 0.035, 0.1),
       ];
     case 'monster':
       // 隠しルート解放：コウモリの羽音と、ちょっと妖しい短調のアルペジオ → 明るく解決

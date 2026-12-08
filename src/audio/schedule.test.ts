@@ -123,6 +123,15 @@ describe('音の安全性', () => {
         'blackout',
         'blackout-hit',
         'curtain',
+        'step-blue',
+        'step-green',
+        'step-red',
+        'step-rainbow',
+        'push',
+        'push-hit',
+        'freeze',
+        'comeback',
+        'comeback-return',
       ] as const
     ).map((c): [string, Note[]] => [c, cueNotes(c)]),
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {

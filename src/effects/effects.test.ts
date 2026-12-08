@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { revealDelay, STOP_INTERVAL, STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
 import { CONFETTI_COLORS, confettiPieces } from './confetti';
+import type { Buildup } from '../domain/buildup';
 import {
   BUILDUP_DURATION,
+  buildupLeadOf,
+  COMEBACK_CRACK,
+  COMEBACK_PAUSE,
+  COMEBACK_SPIN,
+  FREEZE_FLASH,
+  FREEZE_HOLD,
+  STEPUP_HOLD,
+  STEPUP_STEP,
   CELEBRATE_LEAD,
   CONFETTI_DURATION,
   CUT_IN_DURATION,
@@ -95,11 +104,13 @@ describe('revealTimeline（演出の時間割り）', () => {
 
   it('溜め：「回す」から溜めの長さだけ待ってから、プレミアム・シャッター・回転へ（保存にかかった時間は差し引く）', () => {
     const base = { premium: false, pseudo: 1, promote: false } as const;
-    expect(holdOf({ ...base, buildup: 'kore' })).toBeCloseTo(BUILDUP_DURATION.kore + WHIRR_DURATION);
-    expect(holdOf({ ...base, premium: true, buildup: 'blackout' })).toBeCloseTo(BUILDUP_DURATION.blackout + PREMIUM_DURATION);
-    expect(holdOf({ ...base, shutter: true, buildup: 'curtain' })).toBeCloseTo(BUILDUP_DURATION.curtain + SHUTTER_DURATION);
+    expect(holdOf({ ...base, buildup: BUILDUP_DURATION.kore })).toBeCloseTo(BUILDUP_DURATION.kore + WHIRR_DURATION);
+    expect(holdOf({ ...base, premium: true, buildup: BUILDUP_DURATION.blackout })).toBeCloseTo(
+      BUILDUP_DURATION.blackout + PREMIUM_DURATION,
+    );
+    expect(holdOf({ ...base, shutter: true, buildup: BUILDUP_DURATION.curtain })).toBeCloseTo(BUILDUP_DURATION.curtain + SHUTTER_DURATION);
     for (const elapsed of [0, 0.5]) {
-      const plan = { ...base, premium: true, buildup: 'blackout' } as const;
+      const plan = { ...base, premium: true, buildup: BUILDUP_DURATION.blackout } as const;
       const t = revealTimeline(6, revealDelay(elapsed, holdOf(plan)), 'full', plan);
       // 押してから 1.8 秒で明ける（保存が終わった時刻から数える）
       expect(t.buildupEnd).toBeCloseTo(BUILDUP_DURATION.blackout - elapsed);
@@ -107,13 +118,40 @@ describe('revealTimeline（演出の時間割り）', () => {
       expect(t.stops[0]).toBeGreaterThan(t.premiumEnd);
     }
     // 保存に溜めより長くかかったら、すぐ明ける
-    const slow = { ...base, buildup: 'kore' } as const;
+    const slow = { ...base, buildup: BUILDUP_DURATION.kore } as const;
     expect(revealTimeline(6, revealDelay(3, holdOf(slow)), 'full', slow).buildupEnd).toBe(0);
     expect(revealTimeline(6, 0, 'instant', slow).buildupEnd).toBe(0);
     for (const d of Object.values(BUILDUP_DURATION)) {
       expect(d).toBeGreaterThanOrEqual(1.6);
       expect(d).toBeLessThanOrEqual(2.4);
     }
+  });
+
+  it('溜めの長さ：ステップアップは段の数で決まり、フリーズは 2 秒の硬直と閃光。PUSH と逆転復活はリールの待ちに入れない', () => {
+    const b = (kind: Buildup['kind'], level = 0): Buildup => ({ kind, text: '', reveal: null, level });
+    expect(buildupLeadOf(null)).toBe(0);
+    expect(buildupLeadOf(b('blackout'))).toBe(BUILDUP_DURATION.blackout);
+    expect(buildupLeadOf(b('stepup', 1))).toBeCloseTo(STEPUP_STEP + STEPUP_HOLD);
+    expect(buildupLeadOf(b('stepup', 4))).toBeCloseTo(4 * STEPUP_STEP + STEPUP_HOLD);
+    expect(buildupLeadOf(b('freeze'))).toBeCloseTo(FREEZE_HOLD + FREEZE_FLASH);
+    expect(FREEZE_HOLD).toBe(2);
+    expect(buildupLeadOf(b('push', 4))).toBe(0);
+    expect(buildupLeadOf(b('comeback'))).toBe(0);
+  });
+
+  it('逆転復活：6 マスが止まって 0.6 秒後にヒビ、回り直して止まってからお祝い（発展ビュー・後告知の回は使わない）', () => {
+    const base = { premium: false, pseudo: 1, promote: false, cutIn: true } as const;
+    const t = revealTimeline(6, 0.5, 'full', { ...base, comeback: true });
+    const cb = t.comeback;
+    if (cb === null) throw new Error('逆転復活がありません');
+    expect(cb.start).toBeCloseTo((t.stops.at(-1) ?? 0) + COMEBACK_PAUSE);
+    expect(cb.respin).toBeCloseTo(cb.start + COMEBACK_CRACK);
+    expect(cb.restop).toBeCloseTo(cb.respin + COMEBACK_SPIN);
+    expect(t.celebrate).toBeCloseTo(cb.restop + CELEBRATE_LEAD);
+    expect(t.summary).toBeGreaterThan(cb.restop);
+    expect(revealTimeline(6, 0.5, 'full', { ...base, comeback: true, develop: true }).comeback).toBeNull();
+    expect(revealTimeline(6, 0.5, 'full', { ...base, comeback: true, promote: true }).comeback).toBeNull();
+    expect(revealTimeline(6, 0, 'instant', { ...base, comeback: true }).comeback).toBeNull();
   });
 
   it('シャッター：チャンスゾーンの回は「回す」から 0.8 秒待って、開いてから止まり始める（プレミアムの回はプレミアムの長さ）', () => {
