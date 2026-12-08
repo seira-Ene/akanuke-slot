@@ -25,6 +25,7 @@ const base = (stats: number, turn = 0): GameState => ({
   chance: null,
   mission: null,
   kakuhen: null,
+  heroine: 'brown',
 });
 
 /** rarities のマスは指定のレアリティ、残りはノーマル。成長値は delta */

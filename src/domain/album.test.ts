@@ -82,6 +82,7 @@ describe('アルバムの記録', () => {
       total: result.total,
       peerRank: result.peerRank,
       finishedAt: '2026-12-24T00:00:00.000Z',
+      heroine: last.heroine,
     });
     expect(() => lifeRecordOf(states[3] ?? last, result, null)).toThrow('30 歳');
   });
@@ -98,6 +99,7 @@ describe('アルバムの記録', () => {
       total: 6,
       peerRank: 1,
       finishedAt: null,
+      heroine: 'brown',
     });
     expect(albumOf([life(0), life(2), life(1)], life(3)).map((l) => l.cycle)).toEqual([3, 2, 1, 0]);
     expect(albumOf([life(0), life(1)], life(1)).map((l) => l.cycle)).toEqual([1, 0]);

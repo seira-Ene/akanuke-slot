@@ -1,5 +1,6 @@
 import { bestStatOf, peerLabelOf, type LifeRecord } from '../domain/album';
-import { resultArt, type ArtCatalog } from '../domain/art';
+import { catalogOf, resultArt, type ArtLibrary } from '../domain/art';
+import { isMonster, MONSTER_ROUTE_LABEL } from '../domain/heroine';
 import { toRank } from '../domain/rank';
 import type { Category } from '../domain/types';
 import { ArtImage } from './ArtImage';
@@ -7,7 +8,7 @@ import { ArtImage } from './ArtImage';
 interface Props {
   lives: readonly LifeRecord[];
   categories: readonly Category[];
-  art: ArtCatalog;
+  art: ArtLibrary;
   onOpen: (life: LifeRecord) => void;
 }
 
@@ -41,12 +42,12 @@ export function AlbumView({ lives, categories, art, onOpen }: Props) {
             <button
               type="button"
               onClick={() => onOpen(life)}
-              aria-label={`${life.cycle + 1}周目の人生：『${life.title}』 ★${life.stars} / ${life.starScale}（くわしく見る）`}
+              aria-label={`${life.cycle + 1}周目の人生：${isMonster(life.heroine) ? `${MONSTER_ROUTE_LABEL} ` : ''}『${life.title}』 ★${life.stars} / ${life.starScale}（くわしく見る）`}
               className="flex w-full items-center gap-3 rounded-2xl bg-night-900/85 p-3 text-left shadow-[0_6px_18px_rgba(0,0,0,0.35)] ring-1 ring-white/10 transition hover:ring-pink-300/50"
             >
               <span className="flex h-20 w-14 shrink-0 items-end justify-center">
                 <ArtImage
-                  art={resultArt(art, life.stars, life.starScale)}
+                  art={resultArt(catalogOf(art, life.heroine), life.stars, life.starScale, life.heroine)}
                   decorative
                   imageClassName="h-20 w-14 object-contain object-bottom"
                   emojiClassName="flex size-12 items-center justify-center rounded-full bg-white/10 text-2xl ring-1 ring-white/20"
@@ -54,8 +55,15 @@ export function AlbumView({ lives, categories, art, onOpen }: Props) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-violet-500/25 px-2 py-0.5 text-[11px] font-extrabold text-violet-200">
-                    {life.cycle + 1}周目
+                  <span className="flex items-center gap-1">
+                    <span className="rounded-full bg-violet-500/25 px-2 py-0.5 text-[11px] font-extrabold text-violet-200">
+                      {life.cycle + 1}周目
+                    </span>
+                    {isMonster(life.heroine) && (
+                      <span data-testid="album-monster" aria-hidden="true" className="text-sm">
+                        👹
+                      </span>
+                    )}
                   </span>
                   <span className="text-[11px] font-bold text-ink-soft">{finishedLabel(life.finishedAt)}</span>
                 </span>

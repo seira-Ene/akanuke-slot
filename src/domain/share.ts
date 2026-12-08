@@ -1,3 +1,4 @@
+import { isMonster, MONSTER_ROUTE_LABEL } from './heroine';
 import { PEER_LABEL } from './ranking';
 import { STAR_SCALE, type LifeResult } from './result';
 import type { Category } from './types';
@@ -14,11 +15,12 @@ const fmt = (n: number) => n.toLocaleString('ja-JP');
 const starsText = (stars: number) => '★'.repeat(stars) + '☆'.repeat(Math.max(0, STAR_SCALE - stars));
 const footer = [SHARE_HASHTAG, SHARE_URL];
 
-/** 30 歳のリザルトの文面（最終称号・★・総合値・順位・いちばん育ったステータス） */
+/** 30 歳のリザルトの文面（最終称号・★・総合値・順位・いちばん育ったステータス。モンスター娘ルートはそのしるし） */
 export function resultShareText(result: LifeResult, top: Category | undefined): string {
   const topName = top ? `${top.emoji}${top.name}` : result.top.statId;
   return [
     `30歳の最終称号は『${result.title}』でした！`,
+    ...(isMonster(result.heroine) ? [MONSTER_ROUTE_LABEL] : []),
     `評価 ${starsText(result.stars)}（★${result.stars}/${STAR_SCALE}）`,
     `総合垢抜け値 ${fmt(result.total)}／同世代${PEER_LABEL}人中 ${fmt(result.peerRank)}位`,
     `いちばん育ったのは ${topName}（${result.top.rank}ランク）`,

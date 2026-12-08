@@ -1,4 +1,5 @@
 import { totalOf } from './game';
+import { isMonster, type HeroineId } from './heroine';
 import { toRank, type Rank } from './rank';
 import { PEER_LABEL, peerRank } from './ranking';
 import { STAT_IDS, type Category, type GameState, type StatId } from './types';
@@ -29,6 +30,27 @@ export const RESULT_TIERS = [
   { stars: 2, minTotal: 1633, title: '自分らしさ輝くおしゃれさん' },
   { stars: 1, minTotal: 0, title: 'これから咲くつぼみ美人' },
 ] as const;
+
+/** モンスター娘ルートの称号（★10 → ★1 の順。しきい値は RESULT_TIERS と同じ。すべてオリジナル） */
+export const MONSTER_TITLES = [
+  '伝説の美モンスター女神',
+  '魔界と人間界の至宝',
+  '夜空を統べる小悪魔クイーン',
+  '月光をまとうカリスマ小悪魔',
+  '洗練された夜のプリンセス',
+  '街で噂の美モンスター',
+  'みんなが憧れる小悪魔お姉さん',
+  '笑顔がまぶしい魔界美人',
+  '個性が光るおしゃれ小悪魔',
+  'これから羽ばたく小悪魔のつぼみ',
+] as const;
+
+/** ★の数とヒロインから称号（モンスター娘は専用の称号） */
+export function titleOf(stars: number, heroine: HeroineId): string {
+  const index = RESULT_TIERS.findIndex((t) => t.stars === stars);
+  const i = index < 0 ? RESULT_TIERS.length - 1 : index;
+  return (isMonster(heroine) ? MONSTER_TITLES[i] : RESULT_TIERS[i]?.title) ?? RESULT_TIERS[9].title;
+}
 
 /** 30 歳の総合値から★の数（1〜10） */
 export function starsOf(total: number): number {
@@ -88,6 +110,30 @@ export const VOICE_LINES: Readonly<Record<ResultStage, Readonly<Record<StatFamil
   },
 };
 
+/** モンスター娘ルートの決め台詞（背景 × 系統。すべてオリジナル） */
+export const MONSTER_VOICE_LINES: Readonly<Record<ResultStage, Readonly<Record<StatFamily, string>>>> = {
+  rainbow: {
+    beauty: '角も牙も翼も、ぜんぶ私の魅力になった！ 次の人生でも、魔界いちばんに輝いてみせるね！',
+    style: '小悪魔スタイル、とうとう極めちゃった！ 次の人生でも、とびきりの私で会いにいくね！',
+    inner: '魔界と人間界、どっちの毎日も宝物。次の人生も、笑顔でいっぱいにするね！',
+  },
+  starry: {
+    beauty: '月の光みたいに、ちゃんと輝けたよ。次の人生では、もっと上を目指しちゃう！',
+    style: '角に似合うおしゃれ、ぜんぶわかるようになったよ。次の人生では、もっと冒険してみたいな！',
+    inner: '人間界の暮らし、すっかり私のものになった。次の人生でも、この心地よさを大切にするね！',
+  },
+  sunset: {
+    beauty: 'ゆっくりだけど、私らしい美しさを見つけた。次の人生では、もっと早く本気を出すね！',
+    style: '個性って楽しい！って思えた30年だった。次の人生では、もっと翼を広げて着こなすよ！',
+    inner: '自分の個性を好きになれた30年。次の人生では、もっと自分を好きになるね！',
+  },
+  day: {
+    beauty: 'まだまだ羽ばたきはじめ。次の人生では、もっと垢抜けてみせるんだから！',
+    style: '似合うものを探す旅は、まだ途中。次の人生では、もっとキラキラの小悪魔になるね！',
+    inner: 'マイペースな30年も悪くなかったよ。次の人生では、もっと自分を磨いてみるね！',
+  },
+};
+
 export interface LifeResult {
   /** ★の数（1〜10） */
   readonly stars: number;
@@ -104,6 +150,8 @@ export interface LifeResult {
   readonly stage: ResultStage;
   /** 30 歳の自分の決め台詞（吹き出し） */
   readonly voice: string;
+  /** その人生のヒロイン */
+  readonly heroine: HeroineId;
 }
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
@@ -117,7 +165,8 @@ export function resultOf(state: GameState, categories: readonly Category[]): Lif
   const countA = STAT_IDS.filter((id) => ['A', 'S'].includes(toRank(state.stats[id]))).length;
 
   const stars = starsOf(total);
-  const title = RESULT_TIERS.find((t) => t.stars === stars)?.title ?? RESULT_TIERS[9].title;
+  const monster = isMonster(state.heroine);
+  const title = titleOf(stars, state.heroine);
 
   // いちばん高いステータス（同点なら表示順で先）
   const order = categories.length > 0 ? categories.map((c) => c.id) : [...STAT_IDS];
@@ -127,7 +176,7 @@ export function resultOf(state: GameState, categories: readonly Category[]): Lif
   const weakRank = toRank(state.stats[state.weak]);
 
   const message = [
-    '0歳で生まれてから30年。',
+    monster ? '魔界から人間界にやってきて30年。' : '0歳で生まれてから30年。',
     topId === state.strong
       ? `得意の${nameOf(state.strong)}をとことん磨き上げ、${topRank}ランクまで輝かせた。`
       : `得意の${nameOf(state.strong)}を武器に、いちばん輝いたのは${nameOf(topId)}（${topRank}ランク）。`,
@@ -148,6 +197,7 @@ export function resultOf(state: GameState, categories: readonly Category[]): Lif
     top: { statId: topId, rank: topRank },
     message,
     stage,
-    voice: VOICE_LINES[stage][STAT_FAMILY[topId]],
+    voice: (monster ? MONSTER_VOICE_LINES : VOICE_LINES)[stage][STAT_FAMILY[topId]],
+    heroine: state.heroine,
   };
 }

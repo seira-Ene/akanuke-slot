@@ -141,7 +141,8 @@ export type Cue =
   | 'kakuhen-enter'
   | 'kakuhen-judge'
   | 'kakuhen-continue'
-  | 'kakuhen-end';
+  | 'kakuhen-end'
+  | 'monster';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -319,6 +320,13 @@ export function cueNotes(cue: Cue): Note[] {
         { at: 0, freq: 660, dur: 0.5, type: 'triangle', gain: 0.04, slideTo: 330 },
         { at: 0.1, freq: 3000, dur: 0.5, type: 'noise', gain: 0.03, slideTo: 200 },
         ...[0, 3, 7].map((n): Note => ({ at: 0.5, freq: semitone(C5, n), dur: 0.6, type: 'sine', gain: 0.04 })),
+      ];
+    case 'monster':
+      // 隠しルート解放：コウモリの羽音と、ちょっと妖しい短調のアルペジオ → 明るく解決
+      return [
+        { at: 0, freq: 4000, dur: 0.35, type: 'noise', gain: 0.05, slideTo: 600 },
+        ...arpeggio(C5, [0, 3, 6, 10, 12, 15], 0.15, 0.09, 'square', 0.035, 0.12),
+        ...[12, 16, 19, 24].map((n): Note => ({ at: 0.85, freq: semitone(C5, n), dur: 0.8, type: 'triangle', gain: 0.045 })),
       ];
   }
 }

@@ -1,4 +1,5 @@
 import { RARITY_RANGE, STAT_MAX } from '../domain/growth';
+import { DEFAULT_HEROINE, isHeroineId, type HeroineId } from '../domain/heroine';
 import { KAKUHEN_SET } from '../domain/kakuhen';
 import { ageOf } from '../domain/life';
 import {
@@ -105,7 +106,7 @@ export function parseGameState(raw: unknown): GameState {
   const mission = parseMission(raw.mission, turn);
   const kakuhen = parseKakuhen(raw.kakuhen);
   if (kakuhen !== null && chance !== null) throw new Error('確変中に前兆に入っています（state.kakuhen と state.chance）');
-  return { cycle, turn, stats, strong, weak, lastSpin, chance, mission, kakuhen };
+  return { cycle, turn, stats, strong, weak, lastSpin, chance, mission, kakuhen, heroine: parseHeroine(raw.heroine, 'state.heroine') };
 }
 
 export function parseStats(raw: unknown, where: string): Stats {
@@ -148,4 +149,11 @@ export function parseSpinRecord(raw: unknown, where = 'state.lastSpin'): SpinRec
 export function requireStatId(v: unknown, where: string): StatId {
   if (!isStatId(v)) throw new Error(`${where} が未知のカテゴリです`);
   return v;
+}
+
+/** ヒロイン。ない（第 7 週までの記録）ときは今の女の子（brown） */
+export function parseHeroine(raw: unknown, where: string): HeroineId {
+  if (raw === undefined || raw === null) return DEFAULT_HEROINE;
+  if (!isHeroineId(raw)) throw new Error(`${where} が未知のヒロインです`);
+  return raw;
 }

@@ -1,10 +1,20 @@
+import {
+  DEFAULT_HEROINE,
+  heroineEmojiOf,
+  isHeroineId,
+  isMonster,
+  MONSTER_CUTIN_EMOJI,
+  MONSTER_RESULT_EMOJI,
+  type HeroineId,
+} from './heroine';
 import { ageOf, lifeStageOf, type LifeStageName } from './life';
 import { BEST_ART_STARS } from './result';
 
 /**
- * 利用者が描いた女の子のイラスト（立ち絵・カットイン・30 歳の最高ランク）。
- * src/assets/art/ に決まった名前のファイルを置くと表示され、なければ絵文字で表示する（フォールバック）。
- * どのキーに画像があるか（カタログ）は画面の外から渡す。ここはファイル名と使い分けの決まりだけ（純粋関数）。
+ * 女の子のイラスト（立ち絵・カットイン・30 歳の最高ランク）と、演出のロゴ。
+ * src/assets/art/<ヒロインID>/ に決まった名前のファイルを置くと、その人生のヒロインの絵として表示され、
+ * なければ絵文字で表示する（フォールバック）。ロゴは src/assets/art/ の直下（全員共通）。
+ * どの画像があるか（ライブラリ）は画面の外から渡す。ここはファイル名と使い分けの決まりだけ（純粋関数）。
  */
 
 /** 年代ごとの立ち絵（縦長 2:3・背景は透過） */
@@ -24,10 +34,30 @@ export type ArtKey = (typeof ART_KEYS)[number];
 /** 使える画像の拡張子（同じ名前で両方あれば .webp を使う） */
 export const ART_EXTENSIONS = ['webp', 'png'] as const;
 
-/** キー → 画像の URL（ある画像だけ） */
+/** ヒロイン 1 人ぶんの、キー → 画像の URL（ある画像だけ） */
 export type ArtCatalog = Readonly<Partial<Record<ArtKey, string>>>;
 
-export const NO_ART: ArtCatalog = {};
+/** 演出のロゴ（全員共通。PREMIUM の全画面・大当たりのカットイン・30 歳ゴールのカットインの文字の代わり） */
+export const LOGO_KEYS = ['logo-jackpot', 'logo-premium', 'logo-goal'] as const;
+export type LogoKey = (typeof LOGO_KEYS)[number];
+
+/** 置かれている画像のすべて（ヒロインごとのカタログと、ロゴ） */
+export interface ArtLibrary {
+  readonly heroines: Readonly<Partial<Record<HeroineId, ArtCatalog>>>;
+  readonly logos: Readonly<Partial<Record<LogoKey, string>>>;
+}
+
+export const NO_ART: ArtLibrary = { heroines: {}, logos: {} };
+
+/** そのヒロインのカタログ（画像がなければ空） */
+export function catalogOf(library: ArtLibrary, heroine: HeroineId): ArtCatalog {
+  return library.heroines[heroine] ?? {};
+}
+
+/** ロゴの URL（なければ null。画面は今までの文字を出す） */
+export function logoOf(library: ArtLibrary, kind: CutInArtKind): string | null {
+  return library.logos[`logo-${kind}`] ?? null;
+}
 
 const CHARA_OF_LIFE: Readonly<Record<LifeStageName, (typeof CHARA_KEYS)[number]>> = {
   乳幼児: 'chara-1-baby',
@@ -67,57 +97,80 @@ export function pickArt(catalog: ArtCatalog, keys: readonly ArtKey[], emoji: str
   return { key: null, url: null, emoji, alt };
 }
 
-/** その回数（turn）の年代の立ち絵（例：6 歳 → chara-2-elementary、なければ 🎒） */
-export function charaArt(catalog: ArtCatalog, turn: number): Art {
+/**
+ * その回数（turn）の年代の立ち絵（例：6 歳 → chara-2-elementary、なければ 🎒）。
+ * モンスター娘は画像がないとき、年代で進化する絵文字（👾 → 😈 → 🦇 → 🦄 → 🧚‍♀️ → 🧛‍♀️）
+ */
+export function charaArt(catalog: ArtCatalog, turn: number, heroine: HeroineId = DEFAULT_HEROINE): Art {
   const stage = lifeStageOf(ageOf(turn));
-  return pickArt(catalog, [CHARA_OF_LIFE[stage.name]], stage.emoji, `${AGE_RANGE[stage.name]}のわたし`);
+  return pickArt(catalog, [CHARA_OF_LIFE[stage.name]], heroineEmojiOf(heroine, turn), `${AGE_RANGE[stage.name]}のわたし`);
 }
+
+/** カットインのカード（大人の姿）を使い始める年齢。それより前の大当たり・PREMIUM は、その年代の立ち絵を大きく出す */
+export const CUTIN_CARD_AGE = 18;
 
 /** カットイン・発展ビューに使う画像の種類 */
 export type CutInArtKind = 'jackpot' | 'premium' | 'goal';
 
-/** カットインの画像（PREMIUM・ゴールは専用の画像がなければ大当たりの画像）。なければ絵文字 */
-export function cutInArt(catalog: ArtCatalog, kind: CutInArtKind): Art {
+/**
+ * カットインの画像（PREMIUM・ゴールは専用の画像がなければ大当たりの画像）。なければ絵文字。
+ * turn はカットインを出すときの回数（スピンのあと）。17 歳までの大当たり・PREMIUM は、その年代の立ち絵（年齢に合わせる）
+ */
+export function cutInArt(catalog: ArtCatalog, kind: CutInArtKind, turn: number, heroine: HeroineId = DEFAULT_HEROINE): Art {
+  if (kind !== 'goal' && ageOf(turn) < CUTIN_CARD_AGE) return charaArt(catalog, turn, heroine);
   const keys: readonly ArtKey[] =
     kind === 'premium' ? ['cutin-premium', 'cutin-jackpot'] : kind === 'goal' ? ['cutin-goal', 'cutin-jackpot'] : ['cutin-jackpot'];
-  return pickArt(catalog, keys, '👩', kind === 'goal' ? '30歳のゴールを迎えたわたし' : '決めポーズのわたし');
+  const emoji = isMonster(heroine) ? MONSTER_CUTIN_EMOJI : '👩';
+  return pickArt(catalog, keys, emoji, kind === 'goal' ? '30歳のゴールを迎えたわたし' : '決めポーズのわたし');
 }
 
 /**
  * 30 歳のリザルトの画像（★7 以上は最高ランクのイラスト、なければ社会人の立ち絵）。なければ 👩。
  * scale は★の段階（第 7 週までの 5 段階の記録では★5 が最高ランク）
  */
-export function resultArt(catalog: ArtCatalog, stars: number, scale = 10): Art {
+export function resultArt(catalog: ArtCatalog, stars: number, scale = 10, heroine: HeroineId = DEFAULT_HEROINE): Art {
   const best = scale === 5 ? stars >= 5 : stars >= BEST_ART_STARS;
   const keys: readonly ArtKey[] = best ? ['result-best', 'chara-6-adult'] : ['chara-6-adult'];
-  return pickArt(catalog, keys, '👩', best ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
+  const emoji = isMonster(heroine) ? MONSTER_RESULT_EMOJI : '👩';
+  return pickArt(catalog, keys, emoji, best ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
 }
 
 const isArtKey = (name: string): name is ArtKey => ART_KEYS.some((k) => k === name);
+const isLogoKey = (name: string): name is LogoKey => LOGO_KEYS.some((k) => k === name);
 
 /**
- * フォルダのファイル（パス → URL）からカタログを作る。
- * 表にない名前のファイル（つづりの間違いなど）は unknown に入れて知らせる（テストで見つける）
+ * フォルダのファイル（パス → URL）からライブラリを作る。
+ * パスは …/art/<ヒロインID>/<キー>.webp（絵）か …/art/<ロゴ>.webp（ロゴ）。同じ名前で .webp と .png があれば .webp を使う。
+ * 決まりにないファイル（つづりの間違い・知らないフォルダなど）は unknown に入れて知らせる（テストで見つける）
  */
-export function catalogFromFiles(files: Readonly<Record<string, string>>): { catalog: ArtCatalog; unknown: string[] } {
-  const catalog: Partial<Record<ArtKey, string>> = {};
-  const chosenExt: Partial<Record<ArtKey, string>> = {};
+export function catalogFromFiles(files: Readonly<Record<string, string>>): { library: ArtLibrary; unknown: string[] } {
+  const heroines: Partial<Record<HeroineId, Partial<Record<ArtKey, string>>>> = {};
+  const logos: Partial<Record<LogoKey, string>> = {};
+  const chosen = new Map<string, string>();
   const unknown: string[] = [];
+  // 同じ置き場所に .webp と .png があれば .webp を使う
+  const better = (slot: string, ext: string) => {
+    const before = chosen.get(slot);
+    if (before !== undefined && (before === 'webp' || ext !== 'webp')) return false;
+    chosen.set(slot, ext);
+    return true;
+  };
   for (const [path, url] of Object.entries(files)) {
-    const file = path.split('/').at(-1) ?? path;
+    const rel = path.includes('/art/') ? path.slice(path.lastIndexOf('/art/') + '/art/'.length) : path;
+    const parts = rel.split('/');
+    const file = parts.at(-1) ?? rel;
     const dot = file.lastIndexOf('.');
     const name = dot < 0 ? file : file.slice(0, dot);
     const ext = dot < 0 ? '' : file.slice(dot + 1).toLowerCase();
     const known = ART_EXTENSIONS.some((e) => e === ext);
-    if (!isArtKey(name) || !known) {
-      unknown.push(file);
-      continue;
-    }
-    // .webp を優先する
-    if (catalog[name] === undefined || (chosenExt[name] !== 'webp' && ext === 'webp')) {
-      catalog[name] = url;
-      chosenExt[name] = ext;
+    const folder = parts.length === 2 ? parts[0] : undefined;
+    if (known && parts.length === 1 && isLogoKey(name)) {
+      if (better(name, ext)) logos[name] = url;
+    } else if (known && folder !== undefined && isHeroineId(folder) && isArtKey(name)) {
+      if (better(`${folder}/${name}`, ext)) heroines[folder] = { ...heroines[folder], [name]: url };
+    } else {
+      unknown.push(rel);
     }
   }
-  return { catalog, unknown: unknown.sort() };
+  return { library: { heroines, logos }, unknown: unknown.sort() };
 }

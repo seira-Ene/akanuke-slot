@@ -16,6 +16,7 @@ const base: GameState = {
   chance: null,
   mission: null,
   kakuhen: null,
+  heroine: 'brown',
 };
 
 describe('newGame', () => {

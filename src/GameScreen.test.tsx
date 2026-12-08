@@ -5,7 +5,9 @@ import type { SoundPlayer } from './audio/soundPlayer';
 import { BGM_SETTING_KEY, SOUND_SETTING_KEY } from './audio/soundSetting';
 import { createLocalBackend, type Backend } from './data/backend';
 import { createLocalGameRepository, LOCAL_GAME_KEY, type KeyValueStorage } from './data/gameRepository';
-import { ART_KEYS, type ArtCatalog } from './domain/art';
+import { ART_KEYS, LOGO_KEYS, type ArtCatalog, type ArtLibrary } from './domain/art';
+import { HEROINE_IDS } from './domain/heroine';
+import { MONSTER_STORIES } from './domain/story';
 import { peerRank } from './domain/ranking';
 import { VOICE_LINES } from './domain/result';
 import type { Sharer } from './share/sharer';
@@ -27,8 +29,10 @@ import { memoryStorage } from './test/helpers';
  */
 const zero = () => 0;
 
-/** 結果の乱数の数：新しい人生で 8 個、1 回のスピンで 16 個（6 マスの 12 個・前兆・オーラ・PREMIUM・確変の抽選） */
-const NEW_GAME_DRAWS = 8;
+/** 結果の乱数の数：新しい人生で 10 個（初期値 6・得意・苦手・ヒロイン 2）、1 回のスピンで 16 個（6 マスの 12 個・前兆・オーラ・PREMIUM・確変の抽選） */
+const NEW_GAME_DRAWS = 10;
+/** 新しい人生の中の位置：モンスター娘ルートの抽選（1 − 7% 以上で当たり） */
+const MONSTER_DRAW = 8;
 const SPIN_DRAWS = 16;
 /** そのスピンの中の位置：PREMIUM の抽選と、確変の突入・継続の抽選 */
 const PREMIUM_DRAW = 14;
@@ -104,7 +108,7 @@ async function setup(
     animation?: AnimationMode;
     effectRng?: Rng;
     sharer?: Sharer;
-    art?: ArtCatalog;
+    art?: ArtLibrary;
   } = {},
 ) {
   const user = userEvent.setup();
@@ -983,7 +987,7 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
 describe('マイナス成長（BAD のマス。第 8 週 ステップ 3 の受入基準）', () => {
   /** 新しい人生は 0（全ステータス 5）。1 回目だけスキンケアが BAD の最大（−15）、ほかは 0（虹） */
   function badFirstRng(): Rng {
-    const draws = [...Array<number>(8).fill(0), 0.99, 0.9999];
+    const draws = [...Array<number>(NEW_GAME_DRAWS).fill(0), 0.99, 0.9999];
     let i = 0;
     return () => draws[i++] ?? 0;
   }
@@ -1521,8 +1525,11 @@ describe('BGM', () => {
   });
 });
 
-/** 10 枚すべての画像がある（URL は仮） */
-const ALL_ART: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/art/${k}.webp`]));
+/** 7 人とも 10 枚すべての画像がある（URL は仮。どのヒロインも同じ URL）。ロゴはなし */
+const ONE_HEROINE: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/art/${k}.webp`]));
+const ALL_ART: ArtLibrary = { heroines: Object.fromEntries(HEROINE_IDS.map((h) => [h, ONE_HEROINE])), logos: {} };
+/** ロゴもある */
+const WITH_LOGOS: ArtLibrary = { ...ALL_ART, logos: Object.fromEntries(LOGO_KEYS.map((k) => [k, `/art/${k}.webp`])) };
 
 describe('女の子のイラスト（画像あり／なし・壊れた画像。第 7 週 ステップ 3 の受入基準）', () => {
   const chara = () => screen.getByTestId('period-chara');
@@ -1550,9 +1557,15 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
     expect(within(chara()).getByRole('img', { name: '0〜5歳のわたし' })).toHaveTextContent('👶');
   });
 
-  it('カットインには大当たりの画像が横から入る（画像がなければ文字だけのカットイン）', async () => {
+  it('カットインは、17 歳まではその年代の立ち絵、18 歳からは大当たりの画像（画像がなければ文字だけのカットイン）', async () => {
     const withArt = await setup(fakeSupabase(), { art: ALL_ART });
     await withArt.user.click(spinButton());
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-1-baby');
+    await spinTimes(withArt.user, 7);
+    expect(screen.getByTestId('period')).toHaveTextContent('16歳');
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-4-high');
+    await withArt.user.click(spinButton());
+    expect(screen.getByTestId('period')).toHaveTextContent('18歳');
     expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
     withArt.unmount();
 
@@ -1597,11 +1610,11 @@ describe('女の子のイラスト（full：発展ビューとデビュー帯）
   }
   const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-  it('激アツ発展のビューの煽りに、大当たりの画像が出る', async () => {
+  it('激アツ発展のビューの煽りに、その年代の立ち絵（2 歳は赤ちゃん）が出る', async () => {
     await setupFull({ pseudo: 0.5 });
     await click(spinButton());
     advance(1860);
-    expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
+    expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-1-baby');
   });
 
   it('デビュー帯に新しい年代の立ち絵が出る。年齢の帯の立ち絵は、帯が出て背景が切り替わるまで前の年代のまま', async () => {
@@ -1800,4 +1813,86 @@ describe('確変モード（第 8 週 ステップ 5 の受入基準）', () => 
       expect(overlay()).toHaveTextContent(/3 回で 総合 \+[\d,]+/);
     });
   });
+});
+
+describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ステップ 6 の受入基準）', () => {
+  /** 最初の人生がモンスター娘ルート（ほかの乱数は 0 のまま） */
+  function monsterFirst(): Rng {
+    let i = 0;
+    return () => (i++ === MONSTER_DRAW ? 0.99 : 0);
+  }
+  /** 最初の人生はふつうのヒロイン、2 周目（15 回のあと）がモンスター娘ルート */
+  function monsterSecond(): Rng {
+    let i = 0;
+    return () => (i++ === NEW_GAME_DRAWS + 15 * SPIN_DRAWS + MONSTER_DRAW ? 0.99 : 0);
+  }
+  const log = () => screen.getByRole('list', { name: 'ログ' });
+
+  it('はじめての人生がモンスター娘ルートなら、全画面の「👹 隠しルート解放!!」（タップで閉じる）とログ、ステージの札', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: monsterFirst() });
+    const intro = screen.getByTestId('monster-intro');
+    expect(intro).toHaveTextContent('👹 隠しルート解放!!');
+    expect(intro).toHaveTextContent('モンスター娘の人生がはじまった…！');
+    expect(log()).toHaveTextContent('👹 隠しルート解放!! モンスター娘の人生がはじまった…！');
+    expect(screen.getByTestId('route-label')).toHaveTextContent('👹 モンスター娘ルート');
+    await user.click(intro);
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    // 画像がなければ、年代で進化する絵文字（0 歳は 👾）
+    expect(within(screen.getByTestId('period-chara')).getByRole('img', { name: '0〜5歳のわたし' })).toHaveTextContent('👾');
+  });
+
+  it('成長ログはモンスター娘専用のストーリー。回すと全画面は閉じる', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: monsterFirst() });
+    await user.click(spinButton());
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    expect(log()).toHaveTextContent(`2歳：${MONSTER_STORIES.baby.skincare[0] ?? ''}`);
+    expect(log()).not.toHaveTextContent('ママに保湿してもらい');
+  });
+
+  it('30 歳のリザルトはモンスター娘の称号（★10 は『伝説の美モンスター女神』）と決め台詞。アルバムに 👹 のしるし', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: monsterFirst() });
+    await spinTimes(user, 15);
+    const card = screen.getByRole('region', { name: 'リザルト' });
+    expect(card).toHaveTextContent('伝説の美モンスター女神');
+    expect(card).toHaveTextContent('魔界から人間界にやってきて30年。');
+    // 2 周目はふつうのヒロイン：全画面も札も出ない
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('route-label')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '📖 アルバム' }));
+    const first = await screen.findByRole('button', { name: /1周目の人生：👹 モンスター娘ルート 『伝説の美モンスター女神』/ });
+    expect(within(first).getByTestId('album-monster')).toHaveTextContent('👹');
+  }, 30_000);
+
+  it('もう一度人生を始めてモンスター娘ルートになったら、全画面と専用の音とログ', async () => {
+    const { player, calls } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng: monsterSecond(), sound: player, settingsStorage: bgmOff() });
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    await spinTimes(user, 15);
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
+    expect(calls).toContain('cue:monster');
+    expect(log()).toHaveTextContent('👹 隠しルート解放!!');
+    expect(screen.getByTestId('route-label')).toBeInTheDocument();
+  }, 30_000);
+
+  it('ヒロインのフォルダの絵を使う（画像があれば立ち絵）', async () => {
+    const art: ArtLibrary = { heroines: { monster: { 'chara-1-baby': '/art/monster/baby.webp' } }, logos: {} };
+    await setup(fakeSupabase(), { rng: monsterFirst(), art });
+    expect(within(screen.getByTestId('period-chara')).getByRole('img')).toHaveAttribute('src', '/art/monster/baby.webp');
+  });
+
+  it('ロゴがあれば、大当たり・ゴールのカットインと PREMIUM の全画面に文字の代わりにロゴを出す', async () => {
+    const first = await setup(fakeSupabase(), { art: WITH_LOGOS });
+    await first.user.click(spinButton());
+    expect(within(screen.getByTestId('cut-in')).getByTestId('cutin-logo')).toHaveAttribute('src', '/art/logo-jackpot.webp');
+    await spinTimes(first.user, 14);
+    expect(within(screen.getByTestId('cut-in')).getByTestId('cutin-logo')).toHaveAttribute('src', '/art/logo-goal.webp');
+    first.unmount();
+
+    const second = await setup(fakeSupabase(), { art: WITH_LOGOS, rng: premiumFirst() });
+    await second.user.click(spinButton());
+    expect(within(screen.getByTestId('premium')).getByTestId('premium-logo')).toHaveAttribute('src', '/art/logo-premium.webp');
+    expect(screen.getByTestId('premium')).toHaveTextContent('確定!!');
+  }, 30_000);
 });

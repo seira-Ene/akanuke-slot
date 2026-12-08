@@ -179,7 +179,8 @@ describe('アルバム（Supabase に渡す引数と行の変換）', () => {
       p_stars: life.stars,
       p_total: life.total,
       p_peer_rank: life.peerRank,
-      p_heroine: 'brown',
+      // 次の人生のヒロイン（終えた人生のヒロインは DB が players から lives に写す）
+      p_heroine: next.heroine,
     });
     expect(life.starScale).toBe(10);
     expect(() => startNewCycleArgs(next, { ...life, cycle: 3 })).toThrow('一致しません');
@@ -205,6 +206,27 @@ describe('アルバム（Supabase に渡す引数と行の変換）', () => {
     expect(() => parseLifeRecord(lifeRowToRecord({ ...row, peer_rank: '5000000000' }))).toThrow('peerRank');
     expect(() => parseLifeRecord(lifeRowToRecord({ ...row, stars: 6 }))).toThrow('stars');
     expect(() => parseLifeRecord(lifeRowToRecord({ ...row, finished_at: 'きのう' }))).toThrow('日時');
+    // ヒロインの列がない・null の記録は今の女の子（brown）
+    expect(life.heroine).toBe('brown');
+  });
+
+  it('lives の行のヒロインを読む（7 つの ID のどれか）', () => {
+    const row = {
+      cycle: 4,
+      stats: { skincare: 520, hair: 400, makeup: 380, fashion: 360, body: 320, lifestyle: 300 },
+      strong: 'skincare',
+      weak: 'body',
+      title: '伝説の美モンスター女神',
+      stars: 10,
+      star_scale: 10,
+      total: 2600,
+      peer_rank: 1,
+      finished_at: null,
+      heroine: 'monster',
+    };
+    expect(parseLifeRecord(lifeRowToRecord(row)).heroine).toBe('monster');
+    expect(parseLifeRecord(lifeRowToRecord({ ...row, heroine: 'pink' })).heroine).toBe('pink');
+    expect(() => parseLifeRecord(lifeRowToRecord({ ...row, heroine: 'purple' }))).toThrow('ヒロイン');
   });
 
   it('★10 段階の人生は ★1〜10・順位は 100 万位まで。段階は 5 か 10 だけ', () => {

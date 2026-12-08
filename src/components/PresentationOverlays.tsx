@@ -6,7 +6,8 @@ interface SkipProps {
 }
 
 /** 👑 PREMIUM 確定!!：画面全体が七色に光る超激レア演出 */
-export function PremiumOverlay({ onSkip }: SkipProps) {
+/** logo：PREMIUM の文字の代わりに出すロゴ（なければ 👑 と文字） */
+export function PremiumOverlay({ onSkip, logo = null }: SkipProps & { logo?: string | null }) {
   return (
     <button
       type="button"
@@ -19,10 +20,21 @@ export function PremiumOverlay({ onSkip }: SkipProps) {
       <span aria-hidden="true" className="cutin-lines absolute -inset-1/2 animate-cutin-lines motion-reduce:animate-none" />
       <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
       <span className="relative animate-pop text-center">
-        <span className="block text-[40px] leading-none">👑</span>
-        <span className="block text-[34px] leading-tight font-extrabold tracking-wider text-white [text-shadow:0_3px_0_#be185d,0_0_18px_rgba(255,255,255,0.95)]">
-          PREMIUM
-        </span>
+        {logo !== null ? (
+          <img
+            src={logo}
+            alt=""
+            data-testid="premium-logo"
+            className="mx-auto block h-auto w-[82vw] max-w-96 drop-shadow-[0_0_18px_rgba(255,255,255,0.8)]"
+          />
+        ) : (
+          <>
+            <span className="block text-[40px] leading-none">👑</span>
+            <span className="block text-[34px] leading-tight font-extrabold tracking-wider text-white [text-shadow:0_3px_0_#be185d,0_0_18px_rgba(255,255,255,0.95)]">
+              PREMIUM
+            </span>
+          </>
+        )}
         <span className="mt-1 block rounded-full bg-white/90 px-4 py-1 text-lg font-extrabold text-pink-600 shadow">確定!!</span>
         <span className="mt-2 block text-sm font-extrabold text-white [text-shadow:0_0_8px_rgba(249,115,22,0.95)]">🔥 確変突入確定</span>
       </span>

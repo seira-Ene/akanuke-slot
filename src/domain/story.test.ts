@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL_AGE, YEARS_PER_SPIN } from './life';
-import { accidentStory, ACCIDENTS, lifeStory, STORIES, STORY_ERAS, storyEraOf, topGainStat } from './story';
+import {
+  accidentStory,
+  ACCIDENTS,
+  lifeStory,
+  MONSTER_ACCIDENTS,
+  MONSTER_STORIES,
+  STORIES,
+  STORY_ERAS,
+  storyEraOf,
+  topGainStat,
+} from './story';
 import { mapStatIds, STAT_IDS, type SpinGains, type StatId } from './types';
 
 const gainsWith = (deltas: Partial<Record<string, number>>): SpinGains =>
@@ -101,5 +111,31 @@ describe('accidentStory（BAD のマスのアクシデント）', () => {
     const lines = Object.values(ACCIDENTS).flatMap((byStat) => STAT_IDS.map((id) => byStat[id]));
     expect(lines).toHaveLength(30);
     expect(new Set(lines).size).toBe(30);
+  });
+});
+
+describe('モンスター娘ルートのストーリー', () => {
+  it('年代 × ステータスごとに 2 通りずつ（5 年代 × 6 ステータス × 2 = 60 文）、すべて別の文', () => {
+    const all = STORY_ERAS.flatMap((era) => STAT_IDS.flatMap((id) => MONSTER_STORIES[era.id][id]));
+    expect(all).toHaveLength(60);
+    expect(new Set(all).size).toBe(60);
+    for (const era of STORY_ERAS) for (const id of STAT_IDS) expect(MONSTER_STORIES[era.id][id]).toHaveLength(2);
+  });
+
+  it('モンスター娘の人生では専用の文、ふつうのヒロインは今までの文', () => {
+    expect(lifeStory(top('fashion'), STAT_IDS, 6, 'monster').text).toBe('6歳：角に似合うリボンを見つけて、個性派ファッションに目覚めた！');
+    expect(lifeStory(top('fashion'), STAT_IDS, 6, 'pink').text).toBe(`6歳：${STORIES.child.fashion[0] ?? ''}`);
+    expect(lifeStory(top('fashion'), STAT_IDS, 6).text).toBe(`6歳：${STORIES.child.fashion[0] ?? ''}`);
+  });
+
+  it('同じ年代の 2 回目は 2 つ目の文', () => {
+    expect(lifeStory(top('body'), STAT_IDS, 20, 'monster').line).toBe(MONSTER_STORIES.college.body[1]);
+  });
+
+  it('アクシデントもモンスター娘用（ステータスごとに 1 つ）', () => {
+    const bad = mapStatIds((id) => (id === 'makeup' ? { delta: -9, rarity: 'bad' as const } : { delta: 10, rarity: 'normal' as const }));
+    expect(accidentStory(bad, STAT_IDS, 14, 'monster')?.text).toBe(`⚡ ${MONSTER_ACCIDENTS.makeup}`);
+    expect(accidentStory(bad, STAT_IDS, 14, 'violet')?.text).toBe(`⚡ ${ACCIDENTS.teen.makeup}`);
+    expect(new Set(Object.values(MONSTER_ACCIDENTS)).size).toBe(6);
   });
 });

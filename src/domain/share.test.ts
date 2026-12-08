@@ -14,10 +14,17 @@ const result: LifeResult = {
   message: [],
   stage: 'sunset',
   voice: '',
+  heroine: 'brown',
 };
 const skincare = SAMPLE_CATEGORIES.find((c) => c.id === 'skincare');
 
 describe('resultShareText（30 歳のリザルト）', () => {
+  it('モンスター娘ルートの人生は、称号のあとに「👹 モンスター娘ルート」を添える', () => {
+    const lines = resultShareText({ ...result, heroine: 'monster' }, skincare).split('\n');
+    expect(lines.slice(0, 2)).toEqual(['30歳の最終称号は『みんなの憧れお姉さん』でした！', '👹 モンスター娘ルート']);
+    expect(resultShareText(result, skincare)).not.toContain('モンスター');
+  });
+
   it('最終称号・★・総合値・順位・いちばん育ったステータス・ハッシュタグ・URL が入る', () => {
     const text = resultShareText(result, skincare);
     expect(text.split('\n')).toEqual([

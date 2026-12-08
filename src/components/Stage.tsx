@@ -37,9 +37,10 @@ const LABEL_STYLE: Record<StageId, string> = {
 };
 
 /** 年齢の帯の下に出す、今のステージ名の札（例「🎒 ランドセルステージ」） */
-export function StageLabel({ stage }: { stage: StageId }) {
+/** route：隠しルートの札（モンスター娘ルートのとき「👹 モンスター娘ルート」） */
+export function StageLabel({ stage, route = null }: { stage: StageId; route?: string | null }) {
   return (
-    <p className="-mt-2 text-center">
+    <p className="-mt-2 flex flex-wrap items-center justify-center gap-1.5 text-center">
       <span
         data-testid="stage-label"
         data-stage={stage}
@@ -47,6 +48,14 @@ export function StageLabel({ stage }: { stage: StageId }) {
       >
         {stageLabel(stage)}
       </span>
+      {route !== null && (
+        <span
+          data-testid="route-label"
+          className="inline-block rounded-full bg-gradient-to-r from-violet-700/70 to-fuchsia-600/60 px-3 py-0.5 text-xs font-extrabold tracking-wide text-fuchsia-50 ring-1 ring-fuchsia-300/50"
+        >
+          {route}
+        </span>
+      )}
     </p>
   );
 }

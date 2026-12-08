@@ -5,7 +5,7 @@ import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } fr
 import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
-import { charaArt, cutInArt, NO_ART, resultArt, type ArtCatalog } from './domain/art';
+import { catalogOf, charaArt, cutInArt, logoOf, NO_ART, resultArt, type ArtLibrary } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
@@ -13,6 +13,7 @@ import { DevelopView, type DevelopPhase } from './components/DevelopView';
 import { HeartLamp } from './components/HeartLamp';
 import { KakuhenOverlay, KakuhenStrip } from './components/KakuhenOverlay';
 import { LifeDetail } from './components/LifeDetail';
+import { MonsterIntroOverlay } from './components/MonsterIntro';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
@@ -30,6 +31,7 @@ import type { KeyValueStorage } from './data/gameRepository';
 import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
 import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
+import { isMonster, MONSTER_INTRO, MONSTER_ROUTE_LABEL } from './domain/heroine';
 import { kakuhenEventOf, kakuhenLogText, kakuhenStatusText, type KakuhenEvent } from './domain/kakuhen';
 import { ageOf, debutOf } from './domain/life';
 import { missionProgressText, missionText, missionTurnsLeft } from './domain/mission';
@@ -37,7 +39,7 @@ import { requireGameCategories } from './domain/menu';
 import { isRankUp, toRank } from './domain/rank';
 import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presentation, type Pseudo } from './domain/presentation';
 import { peerRank } from './domain/ranking';
-import { resultOf } from './domain/result';
+import { resultOf, STAR_SCALE } from './domain/result';
 import { luckyShareText, resultShareText, tweetUrlOf, type LuckyMoment } from './domain/share';
 import {
   debutStageOf,
@@ -85,7 +87,7 @@ interface Props {
   /** 結果のシェア（𝕏・共有シート・コピー）。省略時は何もしない（本番はブラウザ版） */
   sharer?: Sharer;
   /** 女の子のイラスト（src/assets/art/ に置かれた画像）。省略時は画像なし（絵文字） */
-  art?: ArtCatalog;
+  art?: ArtLibrary;
 }
 
 /** 成長アルバムの画面（closed：ゲームの画面） */
@@ -283,16 +285,20 @@ function errorMessage(e: unknown): string {
 }
 
 /** カテゴリを読み込み、保存済みのゲームを復元する（なければ新しく始める） */
-async function boot(backend: Backend, rng: Rng): Promise<{ categories: Category[]; game: GameState }> {
+async function boot(backend: Backend, rng: Rng): Promise<{ categories: Category[]; game: GameState; created: boolean }> {
   const categories = requireGameCategories(await backend.menu.fetchCategories());
   let game = await backend.game.load();
-  if (game === null) {
-    await backend.game.create(newGame(rng));
-    // 同時に作成された場合も、保存されたほうに合わせる
-    game = await backend.game.load();
-    if (game === null) throw new Error('ゲームの作成に失敗しました');
-  }
-  return { categories, game };
+  if (game !== null) return { categories, game, created: false };
+  await backend.game.create(newGame(rng));
+  // 同時に作成された場合も、保存されたほうに合わせる
+  game = await backend.game.load();
+  if (game === null) throw new Error('ゲームの作成に失敗しました');
+  return { categories, game, created: true };
+}
+
+/** モンスター娘ルートが始まったときの成長ログの行 */
+function monsterIntroLog(cycle: number): LogEntry {
+  return { kind: 'event', id: `${cycle}-monster`, tone: 'monster', text: `${MONSTER_INTRO.title} ${MONSTER_INTRO.message}` };
 }
 
 export function GameScreen({
@@ -325,6 +331,8 @@ export function GameScreen({
   const [previous, setPrevious] = useState<Previous | null>(null);
   const [soundOn, setSoundOn] = useState(() => loadSoundEnabled(settingsStorage));
   const [bgmOn, setBgmOn] = useState(() => loadBgmEnabled(settingsStorage));
+  /** 隠しルート「モンスター娘」の全画面（人生を始めた直後だけ。タップ・回すで閉じる） */
+  const [monsterIntro, setMonsterIntro] = useState(false);
 
   function clearTimers() {
     for (const id of timers.current) window.clearTimeout(id);
@@ -439,6 +447,7 @@ export function GameScreen({
         const r = await boot(backend, rng);
         if (cancelled) return;
         setGame(r.game);
+        startRoute(r);
         setPhase({
           status: 'ready',
           backend,
@@ -454,6 +463,7 @@ export function GameScreen({
           const r = await boot(fallback, rng);
           if (cancelled) return;
           setGame(r.game);
+          startRoute(r);
           setPhase({
             status: 'ready',
             backend: fallback,
@@ -464,6 +474,12 @@ export function GameScreen({
           if (!cancelled) setPhase({ status: 'error', message: errorMessage(e2) });
         }
       }
+    }
+    /** 初めて遊ぶ人生がモンスター娘ルートなら、全画面とログで知らせる（音は自動再生できないので鳴らさない） */
+    function startRoute(r: { game: GameState; created: boolean }) {
+      if (!r.created || !isMonster(r.game.heroine) || r.game.turn !== 0) return;
+      setLogs([monsterIntroLog(r.game.cycle)]);
+      setMonsterIntro(true);
     }
     void run();
     return () => {
@@ -500,6 +516,7 @@ export function GameScreen({
     if (busy || !canSpin(current)) return;
     // 前の回の演出が残っていれば飛ばして、そのまま次を回す
     clearTimers();
+    setMonsterIntro(false);
     skipRequested.current = false;
     setBusy(true);
     setOpError(null);
@@ -584,6 +601,7 @@ export function GameScreen({
         last.gains,
         categories.map((c) => c.id),
         ageOf(next.turn),
+        next.heroine,
       );
       const entries: LogEntry[] = [];
       if (current.chance !== null) {
@@ -605,6 +623,7 @@ export function GameScreen({
         last.gains,
         categories.map((c) => c.id),
         ageOf(next.turn),
+        next.heroine,
       );
       if (accident) {
         entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-accident`, tone: 'accident', text: accident.text });
@@ -827,6 +846,7 @@ export function GameScreen({
         life.stats,
         spins,
         categories.map((c) => c.id),
+        life.heroine,
       );
       setAlbum((a) => (isThis(a) ? { ...a, track } : a));
     } catch (e) {
@@ -846,8 +866,12 @@ export function GameScreen({
       setGame(next);
       setShow(null);
       setPrevious(null);
-      setLogs([]);
       setCopyStatus('idle');
+      // 次の人生がモンスター娘ルートなら、全画面と音とログで知らせる
+      const monster = isMonster(next.heroine);
+      setLogs(monster ? [monsterIntroLog(next.cycle)] : []);
+      setMonsterIntro(monster);
+      if (monster && soundOn) sound.cue('monster');
     } catch (e) {
       setOpError(errorMessage(e));
     } finally {
@@ -940,6 +964,8 @@ export function GameScreen({
   const lastSpin = current.lastSpin;
   // 確変の帯：回している間は回す前の残りの回数、演出が終わったら新しい残りの回数
   const kakuhenNow = show !== null && !show.auraVisible ? show.before.kakuhen : current.kakuhen;
+  // この人生のヒロインの絵
+  const heroineArt = catalogOf(art, current.heroine);
 
   return (
     <Shell
@@ -964,7 +990,7 @@ export function GameScreen({
           {aura !== null && <ChanceAura level={aura} />}
           {show && show.zone !== null && !show.celebrated && animation === 'full' && <ZoneStrip level={show.zone} />}
           {show?.confetti && <Confetti seed={show.seed} />}
-          {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} />}
+          {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} logo={logoOf(art, 'premium')} />}
           {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
           {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}
           {show?.shutterVisible && <ShutterTransition onSkip={skipShow} />}
@@ -975,7 +1001,7 @@ export function GameScreen({
               categories={categories}
               gains={lastSpin.gains}
               finish={developFinish(show.develop, lastSpin.gains)}
-              art={cutInArt(art, show.develop === 'premium' ? 'premium' : 'jackpot')}
+              art={cutInArt(heroineArt, show.develop === 'premium' ? 'premium' : 'jackpot', current.turn, current.heroine)}
               onSkip={skipShow}
             />
           )}
@@ -983,15 +1009,21 @@ export function GameScreen({
             <DebutBanner
               stage={show.debut}
               title={debutOf(show.before.turn, current.turn)?.title ?? stageLabel(show.debut)}
-              art={charaArt(art, current.turn)}
+              art={charaArt(heroineArt, current.turn, current.heroine)}
             />
           )}
           {show?.cutIn && show.cutInVisible && (
-            <CutInOverlay cutIn={show.cutIn} art={cutInArt(art, show.cutIn.kind === 'goal' ? 'goal' : 'jackpot')} onSkip={skipShow} />
+            <CutInOverlay
+              cutIn={show.cutIn}
+              art={cutInArt(heroineArt, show.cutIn.kind === 'goal' ? 'goal' : 'jackpot', current.turn, current.heroine)}
+              logo={logoOf(art, show.cutIn.kind === 'goal' ? 'goal' : 'jackpot')}
+              onSkip={skipShow}
+            />
           )}
           {show?.kakuhen && show.kakuhenPhase !== 'none' && (
             <KakuhenOverlay event={show.kakuhen} phase={show.kakuhenPhase} onSkip={skipShow} />
           )}
+          {monsterIntro && <MonsterIntroOverlay onClose={() => setMonsterIntro(false)} />}
           {show?.mission && show.missionVisible && (
             <MissionBanner
               result={show.mission.result}
@@ -1003,8 +1035,13 @@ export function GameScreen({
         </>
       }
     >
-      <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} art={charaArt(art, charaTurn)} />
-      <StageLabel stage={stage} />
+      <PeriodHeader
+        turn={current.turn}
+        cycle={current.cycle}
+        flash={show?.barFlash ?? false}
+        art={charaArt(heroineArt, charaTurn, current.heroine)}
+      />
+      <StageLabel stage={stage} route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null} />
       {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
 
       {phase.notice && (
@@ -1058,7 +1095,7 @@ export function GameScreen({
           onShareX={() => shareOnX(resultText)}
           onShareOther={() => void shareOrCopy(resultText)}
           copyStatus={copyStatus}
-          art={resultArt(art, result.stars)}
+          art={resultArt(heroineArt, result.stars, STAR_SCALE, current.heroine)}
         />
       ) : (
         <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />

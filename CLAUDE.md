@@ -45,13 +45,14 @@
   - ステップ 4 も実装・公開済み：成長アルバム。「📖 アルバム」で終えた人生の一覧（称号・★・総合値・順位・いちばん輝いたステータス）と詳細（0〜30 歳の総合値のグラフ・2 歳ごとのストーリー・ゾーンとミッション・30 歳のランク）。DB の変更あり（`20261224000000_lives.sql`）。端末内で遊んでいるときも同じ形で残す。
   - ステップ 3 も実装・公開済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・節目の帯・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
 - 第 8 週の前半（変更計画書: [docs/plans/week08-thrill-heroines.md](docs/plans/week08-thrill-heroines.md)）：ネタバレ防止・全画面の演出を絞る・マイナス成長（BAD）・★10 段階と 100 万人中・確変モード・ヒロイン 7 人とモンスター娘ルートを 6 ステップで入れる。
+  - ステップ 6 は実装・公開済み：ヒロイン 7 人と隠しルート「モンスター娘」。人生を始めるとき（`newGame`。乱数は 8 個 → 10 個）に 7% でモンスター娘、残りは 6 人（green・pink・violet・silver・blonde・brown）から等しく 1 人（`src/domain/heroine.ts`。能力の差はなし）。絵は `src/assets/art/<ヒロインID>/` の 10 枚（シートから切り出した WebP）、ロゴは直下の `logo-jackpot`・`logo-premium`・`logo-goal`（大当たり・ゴールのカットインと PREMIUM の全画面の文字の代わり）。17 歳までの大当たり・PREMIUM のカットインは、その年代の立ち絵（`cutInArt`。カードは 18 歳から）。モンスター娘は 0 歳の全画面「👹 隠しルート解放!!」（タップ・回すで閉じる。専用の音 `monster`）とログ、ステージの札の横に「👹 モンスター娘ルート」、専用のストーリー 60 文・アクシデント 6 つ（`MONSTER_STORIES`・`MONSTER_ACCIDENTS`）、称号 10 段階（`MONSTER_TITLES`。★10 は『伝説の美モンスター女神』）と決め台詞、画像がないときは年代で進化する絵文字、アルバムの 👹・シェアの一行。DB は `20261225000000` の列（players.heroine・lives.heroine。ない記録は brown）。
   - ステップ 5 は実装・公開済み：確変（SUPER KAKUHEN）。突入・継続は結果の乱数で決めて保存する（`src/domain/kakuhen.ts`。PREMIUM も結果の側 `lastSpin.premium` に移した）。突入は PREMIUM（必ず）・虹 3 マス以上（1/2）・ミッション達成（1/6）、1 セット 3 回、セットの最後に継続の抽選 50%。確変中はゴールド 40%・レインボー 22%・BAD なし・前兆なし。抽選は「乱数が 1 − 確率 以上で当たり」（乱数 0 では当たらない）。画面は炎のステージ（確変 ＞ チャンス ＞ 年代）・「🔥 確変中 あと N 回」の帯・全画面の「確変突入!!」と「継続抽選… → 継続!! ／ 終了」（`KakuhenOverlay`。instant では出さない）・ログ・アルバムの 🔥。人生の約 36% が突入。★のしきい値と同世代モデルを合わせ直した。DB は `20261225000000` の列（players.kakuhen は残りの回数だけ。読み込むときにスピンの記録からセット・伸びを組み立て直す）。
-  - ステップ 4 は実装・公開済み：★1〜★10 と同世代 100 万人中。★は 30 歳の総合値のしきい値で決める（`RESULT_TIERS`。目安 ★1〜3 が約 6 割・★4〜6 が約 3 割・★7〜8 が約 8%・★9 が約 1.5%・★10 が約 0.1%）。背景は ★1〜3 昼／4〜6 夕方／7〜8 星空／9〜10 虹、`result-best` は ★7 以上。リザルトは ★5 個ずつ 2 段（★10 は虹色）、アルバムは「★7 / 10」。第 7 週に終えた人生は `starScale` 5 のまま「★4 / 5」「41億人中」で出す（`peerLabelOf`）。`start_new_cycle` は 9 引数版（`p_heroine` はステップ 6 まで `'brown'`）。DB は今の制約（★1〜star_scale・41 億位以内）のままで動く。制約を star_scale ごと（★10 段階は 100 万位以内）に締める `20261226000000_peer_million.sql` は、利用者が実行してから push する。
+  - ステップ 4 は実装・公開済み：★1〜★10 と同世代 100 万人中。★は 30 歳の総合値のしきい値で決める（`RESULT_TIERS`。目安 ★1〜3 が約 6 割・★4〜6 が約 3 割・★7〜8 が約 8%・★9 が約 1.5%・★10 が約 0.1%）。背景は ★1〜3 昼／4〜6 夕方／7〜8 星空／9〜10 虹、`result-best` は ★7 以上。リザルトは ★5 個ずつ 2 段（★10 は虹色）、アルバムは「★7 / 10」。第 7 週に終えた人生は `starScale` 5 のまま「★4 / 5」「41億人中」で出す（`peerLabelOf`）。`start_new_cycle` は 9 引数版（`p_heroine` は次の人生のヒロイン）。DB は今の制約（★1〜star_scale・41 億位以内）のままで動く。制約を star_scale ごと（★10 段階は 100 万位以内）に締める `20261226000000_peer_million.sql` は、利用者が実行してから push する。
   - ステップ 3 も実装・公開済み：マイナス成長。レアリティに BAD（1 マス 6%・ゾーンは 3%・−5〜−15・倍率なし）。ステータスは 0 で止まる（`addStat`）。リールは黒×紫の「−9 BAD」、成長ログ・アルバムに年代 × ステータスのアクシデント（`accidentStory`）。ランクが下がることがあるので、ランクアップの判定は `isRankUp`。同世代モデルの伸びを 88 に。DB の変更はなし（gains の delta が負の数になる）。
   - ステップ 2 も実装・公開済み：画面全体が切り替わる演出を熱い回だけに絞った（シャッターは赤オーラのゾーンだけ、発展ビューは PREMIUM・×3 だけ。節目は光のカーテンをやめて、画面を止めない「デビュー帯」と背景のクロスフェード。ミッションの決着は帯とカード）。全スピンの約 52% → 約 6%。DB の変更はなし。
   - ステップ 1 は実装・公開済み：ネタバレ防止。総合値・順位と成長ログは、6 マスの停止・後告知・ミッションのボーナスまで終わった時刻（`revealTimeline` の `summary`）にまとめて更新する。それまでは回す前の値。スキップ・次の「回す」ですぐ更新。DB の変更はなし。
 
-マイグレーションは `20261225000000_kakuhen_heroine_stars10.sql` まで Supabase で実行済み（列と関数を足しただけで、使うのはステップ 4〜6）。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
+マイグレーションは `20261225000000_kakuhen_heroine_stars10.sql` まで Supabase で実行済み（列と関数を足しただけで、使うのはステップ 4〜6。ステップ 6 まで公開済み）。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -80,13 +81,14 @@ src/
     life.ts      turn → 年齢・ライフステージ・ゴール（ageOf / toPeriod）。1 回転 = 2 歳、15 回で 30 歳ゴール。節目のデビュー（debutOf）
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知（プレミアムは結果の lastSpin.premium をそのまま出す）
+    heroine.ts   ヒロイン 7 人の ID・抽選（rollHeroine。7% でモンスター娘）・モンスター娘の絵文字と文言
     kakuhen.ts   確変（突入・継続の抽選 nextKakuhen、その回の出来事 kakuhenEventOf、読み込むときの組み立て直し restoreKakuhen、PREMIUM の抽選の条件）
     chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
     album.ts     成長アルバム（LifeRecord・lifeRecordOf・30 歳から逆にたどる各年齢の軌跡 lifeTrack・並び albumOf）
     stage.ts     画面のステージ（stageOf・年代のステージ）、節目のデビュー帯で移るステージ（debutStageOf）、シャッターを出す回（shutterOf：赤オーラのゾーンだけ）、発展ビューの種類（developOf：PREMIUM ＞ ×3）と決めの文字。画面全体が切り替わる演出は熱い回だけ（fullScreenOf。第 7 週の約 52% → 約 6%）
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（総合値のしきい値で ★1〜★10 と最終称号 10 段階・振り返りのメッセージ・背景・決め台詞。resultOf / starsOf）
-    art.ts       イラストのファイル名（ART_KEYS）、年代 → 立ち絵、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからカタログ（catalogFromFiles）
+    art.ts       イラストのファイル名（ART_KEYS・LOGO_KEYS）、ヒロインごとのカタログ（ArtLibrary・catalogOf）、年代 → 立ち絵、年齢に合わせたカットイン、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからライブラリ（catalogFromFiles）
     share.ts     シェアの文面（resultShareText / luckyShareText）と 𝕏 の投稿画面の URL（tweetUrlOf）
     ranking.ts   同世代 100 万人中の順位（正規分布モデル。第 7 週の 41 億人中は OLD_PEER_*。上側確率は erfc の近似で、1 位の近くでも精度が落ちない）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
@@ -106,8 +108,8 @@ src/
     bgm.ts          ループ BGM の楽譜（Note[] を返す純粋関数。音量は効果音より小さく）
     soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版（効果音の間は BGM を下げる）、テスト用の無音版
     soundSetting.ts 効果音・BGM の ON / OFF の保存（localStorage）
-  art/         artCatalog.ts：src/assets/art/ の画像を import.meta.glob で集める（ない画像を取りにいく通信は起きない）
-  assets/art/  利用者のイラストの置き場所（README.md に名前・縦横比・大きさ）。表にない名前のファイルがあると artCatalog.test.ts が失敗する
+  art/         artCatalog.ts：src/assets/art/ の画像を import.meta.glob で集める（URL だけ。画像は画面に出したときに読み込む）
+  assets/art/  イラストの置き場所：<ヒロインID>/ に 10 枚ずつ、直下にロゴ 3 つ（README.md に名前・縦横比・大きさ）。決まりにない名前・フォルダのファイルがあると artCatalog.test.ts が失敗する
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
   components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
@@ -142,7 +144,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション）・kakuhen（確変の残りの回数）・heroine（この人生のヒロイン））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at・heroine。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」、lives は「自分の行だけ select / insert」。delete ポリシーは作らない。
 - 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。

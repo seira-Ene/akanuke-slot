@@ -1,3 +1,4 @@
+import type { HeroineId } from './heroine';
 /** アプリ全体で使うドメインの型。UI・データ層はこの型だけを介してやり取りする。 */
 
 /** 6 つのステータス（＝スロットのカテゴリ）。DB の categories.id と同じ値。並びは画面の表示順の既定値。 */
@@ -123,6 +124,8 @@ export interface GameState {
   readonly mission: Mission | null;
   /** 確変中なら、その状態（次の回が確変）。なければ null */
   readonly kakuhen: Kakuhen | null;
+  /** この人生のヒロイン（人生を始めるときに決まる。モンスター娘は隠しルート） */
+  readonly heroine: HeroineId;
 }
 
 /**

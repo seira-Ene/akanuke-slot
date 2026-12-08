@@ -1,4 +1,5 @@
 import { GOAL_AGE, YEARS_PER_SPIN } from './life';
+import { DEFAULT_HEROINE, isMonster, type HeroineId } from './heroine';
 import type { SpinGains, StatId } from './types';
 
 /**
@@ -128,6 +129,58 @@ export const STORIES: Readonly<Record<StoryEra, Readonly<Record<StatId, readonly
   },
 };
 
+/**
+ * モンスター娘ルートのストーリー（年代 × ステータス × 2 通り。すべてオリジナルで前向きな文）。
+ * 角・翼・しっぽ・牙を「個性」として磨いていく人生
+ */
+export const MONSTER_STORIES: Readonly<Record<StoryEra, Readonly<Record<StatId, readonly string[]>>>> = {
+  baby: {
+    skincare: ['月明かりのお昼寝で、ぷにぷにの魔界ベビー肌に！', 'ちいさな角のまわりまで、ママがやさしく保湿してくれた！'],
+    hair: ['ふわふわの銀髪から、ちょこんと角が顔を出した！', '角に引っかからないとかし方を、ママが編み出してくれた！'],
+    makeup: ['ちいさな牙を見せて笑うのが、いちばんのチャームポイントに！', '鏡に映る自分に、にっこり笑いかけるのが日課になった！'],
+    fashion: ['しっぽの穴つきロンパースで、ごきげんにはいはい！', 'コウモリ柄のよだれかけが、とっても似合うとほめられた！'],
+    body: ['ちいさな翼をぱたぱた、元気いっぱいに成長した！', 'しっぽでバランスをとって、つかまり立ちに成功！'],
+    lifestyle: ['夜ふかしの魔界時間から、早寝のリズムに切りかえた！', 'ミルクをごくごく飲んで、すくすく育った！'],
+  },
+  child: {
+    skincare: ['日なたでも平気なように、日焼け止めを自分で塗れるようになった！', '角の根もとまで洗う、ていねいな洗顔が身についた！'],
+    hair: ['銀髪を三つ編みにして、角との合わせ技を見つけた！', '角に似合うヘアピンを集めるのが楽しみになった！'],
+    makeup: ['牙が見える笑顔を「かわいい」と言われ、自信がついた！', '色つきリップで、魔界カラーの唇を楽しんだ！'],
+    fashion: ['角に似合うリボンを見つけて、個性派ファッションに目覚めた！', 'しっぽを通せるスカートを選んで、おしゃれの楽しさを知った！'],
+    body: ['なわとびの高とびで、翼の力をこっそり使って大活躍！', '翼をたたむ姿勢の練習で、背すじがしゃんと伸びた！'],
+    lifestyle: ['人間界の朝ごはんが大好きになり、早起きが習慣に！', 'クラスの友だちと遊ぶうちに、人間界の暮らしになじんだ！'],
+  },
+  teen: {
+    skincare: ['月光浴をとり入れて、透きとおる肌を手に入れた！', '魔界ハーブの化粧水を手づくりして、肌がすべすべに！'],
+    hair: ['銀髪のツヤを研究して、天使の輪ならぬ「悪魔の輪」が完成！', '角を活かすハーフアップを編み出して、学校で話題に！'],
+    makeup: ['人間界のメイク術をこっそり研究して、マスターした！', 'ちょっぴり小悪魔なアイラインが、ばっちり決まるように！'],
+    fashion: ['制服に翼を合わせる着こなしで、学校のおしゃれ番長に！', 'ダークなレースを差し色に使う、自分だけのスタイルを見つけた！'],
+    body: ['部活で翼を鍛えて、しなやかな体幹を手に入れた！', 'しっぽでバランスをとるダンスで、体がしなやかに！'],
+    lifestyle: ['夜型の生活を見直して、朝の時間を楽しめるようになった！', '人間界の友だちとの毎日を大切にして、心も前向きに！'],
+  },
+  college: {
+    skincare: ['夜の月光パックで、うるおいのある肌に！', 'スキンケアを角の先まで欠かさず、肌に自信がついた！'],
+    hair: ['銀髪にラベンダーのインナーカラーを入れて、ぐっと大人っぽく！', 'ヘアサロンで角に合うカットを見つけて、垢抜けた！'],
+    makeup: ['牙が映えるリップを見つけて、笑顔がさらに魅力的に！', '魔界と人間界のいいとこどりのメイクを確立した！'],
+    fashion: ['翼を出せる背中あきのワンピースで、街の注目の的に！', 'ゴシックとカジュアルを着回す、大人の小悪魔コーデを覚えた！'],
+    body: ['翼のストレッチを続けて、しなやかな立ち姿に！', 'ヨガで翼と背中をほぐし、姿勢がぐんときれいに！'],
+    lifestyle: ['自炊で魔界料理と人間界の料理を両立して、体調が整った！', '夜ふかしせずに眠る習慣で、毎日が軽やかに！'],
+  },
+  adult: {
+    skincare: ['月光浴のスキンケアで、うるおう素肌が自慢に！', '忙しい日も角のお手入れまで欠かさず、肌がいきいき！'],
+    hair: ['オフィスでも映える、角を活かしたまとめ髪を極めた！', '銀髪のツヤを保つケアで、会うたびにほめられるように！'],
+    makeup: ['仕事の日も休日も、小悪魔メイクを自在に使い分けられるように！', '牙がちらりと見える笑顔で、職場のみんなを元気に！'],
+    fashion: ['翼をすっきり収めるジャケットで、できる大人の着こなしに！', 'ダークカラーを上品にまとう、大人の小悪魔スタイルが完成！'],
+    body: ['翼の筋トレを続けて、凛とした後ろ姿を手に入れた！', '休日の夜空のお散歩で、体も心もリフレッシュ！'],
+    lifestyle: ['魔界と人間界の両方の友だちに囲まれて、毎日が充実！', '自分のリズムで暮らす心地よさを見つけて、ますます輝いた！'],
+  },
+};
+
+/** その人生のヒロインのストーリーの表（モンスター娘は専用の文） */
+function storiesOf(heroine: HeroineId) {
+  return isMonster(heroine) ? MONSTER_STORIES : STORIES;
+}
+
 /** その年齢（スピンのあとの年齢）の年代 */
 export function storyEraOf(age: number): (typeof STORY_ERAS)[number] {
   let era: (typeof STORY_ERAS)[number] = STORY_ERAS[0];
@@ -150,13 +203,18 @@ export function topGainStat(gains: SpinGains, order: readonly StatId[]): StatId 
  * 例：「6歳：お気に入りの服を自分で選んで、おしゃれの楽しさを知った！」
  * 同じ年代の何回目のスピンかで文を変える（年代の最初の回は 1 つ目の文）。
  */
-export function lifeStory(gains: SpinGains, order: readonly StatId[], age: number): { statId: StatId; line: string; text: string } {
+export function lifeStory(
+  gains: SpinGains,
+  order: readonly StatId[],
+  age: number,
+  heroine: HeroineId = DEFAULT_HEROINE,
+): { statId: StatId; line: string; text: string } {
   if (!Number.isInteger(age) || age < YEARS_PER_SPIN || age > GOAL_AGE || age % YEARS_PER_SPIN !== 0) {
     throw new Error(`age が不正です: ${age}`);
   }
   const statId = topGainStat(gains, order);
   const era = storyEraOf(age);
-  const lines = STORIES[era.id][statId];
+  const lines = storiesOf(heroine)[era.id][statId];
   const firstAgeInEra = Math.max(YEARS_PER_SPIN, Math.ceil(era.from / YEARS_PER_SPIN) * YEARS_PER_SPIN);
   const index = ((age - firstAgeInEra) / YEARS_PER_SPIN) % lines.length;
   const line = lines[index] ?? lines[0] ?? '';
@@ -212,6 +270,18 @@ export const ACCIDENTS: Readonly<Record<StoryEra, Readonly<Record<StatId, string
 };
 
 /**
+ * モンスター娘ルートのアクシデント（ステータスごとに 1 つ。どの年代でも同じ文）
+ */
+export const MONSTER_ACCIDENTS: Readonly<Record<StatId, string>> = {
+  skincare: 'うっかり真昼の日ざしを浴びすぎて、肌がひりひりに…',
+  hair: '角に髪がからまって、朝からヘアセットが大混乱…',
+  makeup: 'うっかり牙を出して笑い、写真がホラーに…',
+  fashion: 'しっぽでスカートのすそを引っかけて、ほつれてしまった…',
+  body: '翼を広げたまま走って、ドアにぶつかり大あわて…',
+  lifestyle: '満月の夜にはしゃぎすぎて、次の日は一日じゅう眠い…',
+};
+
+/**
  * そのスピンのアクシデント（BAD のマスがなければ null）。いちばん下がったマス（同じなら表示順で先）の文。
  * age はスピンのあとの年齢
  */
@@ -219,6 +289,7 @@ export function accidentStory(
   gains: SpinGains,
   order: readonly StatId[],
   age: number,
+  heroine: HeroineId = DEFAULT_HEROINE,
 ): { statId: StatId; line: string; text: string } | null {
   let worst: StatId | null = null;
   for (const id of order) {
@@ -226,6 +297,6 @@ export function accidentStory(
     if (worst === null || gains[id].delta < gains[worst].delta) worst = id;
   }
   if (worst === null) return null;
-  const line = ACCIDENTS[storyEraOf(age).id][worst];
+  const line = isMonster(heroine) ? MONSTER_ACCIDENTS[worst] : ACCIDENTS[storyEraOf(age).id][worst];
   return { statId: worst, line, text: `⚡ ${line}` };
 }

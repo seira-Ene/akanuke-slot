@@ -1,4 +1,5 @@
 import { totalOf } from './game';
+import { DEFAULT_HEROINE, type HeroineId } from './heroine';
 import { ageOf, GOAL_TURN } from './life';
 import { OLD_PEER_LABEL, PEER_LABEL } from './ranking';
 import { OLD_STAR_SCALE, STAR_SCALE, type LifeResult } from './result';
@@ -36,6 +37,8 @@ export interface LifeRecord {
   readonly peerRank: number;
   /** ゴールして次の人生を始めた日時（ISO）。ゴールしたまま始め直していない人生は null */
   readonly finishedAt: string | null;
+  /** その人生のヒロイン（第 7 週までの人生は brown） */
+  readonly heroine: HeroineId;
 }
 
 export type StarScale = typeof OLD_STAR_SCALE | typeof STAR_SCALE;
@@ -59,6 +62,7 @@ export function lifeRecordOf(state: GameState, result: LifeResult, finishedAt: s
     total: result.total,
     peerRank: result.peerRank,
     finishedAt,
+    heroine: state.heroine,
   };
 }
 
@@ -95,7 +99,12 @@ export interface LifeTrack {
  * 記録は 30 歳（最後の回）から切れ目なく続いている分だけ使う（途中が欠けていたら、そこより前は出さない）。
  * ステータスは上限（999）・下限（0）で止まるので、そこに届いたステータスがあると、それより前の値は少しずれる（ふつうは届かない）
  */
-export function lifeTrack(finalStats: Stats, spins: readonly SpinRecord[], categoryOrder: readonly StatId[]): LifeTrack {
+export function lifeTrack(
+  finalStats: Stats,
+  spins: readonly SpinRecord[],
+  categoryOrder: readonly StatId[],
+  heroine: HeroineId = DEFAULT_HEROINE,
+): LifeTrack {
   const byTurn = new Map(spins.map((s) => [s.turn, s]));
   const reversed: LifeStep[] = [];
   let after: Stats = finalStats;
@@ -110,8 +119,8 @@ export function lifeTrack(finalStats: Stats, spins: readonly SpinRecord[], categ
       total: totalOf(after),
       gain: totalOf(after) - totalOf(before),
       gains: s.gains,
-      story: lifeStory(s.gains, categoryOrder, age).line,
-      accident: accidentStory(s.gains, categoryOrder, age)?.line ?? null,
+      story: lifeStory(s.gains, categoryOrder, age, heroine).line,
+      accident: accidentStory(s.gains, categoryOrder, age, heroine)?.line ?? null,
       chance: s.chance,
       missionResult: s.missionResult,
       bonus: s.bonus,

@@ -14,6 +14,7 @@ const fresh: GameState = {
   chance: null,
   mission: null,
   kakuhen: null,
+  heroine: 'brown',
 };
 const spun = applySpin(
   fresh,
@@ -70,6 +71,7 @@ describe('parseGameState', () => {
     ['確変の残りが 4', { ...spun, kakuhen: { remaining: 4, set: 1, spins: 0, gain: 0 } }, 'kakuhen.remaining'],
     ['確変中に前兆', { ...spun, chance: 1, kakuhen: { remaining: 2, set: 1, spins: 1, gain: 100 } }, '確変中に前兆'],
     ['確変の回かが true / false でない', { ...spun, lastSpin: { ...spun.lastSpin, kakuhen: 'yes' } }, 'lastSpin.kakuhen'],
+    ['未知のヒロイン', { ...spun, heroine: 'purple' }, 'state.heroine'],
     ['DB の年齢が turn と合わない', { ...spun, age: 4 }, 'state.age'],
     ['DB の年齢が整数でない', { ...spun, age: 'two' }, 'state.age'],
     ['前兆のオーラが範囲外', { ...spun, chance: 5 }, 'state.chance'],
@@ -93,6 +95,12 @@ describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
   it('players の行（年齢つき）と組み合わせると GameState になる', () => {
     const player = { cycle: 0, turn: 1, age: 2, stats: spun.stats, strong: 'skincare', weak: 'hair' };
     expect(parseGameState({ ...player, lastSpin: spinRowToRecord({ turn: 0, gains: spun.lastSpin?.gains }) })).toEqual(spun);
+  });
+
+  it('ヒロインを読む。列のない前の版の保存データは今の女の子（brown）', () => {
+    expect(parseGameState({ ...spun, heroine: 'monster' }).heroine).toBe('monster');
+    expect(parseGameState({ ...spun, heroine: undefined }).heroine).toBe('brown');
+    expect(parseGameState({ ...spun, heroine: null }).heroine).toBe('brown');
   });
 
   it('第 3 週までの行（アクションの列つき）も読める', () => {

@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_CATEGORIES } from '../data/sampleData';
 import { peerDistribution } from './ranking';
-import { RESULT_TIERS, resultOf, STAR_SCALE, starsOf, STAT_FAMILY, stageOf, VOICE_LINES } from './result';
+import {
+  MONSTER_TITLES,
+  MONSTER_VOICE_LINES,
+  RESULT_TIERS,
+  resultOf,
+  STAR_SCALE,
+  starsOf,
+  STAT_FAMILY,
+  stageOf,
+  titleOf,
+  VOICE_LINES,
+} from './result';
 import { mapStatIds, type GameState, type Stats } from './types';
 
 const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: GameState['weak'] = 'hair'): GameState => ({
@@ -22,6 +33,7 @@ const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: Ga
   chance: null,
   mission: null,
   kakuhen: null,
+  heroine: 'brown',
 });
 
 /** 30 歳の同世代の平均（総合値）に近い 6 ステータス */
@@ -116,5 +128,28 @@ describe('resultOf（背景と決め台詞）', () => {
     expect(low.stars).toBe(1);
     expect(low.stage).toBe('day');
     expect(low.voice).toBe(VOICE_LINES.day.inner);
+  });
+});
+
+describe('モンスター娘ルートのリザルト', () => {
+  it('称号は 10 段階の専用の称号（★10 は『伝説の美モンスター女神』）。★のしきい値は同じ', () => {
+    expect(MONSTER_TITLES).toHaveLength(RESULT_TIERS.length);
+    expect(new Set(MONSTER_TITLES).size).toBe(10);
+    expect(titleOf(10, 'monster')).toBe('伝説の美モンスター女神');
+    expect(titleOf(1, 'monster')).toBe('これから羽ばたく小悪魔のつぼみ');
+    expect(titleOf(10, 'brown')).toBe(RESULT_TIERS[0].title);
+  });
+
+  it('resultOf はヒロインに合わせて称号・決め台詞・振り返りを変える（★と順位は同じ）', () => {
+    const stats = mapStatIds(() => 420);
+    const normal = resultOf(atGoal(stats), SAMPLE_CATEGORIES);
+    const monster = resultOf({ ...atGoal(stats), heroine: 'monster' }, SAMPLE_CATEGORIES);
+    expect(monster.stars).toBe(normal.stars);
+    expect(monster.peerRank).toBe(normal.peerRank);
+    expect(monster.title).toBe(titleOf(normal.stars, 'monster'));
+    expect(monster.voice).toBe(MONSTER_VOICE_LINES[monster.stage][STAT_FAMILY[monster.top.statId]]);
+    expect(monster.message[0]).toBe('魔界から人間界にやってきて30年。');
+    expect(monster.heroine).toBe('monster');
+    expect(normal.heroine).toBe('brown');
   });
 });

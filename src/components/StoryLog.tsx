@@ -22,7 +22,7 @@ export type LogEntry =
       readonly kind: 'event';
       /** 例：「0-3-mission」 */
       readonly id: string;
-      readonly tone: 'zone' | 'issued' | 'success' | 'failure' | 'accident' | 'kakuhen';
+      readonly tone: 'zone' | 'issued' | 'success' | 'failure' | 'accident' | 'kakuhen' | 'monster';
       readonly text: string;
     }
   | {
@@ -59,6 +59,7 @@ export function StoryLog({ logs }: Props) {
 const EVENT_STYLE = {
   zone: 'bg-fuchsia-500/15 text-fuchsia-200',
   kakuhen: 'bg-gradient-to-r from-red-600/30 to-orange-500/25 text-orange-100 ring-1 ring-orange-400/40',
+  monster: 'bg-gradient-to-r from-violet-700/35 to-fuchsia-600/25 text-fuchsia-100 ring-1 ring-fuchsia-400/40',
   issued: 'bg-violet-500/15 text-violet-200',
   success: 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/40',
   failure: 'bg-white/5 text-slate-400',

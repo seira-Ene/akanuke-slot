@@ -71,6 +71,17 @@
   --animate-fire-rise: fire-rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
   /* 炎のゆらめき */
   --animate-flicker: flicker 0.35s ease-in-out infinite alternate;
+  /* モンスター娘ルートの全画面でコウモリがふわふわ飛ぶ */
+  --animate-bat: bat 2.4s ease-in-out infinite;
+  @keyframes bat {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(-8deg);
+    }
+    50% {
+      transform: translate(14px, -18px) rotate(8deg);
+    }
+  }
   @keyframes shutter-top {
     0% {
       transform: translateY(-100%);

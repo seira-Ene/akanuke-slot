@@ -176,7 +176,10 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
   return {
     async load() {
       await ensureSignedIn();
-      const player = await client.from('players').select('cycle, turn, age, stats, strong, weak, chance, mission, kakuhen').maybeSingle();
+      const player = await client
+        .from('players')
+        .select('cycle, turn, age, stats, strong, weak, chance, mission, kakuhen, heroine')
+        .maybeSingle();
       if (player.error) throw new Error(`プレイヤーの取得に失敗しました: ${player.error.message}`);
       if (player.data === null) return null;
       const row = toRecord(player.data);
@@ -205,12 +208,18 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
     async create(state) {
       await ensureSignedIn();
       // id は DB 側の既定値 auth.uid()。既にあれば何もしない
-      const { error } = await client
-        .from('players')
-        .upsert(
-          { cycle: state.cycle, turn: state.turn, age: ageOf(state.turn), stats: state.stats, strong: state.strong, weak: state.weak },
-          { onConflict: 'id', ignoreDuplicates: true },
-        );
+      const { error } = await client.from('players').upsert(
+        {
+          cycle: state.cycle,
+          turn: state.turn,
+          age: ageOf(state.turn),
+          stats: state.stats,
+          strong: state.strong,
+          weak: state.weak,
+          heroine: state.heroine,
+        },
+        { onConflict: 'id', ignoreDuplicates: true },
+      );
       if (error) throw new Error(`プレイヤーの作成に失敗しました: ${error.message}`);
     },
 
@@ -244,7 +253,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       await ensureSignedIn();
       const res = await client
         .from('lives')
-        .select('cycle, stats, strong, weak, title, stars, star_scale, total, peer_rank, finished_at')
+        .select('cycle, stats, strong, weak, title, stars, star_scale, total, peer_rank, finished_at, heroine')
         .order('cycle', { ascending: false });
       if (res.error) throw new Error(`アルバムの取得に失敗しました: ${res.error.message}`);
       return res.data.map((row, i) => parseLifeRecord(lifeRowToRecord(row), `lives[${i}]`));
@@ -274,8 +283,8 @@ export function startNewCycleArgs(next: GameState, life: LifeRecord) {
     p_stars: life.stars,
     p_total: life.total,
     p_peer_rank: life.peerRank,
-    // ヒロインは第 8 週のステップ 6 で選べるようにする。それまではみんな今の女の子（brown）
-    p_heroine: 'brown',
+    // 次の人生のヒロイン（終えた人生のヒロインは、DB が players の今の行から lives に写す）
+    p_heroine: next.heroine,
   };
 }
 
@@ -293,6 +302,7 @@ export function lifeRowToRecord(row: unknown): unknown {
     total: r.total,
     peerRank: r.peer_rank,
     finishedAt: r.finished_at,
+    heroine: r.heroine,
   };
 }
 

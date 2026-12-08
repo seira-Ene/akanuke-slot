@@ -1,5 +1,6 @@
 import { peerLabelOf, type LifeRecord, type LifeTrack } from '../domain/album';
-import { resultArt, type ArtCatalog } from '../domain/art';
+import { catalogOf, resultArt, type ArtLibrary } from '../domain/art';
+import { isMonster, MONSTER_ROUTE_LABEL } from '../domain/heroine';
 import { CHANCE_AURA } from '../domain/chance';
 import { lifeStageOf } from '../domain/life';
 import { toRank } from '../domain/rank';
@@ -13,7 +14,7 @@ interface Props {
   categories: readonly Category[];
   /** 各年齢の軌跡（読み込み中は null） */
   track: LifeTrack | null;
-  art: ArtCatalog;
+  art: ArtLibrary;
 }
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
@@ -33,12 +34,15 @@ export function LifeDetail({ life, categories, track, art }: Props) {
     <article aria-label={`${life.cycle + 1}周目の人生`} className="flex flex-col gap-3">
       <header className="flex items-end gap-3 rounded-2xl bg-night-900/85 p-3 ring-1 ring-white/10">
         <ArtImage
-          art={resultArt(art, life.stars, life.starScale)}
+          art={resultArt(catalogOf(art, life.heroine), life.stars, life.starScale, life.heroine)}
           imageClassName="h-28 w-20 shrink-0 object-contain object-bottom"
           emojiClassName="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/10 text-3xl ring-1 ring-white/20"
         />
         <div className="min-w-0">
-          <p className="text-[11px] font-extrabold text-violet-200">{life.cycle + 1}周目の人生</p>
+          <p className="text-[11px] font-extrabold text-violet-200">
+            {life.cycle + 1}周目の人生
+            {isMonster(life.heroine) && <span className="ml-1.5 text-fuchsia-200">{MONSTER_ROUTE_LABEL}</span>}
+          </p>
           <h2 className="text-lg leading-tight font-extrabold text-amber-200">『{life.title}』</h2>
           <p aria-label={starsLabel(life.stars, life.starScale)} className="text-base font-extrabold text-amber-400">
             ★{life.stars}

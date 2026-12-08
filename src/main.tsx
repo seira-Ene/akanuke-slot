@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { artCatalog } from './art/artCatalog';
+import { artLibrary } from './art/artCatalog';
 import { createWebAudioPlayer } from './audio/soundPlayer';
 import { GameScreen } from './GameScreen';
 import { createBackendFromEnv, createLocalBackend } from './data/backend';
@@ -25,7 +25,7 @@ createRoot(root).render(
       settingsStorage={window.localStorage}
       animation={animation}
       sharer={createBrowserSharer()}
-      art={artCatalog}
+      art={artLibrary}
     />
   </StrictMode>,
 );

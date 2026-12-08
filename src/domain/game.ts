@@ -1,4 +1,5 @@
 import { rarityOddsOf, rollChance } from './chance';
+import { rollHeroine } from './heroine';
 import { GOAL_TURN } from './life';
 import { addStat, rollGains } from './growth';
 import { KAKUHEN_ODDS, nextKakuhen, PREMIUM_RATE, premiumEligible, wins } from './kakuhen';
@@ -11,7 +12,7 @@ export { totalOf } from './types';
 /** 初期ステータスの範囲 */
 export const INITIAL_STAT = { min: 5, max: 15 } as const;
 
-/** 新しい人生（0 歳）を始める。初期値・得意・苦手をランダムに決める */
+/** 新しい人生（0 歳）を始める。初期値・得意・苦手・ヒロインをランダムに決める（乱数 10 個） */
 export function newGame(rng: Rng, cycle = 0): GameState {
   const stats = mapStatIds(() => randomInt(INITIAL_STAT.min, INITIAL_STAT.max, rng));
   const strong = pickOne(STAT_IDS, rng);
@@ -19,7 +20,8 @@ export function newGame(rng: Rng, cycle = 0): GameState {
     STAT_IDS.filter((id) => id !== strong),
     rng,
   );
-  return { cycle, turn: 0, stats, strong, weak, lastSpin: null, chance: null, mission: null, kakuhen: null };
+  const heroine = rollHeroine(rng);
+  return { cycle, turn: 0, stats, strong, weak, lastSpin: null, chance: null, mission: null, kakuhen: null, heroine };
 }
 
 /** 30 歳（ゴール）になったか（この周はもう回せない） */
