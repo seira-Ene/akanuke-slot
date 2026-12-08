@@ -27,26 +27,43 @@ export interface Battle {
   readonly outcome: BattleOutcome;
   /** 😈 誘惑（年代に合わせる） */
   readonly temptation: string;
-  /** ✨ 垢抜けの決意（年代に合わせる） */
+  /** ✨ 垢抜けの対抗アクション（誘惑と同じ組の BattleLine から） */
   readonly resolve: string;
 }
 
-/** 年代ごとの誘惑（3 つから選ぶ。すべてオリジナル） */
-export const TEMPTATIONS: Readonly<Record<StoryEra, readonly [string, string, string]>> = {
-  baby: ['おかしの食べすぎ', 'ねんねしたくない夜ふかし', 'はみがきイヤイヤ'],
-  child: ['ゲームで夜ふかし', 'おやつの食べすぎ', '宿題あとまわし'],
-  teen: ['スマホ沼', '深夜の動画マラソン', '寝ぐせのまま登校'],
-  college: ['オールで夜ふかし', '飲み会の暴飲暴食', 'メイクしたまま寝落ち'],
-  adult: ['残業あとのドカ食い', '週末スマホ沼', 'サボり心のささやき'],
-};
+/** 😈 誘惑と、それに打ち勝つ ✨ 垢抜けの対抗アクション（1 対 1 の組） */
+export interface BattleLine {
+  readonly temptation: string;
+  readonly resolve: string;
+}
 
-/** 年代ごとの垢抜けの決意 */
-export const RESOLVES: Readonly<Record<StoryEra, string>> = {
-  baby: 'すくすく育つもん！',
-  child: '早寝早起きするもん！',
-  teen: '今日から変わるの！',
-  college: '自分磨きは続ける！',
-  adult: 'わたしは私を磨き続ける！',
+/** 年代ごとの誘惑と対抗アクションの組（3 組から選ぶ。誘惑と決意は必ず同じ組から出す。すべてオリジナル） */
+export const BATTLE_LINES: Readonly<Record<StoryEra, readonly [BattleLine, BattleLine, BattleLine]>> = {
+  baby: [
+    { temptation: 'おかしをもっと食べたい…', resolve: 'おやつは決まった時間だけ！' },
+    { temptation: 'ねんねしたくない夜ふかし', resolve: '8時にはおふとんでねんね！' },
+    { temptation: 'はみがきイヤイヤ', resolve: 'しあげみがきでピカピカの歯！' },
+  ],
+  child: [
+    { temptation: 'ゲームで夜ふかし', resolve: 'ゲームは1日1時間、早寝する！' },
+    { temptation: 'おやつのドカ食い', resolve: 'おやつより外で元気に遊ぶ！' },
+    { temptation: '寝ぐせのまま学校へ', resolve: '鏡の前で髪をとかしてから行く！' },
+  ],
+  teen: [
+    { temptation: '深夜のスマホ沼で気づけば朝4時…', resolve: '23時にスマホを置いて美容睡眠！' },
+    { temptation: '深夜の動画マラソン', resolve: '動画は1本だけ、パックしながら！' },
+    { temptation: '寝ぐせのまま登校', resolve: '5分早起きして髪をブロー！' },
+  ],
+  college: [
+    { temptation: 'オールで夜ふかし', resolve: '終電で帰って、しっかり睡眠！' },
+    { temptation: '飲み会の暴飲暴食', resolve: '野菜から食べて、お水もたっぷり！' },
+    { temptation: 'メイクしたまま寝落ち', resolve: 'どんなに眠くてもクレンジング！' },
+  ],
+  adult: [
+    { temptation: '残業あとの深夜ドカ食い', resolve: '夜は温かいスープで軽めに！' },
+    { temptation: '週末はベッドでスマホ沼', resolve: 'スマホを置いて朝ヨガ＆散歩！' },
+    { temptation: '「今日くらいスキンケアいいや」', resolve: '3分でもスキンケアは欠かさない！' },
+  ],
 };
 
 /** 対決の決着の文字 */
@@ -207,10 +224,11 @@ export function buildupOf(h: HeatInput, rng: Rng, comebackOk = true): Buildup | 
 /** 対決の結末と文字（勝つのは大当たり・確変突入だけ。小当たりは引き分け、ほかは負け） */
 function battleOf(heat: BuildupHeat, age: number, r: number): Battle {
   const era = storyEraOf(age).id;
-  const list = TEMPTATIONS[era];
-  const temptation = list[Math.min(list.length - 1, Math.floor(r * list.length))] ?? list[0];
+  const list = BATTLE_LINES[era];
+  // 誘惑と対抗アクションは同じ組から出す（噛み合わない組み合わせにならない）
+  const line = list[Math.min(list.length - 1, Math.floor(r * list.length))] ?? list[0];
   const outcome: BattleOutcome = heat === 'jackpot' || heat === 'kakuhen' ? 'win' : heat === 'small' ? 'draw' : 'lose';
-  return { outcome, temptation, resolve: RESOLVES[era] };
+  return { outcome, temptation: line.temptation, resolve: line.resolve };
 }
 
 function pickKind(table: Readonly<Partial<Record<BuildupKind, number>>>, r: number): BuildupKind | null {

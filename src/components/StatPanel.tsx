@@ -133,37 +133,43 @@ export function StatPanel({
           </span>
         )}
 
-        <div className="mt-1 flex items-baseline gap-1.5">
+        {/* 主役：この回に増えた値（いちばん大きく）。回転中はリール */}
+        <div className="mt-1.5 flex h-12 items-center justify-center short:mt-1 short:h-10 lg:mt-2 lg:h-20 lg-short:h-16">
+          {rolling ? (
+            <Reel seed={index + 1} />
+          ) : gain ? (
+            <span
+              key={fresh ? 'fresh' : 'stale'}
+              data-testid="gain"
+              className={`inline-flex min-w-16 flex-col items-center rounded-2xl px-2.5 pt-1 pb-0.5 leading-none font-extrabold lg:min-w-24 lg:px-3 lg:pt-1.5 lg:pb-1 ${RARITY_STYLE[gain.rarity]} ${
+                fresh ? 'animate-pop' : 'opacity-70'
+              }`}
+            >
+              <span className="text-[26px] tabular-nums short:text-[22px] lg:text-[40px] lg-short:text-4xl">
+                {hidden ? '+??' : formatDelta(gain.delta)}
+              </span>
+              <span className="mt-0.5 text-[9px] tracking-wider lg:text-[10px]">{RARITY_LABEL[gain.rarity]}</span>
+            </span>
+          ) : (
+            <span aria-hidden="true" className="text-2xl font-extrabold text-white/15 lg:text-4xl">
+              +0
+            </span>
+          )}
+        </div>
+
+        {/* 控えめなサブ表示：ランクと累計値 */}
+        <div className="mt-1 flex items-baseline gap-1 short:mt-0.5 lg:mt-2 lg-short:mt-1">
           <span
             key={rankUp ? `up-${rank}` : rank}
             data-testid="rank"
             aria-label={`ランク${rank}`}
-            className={`inline-block text-3xl leading-none font-extrabold short:text-2xl lg:text-5xl lg-short:text-4xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
+            className={`inline-block text-lg leading-none font-extrabold short:text-base lg:text-2xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
           >
             {rank}
           </span>
-          <span data-testid="value" className="text-lg font-extrabold text-ink tabular-nums lg:text-2xl">
+          <span data-testid="value" className="text-sm font-bold text-ink-soft tabular-nums lg:text-base">
             {value}
           </span>
-        </div>
-
-        <div className="mt-1.5 flex h-6 items-center lg:mt-3 lg-short:mt-2">
-          {rolling ? (
-            <Reel seed={index + 1} />
-          ) : (
-            gain && (
-              <span
-                key={fresh ? 'fresh' : 'stale'}
-                data-testid="gain"
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${RARITY_STYLE[gain.rarity]} ${
-                  fresh ? 'animate-pop' : 'opacity-70'
-                }`}
-              >
-                {hidden ? '+??' : formatDelta(gain.delta)}
-                <span className="text-[9px] tracking-wider">{RARITY_LABEL[gain.rarity]}</span>
-              </span>
-            )
-          )}
         </div>
       </div>
     </li>

@@ -9,11 +9,10 @@ import {
   heatOf,
   isFullScreenBuildup,
   isLeadBuildup,
+  BATTLE_LINES,
   BATTLE_RESULT,
   KAKUHEN_REVEAL,
   KORE_TEXTS,
-  RESOLVES,
-  TEMPTATIONS,
   STEP_TABLE,
   type Buildup,
   type HeatInput,
@@ -118,24 +117,39 @@ describe('溜めの抽選表', () => {
       text: 'なにかが始まる…！？',
       reveal: { logo: 'jackpot' },
       level: 0,
-      battle: { outcome: 'win', temptation: TEMPTATIONS.teen[0], resolve: RESOLVES.teen },
+      battle: { outcome: 'win', ...BATTLE_LINES.teen[0] },
     });
     expect(buildupOf({ ...KAKUHEN, age: 24 }, sequenceRng([0.05, 0.99, 0]))).toMatchObject({
       kind: 'battle',
       reveal: KAKUHEN_REVEAL,
-      battle: { outcome: 'win', temptation: TEMPTATIONS.adult[2], resolve: RESOLVES.adult },
+      battle: { outcome: 'win', ...BATTLE_LINES.adult[2] },
     });
     expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.89, 0, 0]))).toMatchObject({
       kind: 'battle',
       reveal: null,
-      battle: { outcome: 'draw', temptation: TEMPTATIONS.child[0] },
+      battle: { outcome: 'draw', ...BATTLE_LINES.child[0] },
     });
     expect(buildupOf({ ...COLD, age: 2 }, sequenceRng([0.927, 0.5, 0]))).toMatchObject({
       kind: 'battle',
       reveal: null,
-      battle: { outcome: 'lose', temptation: TEMPTATIONS.baby[1] },
+      battle: { outcome: 'lose', ...BATTLE_LINES.baby[1] },
     });
     expect(BATTLE_RESULT.win.title).toBe('誘惑に打ち勝った！！');
+  });
+
+  it('誘惑と垢抜けの対抗アクションは 1 対 1 の組：どの年代・どの乱数でも、出る 2 つは同じ組のもの', () => {
+    for (const age of [0, 2, 6, 8, 12, 16, 18, 20, 22, 26, 30]) {
+      for (let k = 0; k < 20; k++) {
+        const b = buildupOf({ ...JACKPOT, age }, sequenceRng([0.52, k / 20, 0]))?.battle;
+        expect(b).toBeDefined();
+        const pairs = Object.values(BATTLE_LINES).flat();
+        expect(pairs).toContainEqual({ temptation: b?.temptation, resolve: b?.resolve });
+      }
+    }
+    // 組はすべて別の誘惑・別の対抗アクション
+    const all = Object.values(BATTLE_LINES).flat();
+    expect(new Set(all.map((l) => l.temptation)).size).toBe(all.length);
+    expect(new Set(all.map((l) => l.resolve)).size).toBe(all.length);
   });
 
   it('逆転復活を使えない回（発展ビュー・後告知）は「これは…？」にする', () => {

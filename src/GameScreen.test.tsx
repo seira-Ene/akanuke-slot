@@ -2239,8 +2239,9 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     advance(1000);
     expect(battle()).toHaveAttribute('data-phase', 'vs');
     expect(screen.getByTestId('battle-temptation')).toHaveTextContent('😈');
-    expect(screen.getByTestId('battle-temptation')).toHaveTextContent('おかしの食べすぎ');
-    expect(screen.getByTestId('battle-heroine')).toHaveTextContent('すくすく育つもん！');
+    // 誘惑と対抗アクションは同じ組（0 歳の 1 組目）
+    expect(screen.getByTestId('battle-temptation')).toHaveTextContent('おかしをもっと食べたい…');
+    expect(screen.getByTestId('battle-heroine')).toHaveTextContent('おやつは決まった時間だけ！');
     expect(calls).toContain('cue:vs');
     expect(stoppedCount()).toBe(0);
     advance(1800);
