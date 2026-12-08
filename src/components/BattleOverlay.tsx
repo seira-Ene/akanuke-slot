@@ -1,5 +1,6 @@
 import type { Art } from '../domain/art';
-import { BATTLE_RESULT, KAKUHEN_REVEAL, type Buildup } from '../domain/buildup';
+import { BATTLE_RESULT, KAKUHEN_REVEAL, type Buildup, type CurtainGrade } from '../domain/buildup';
+import { CURTAIN_FABRIC } from './BuildupOverlay';
 import { ArtImage } from './ArtImage';
 
 export type BattlePhase = 'curtain' | 'vs' | 'result';
@@ -17,7 +18,7 @@ interface Props {
 const LOGO_TEXT = { jackpot: 'JACKPOT!!', goal: '30th GOAL!!' } as const;
 
 /**
- * 誘惑 VS 垢抜けの対決：カーテンが閉まる → 開くと左に 😈 誘惑、右に ✨ 垢抜け（立ち絵と決意）が対峙し、押し合って火花
+ * 誘惑 VS 垢抜けの対決（カーテンの段階は CurtainOverlay。この画面は開くところから）：開くと左に 😈 誘惑、右に ✨ 垢抜け（立ち絵と決意）が対峙し、押し合って火花
  * → 決着（勝ち：誘惑を弾き飛ばしてロゴ／引き分け：小当たり止まり／負け：誘惑に負けた…）。タップで飛ばせる
  */
 export function BattleOverlay({ buildup, phase, art, logoUrl, onSkip }: Props) {
@@ -26,6 +27,8 @@ export function BattleOverlay({ buildup, phase, art, logoUrl, onSkip }: Props) {
   const outcome = phase === 'result' ? battle.outcome : null;
   const result = outcome !== null ? BATTLE_RESULT[outcome] : null;
   const reveal = buildup.reveal;
+  // 開いていく幕は、その前に閉まっていたカーテンの最後の幕（赤・金・虹）
+  const fabric: CurtainGrade = buildup.curtain?.grades.at(-1) ?? 'red';
   return (
     <button
       type="button"
@@ -36,26 +39,16 @@ export function BattleOverlay({ buildup, phase, art, logoUrl, onSkip }: Props) {
       aria-label="誘惑 VS 垢抜けの対決（タップで飛ばす）"
       className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#2a0a2e] via-[#120a24] to-[#0a1830]"
     >
-      {phase === 'curtain' ? (
-        <>
-          <span
-            aria-hidden="true"
-            className="curtain-panel absolute inset-y-0 left-0 w-1/2 animate-battle-close-l border-r-4 border-amber-300"
-          />
-          <span
-            aria-hidden="true"
-            className="curtain-panel absolute inset-y-0 right-0 w-1/2 animate-battle-close-r border-l-4 border-amber-300"
-          />
-          <span className="relative animate-pop text-lg font-extrabold tracking-widest text-amber-100 [text-shadow:0_0_10px_rgba(0,0,0,0.9)]">
-            {buildup.text}
-          </span>
-        </>
-      ) : (
+      {phase !== 'curtain' && (
         <>
           {phase === 'vs' && (
             <>
-              <span aria-hidden="true" className="curtain-panel absolute inset-y-0 left-0 w-1/2 animate-battle-open-l" />
-              <span aria-hidden="true" className="curtain-panel absolute inset-y-0 right-0 w-1/2 animate-battle-open-r" />
+              <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1/2 animate-battle-open-l">
+                <span className={`absolute inset-0 ${CURTAIN_FABRIC[fabric]}`} />
+              </span>
+              <span aria-hidden="true" className="absolute inset-y-0 right-0 w-1/2 animate-battle-open-r">
+                <span className={`absolute inset-0 ${CURTAIN_FABRIC[fabric]}`} />
+              </span>
             </>
           )}
           <div className="relative flex w-full max-w-lg items-stretch justify-between gap-2 px-3">

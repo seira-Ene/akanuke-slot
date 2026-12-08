@@ -1,5 +1,5 @@
 import { STOP_LEAD, stopTime, WHIRR_DURATION } from '../audio/schedule';
-import type { Buildup } from '../domain/buildup';
+import type { Buildup, CurtainPlan } from '../domain/buildup';
 import type { Pseudo } from '../domain/presentation';
 
 /**
@@ -69,8 +69,53 @@ export const FREEZE_FLASH = 0.5;
 /** PUSH：放っておくと自動で進むまでの長さと、ロゴが飛び出してから閉じるまで */
 export const PUSH_IDLE = 2.5;
 export const PUSH_REVEAL = 1.2;
-/** 誘惑 VS 垢抜け：カーテンが閉まっている長さ・対峙して押し合う長さ・決着を見せる長さ */
-export const BATTLE_CURTAIN = 1;
+/**
+ * カーテンの段階の長さ（秒）。半分まで閉まってチラ見せ → ガシャン！と閉まりきる → 幕の昇格（1 段ごと）
+ * → 隙間から光が漏れて震える最終煽り → 一気に開いてロゴ・文字を見せる。ガセは半分のところで開き直す
+ */
+export const CURTAIN_HALF = 1;
+export const CURTAIN_SLAM = 0.4;
+export const CURTAIN_PROMOTE = 0.8;
+export const CURTAIN_TEASE = 0.9;
+export const CURTAIN_OPEN = 1.2;
+export const CURTAIN_REOPEN = 0.6;
+
+/** カーテンの見せ方の段階。half：半分まで／closed：閉まりきった（昇格もこの間）／tease：最終煽り／open：開く／reopen：ガセで開き直す */
+export type CurtainPhase = 'half' | 'closed' | 'tease' | 'open' | 'reopen';
+
+export interface CurtainStep {
+  /** 溜めの始まりからの時刻（秒） */
+  readonly at: number;
+  readonly phase: CurtainPhase;
+  /** いまの幕（plan.grades の何番目か） */
+  readonly grade: number;
+}
+
+/** カーテンの段階の時間割り（最初の half は 0 秒）。open は開き始め */
+export function curtainStepsOf(plan: CurtainPlan): CurtainStep[] {
+  const steps: CurtainStep[] = [{ at: 0, phase: 'half', grade: 0 }];
+  if (plan.fake) return [...steps, { at: CURTAIN_HALF, phase: 'reopen', grade: 0 }];
+  steps.push({ at: CURTAIN_HALF, phase: 'closed', grade: 0 });
+  const promotes = plan.grades.length - 1;
+  for (let i = 1; i <= promotes; i++)
+    steps.push({ at: CURTAIN_HALF + CURTAIN_SLAM + (i - 1) * CURTAIN_PROMOTE, phase: 'closed', grade: i });
+  const tease = CURTAIN_HALF + CURTAIN_SLAM + promotes * CURTAIN_PROMOTE;
+  steps.push({ at: tease, phase: 'tease', grade: promotes });
+  steps.push({ at: tease + CURTAIN_TEASE, phase: 'open', grade: promotes });
+  return steps;
+}
+
+/** 開き始めるまでの長さ（対決はここから VS に入る） */
+export function curtainOpenAtOf(plan: CurtainPlan): number {
+  return curtainStepsOf(plan).at(-1)?.at ?? 0;
+}
+
+/** カーテンの溜め全体の長さ（ガセは開き直すまで、ほかは開いてロゴを見せ終わるまで） */
+export function curtainDurationOf(plan: CurtainPlan): number {
+  return curtainOpenAtOf(plan) + (plan.fake ? CURTAIN_REOPEN : CURTAIN_OPEN);
+}
+
+/** 誘惑 VS 垢抜け：対峙して押し合う長さ・決着を見せる長さ（その前にカーテンの段階） */
 export const BATTLE_VS = 1.8;
 export const BATTLE_RESULT_SHOW = 1.4;
 
@@ -88,14 +133,15 @@ export function buildupLeadOf(b: Buildup | null): number {
   switch (b.kind) {
     case 'kore':
     case 'blackout':
-    case 'curtain':
       return BUILDUP_DURATION[b.kind];
+    case 'curtain':
+      return b.curtain ? curtainDurationOf(b.curtain) : BUILDUP_DURATION.curtain;
     case 'stepup':
       return STEPUP_STEP * b.level + STEPUP_HOLD;
     case 'freeze':
       return FREEZE_HOLD + FREEZE_FLASH;
     case 'battle':
-      return BATTLE_CURTAIN + BATTLE_VS + BATTLE_RESULT_SHOW;
+      return (b.curtain ? curtainOpenAtOf(b.curtain) : BUILDUP_DURATION.curtain) + BATTLE_VS + BATTLE_RESULT_SHOW;
     case 'push':
     case 'comeback':
       return 0;

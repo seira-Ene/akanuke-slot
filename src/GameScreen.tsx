@@ -6,7 +6,7 @@ import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } fr
 import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
 import { BattleOverlay, type BattlePhase } from './components/BattleOverlay';
-import { BuildupBand, BuildupOverlay, ComebackOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
+import { BuildupBand, BuildupOverlay, ComebackOverlay, CurtainOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
 import { catalogOf, charaArt, cutInArt, logoOf, NO_ART, resultArt, type ArtLibrary } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
@@ -39,6 +39,7 @@ import {
   MONSTER_BUILDUP,
   STEP_LEVELS,
   type Buildup,
+  type CurtainPlan,
   type StepLevel,
 } from './domain/buildup';
 import { CHANCE_AURA } from './domain/chance';
@@ -70,7 +71,11 @@ import {
 import { accidentStory, lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
 import {
-  BATTLE_CURTAIN,
+  curtainDurationOf,
+  curtainOpenAtOf,
+  curtainStepsOf,
+  type CurtainPhase,
+  type CurtainStep,
   BATTLE_VS,
   BUILDUP_DURATION,
   buildupLeadOf,
@@ -147,6 +152,9 @@ interface Show extends SpinShow {
   readonly comebackPhase: 'none' | 'crack' | 'return';
   /** 誘惑 VS 垢抜けの対決の段階（カーテン → 対峙 → 決着。対決でなければ none） */
   readonly battlePhase: BattlePhase | 'none';
+  /** カーテンの段階といまの幕（カーテン・対決の前のカーテンだけ。なければ none） */
+  readonly curtainPhase: CurtainPhase | 'none';
+  readonly curtainGrade: number;
   /** 👑 PREMIUM 確定!! を出している */
   readonly premiumVisible: boolean;
   /** 出している擬似連の帯（0 = なし） */
@@ -235,6 +243,8 @@ function rollingShow(
     pushRevealed: false,
     comebackPhase: 'none',
     battlePhase: buildup?.kind === 'battle' ? 'curtain' : 'none',
+    curtainPhase: buildup?.curtain ? 'half' : 'none',
+    curtainGrade: 0,
     dud: false,
     // 溜めがある回は、溜めが終わってからプレミアム・シャッターを出す
     premiumVisible: presentation.premium && !lead,
@@ -273,6 +283,8 @@ function finalShow(s: Show, panels: number): Show {
     buildupVisible: false,
     comebackPhase: 'none',
     battlePhase: 'none',
+    curtainPhase: 'none',
+    curtainGrade: 0,
     dud: false,
     premiumVisible: false,
     pseudoStep: 0,
@@ -354,7 +366,24 @@ function buildupCueOf(b: Buildup): Cue {
     case 'comeback':
       return 'comeback';
     case 'battle':
-      return 'shutter';
+      return 'curtain';
+  }
+}
+
+/** カーテンの段階ごとの音（半分まで閉まる音は押したときに鳴らす。ガシャン・昇格・最終煽り・開いてロゴ・ガセで開き直す） */
+function curtainCueOf(step: CurtainStep, plan: CurtainPlan, reveal: boolean): Cue | null {
+  switch (step.phase) {
+    case 'half':
+      return 'curtain';
+    case 'closed':
+      if (step.grade === 0) return 'don';
+      return plan.grades[step.grade] === 'rainbow' ? 'step-rainbow' : 'step-red';
+    case 'tease':
+      return 'kyuin';
+    case 'open':
+      return reveal ? 'push-hit' : null;
+    case 'reopen':
+      return 'mission-failure';
   }
 }
 
@@ -436,7 +465,8 @@ export function GameScreen({
   /** 隠しルート「モンスター娘」の全画面（人生を始めた直後だけ。タップ・回すで閉じる） */
   const [monsterIntro, setMonsterIntro] = useState(false);
   /** モンスター娘の全画面の前に閉まるカーテン（もう一度人生を始めたときだけ。タップで全画面へ） */
-  const [monsterCurtain, setMonsterCurtain] = useState(false);
+  /** 次の人生がモンスター娘ルートのときに閉まるカーテンのいまの段階（なければ null） */
+  const [monsterCurtain, setMonsterCurtain] = useState<CurtainStep | null>(null);
 
   function clearTimers() {
     for (const id of timers.current) window.clearTimeout(id);
@@ -444,6 +474,21 @@ export function GameScreen({
   }
 
   /** at 秒後に fn を実行する。0 以下ならすぐ実行する（instant のとき） */
+  /**
+   * カーテンの段階をタイマーで進める（最初の half は呼ぶ側が出す）。reveal：開いたときにロゴ・文字が出るか。
+   * beforeOpen：開く段階は出さない（対決はそこから VS に切り替える）
+   */
+  function runCurtain(plan: CurtainPlan, reveal: boolean, apply: (step: CurtainStep) => void, beforeOpen = false) {
+    for (const step of curtainStepsOf(plan)) {
+      if (step.at === 0 || (beforeOpen && step.phase === 'open')) continue;
+      schedule(step.at, () => {
+        apply(step);
+        const cue = curtainCueOf(step, plan, reveal);
+        if (soundOn && cue !== null) sound.cue(cue);
+      });
+    }
+  }
+
   function schedule(at: number, fn: () => void) {
     if (at <= 0) fn();
     else timers.current.push(window.setTimeout(fn, at * 1000));
@@ -595,7 +640,7 @@ export function GameScreen({
   // BGM の曲：モンスター娘ルートは「👹 隠しルート解放!!」から専用の曲（炎のステージの間は確変アレンジ）。
   // ゴールのリザルトまで続け、アルバムを開いている間と通常のヒロインの人生は通常の曲。
   // ステージは画面に出ているもの（show.stage）で決めるので、確変の曲が結果を先にばらすことはない
-  const bgmTrack: BgmTrack = bgmTrackOf(game, show, album.status === 'closed', monsterCurtain);
+  const bgmTrack: BgmTrack = bgmTrackOf(game, show, album.status === 'closed', monsterCurtain !== null);
   useEffect(() => {
     sound.setBgmTrack(bgmTrack);
   }, [bgmTrack, sound]);
@@ -677,7 +722,7 @@ export function GameScreen({
     // 前の回の演出が残っていれば飛ばして、そのまま次を回す
     clearTimers();
     setMonsterIntro(false);
-    setMonsterCurtain(false);
+    setMonsterCurtain(null);
     skipRequested.current = false;
     setBusy(true);
     setOpError(null);
@@ -730,14 +775,25 @@ export function GameScreen({
         }
       }
       if (buildup?.kind === 'push') armPushIdle();
+      // カーテン：半分 → ガシャン → 昇格 → 最終煽り → 開く（対決は開くところから VS）
+      const curtainPlan = buildup?.curtain;
+      if (curtainPlan !== undefined && buildup !== null) {
+        runCurtain(
+          curtainPlan,
+          buildup.kind === 'curtain' && buildup.reveal !== null,
+          (step) => setShow((s) => s && { ...s, curtainPhase: step.phase, curtainGrade: step.grade }),
+          buildup.kind === 'battle',
+        );
+      }
       // 誘惑 VS 垢抜け：カーテンが開いて対峙 → 決着（勝ち・引き分け・負けは結果で決まっている）
       const battle = buildup?.battle;
       if (battle !== undefined) {
-        schedule(BATTLE_CURTAIN, () => {
-          setShow((s) => s && { ...s, battlePhase: 'vs' });
+        const vsAt = curtainPlan ? curtainOpenAtOf(curtainPlan) : BUILDUP_DURATION.curtain;
+        schedule(vsAt, () => {
+          setShow((s) => s && { ...s, battlePhase: 'vs', curtainPhase: 'none' });
           if (soundOn) sound.cue('vs');
         });
-        schedule(BATTLE_CURTAIN + BATTLE_VS, () => {
+        schedule(vsAt + BATTLE_VS, () => {
           setShow((s) => s && { ...s, battlePhase: 'result' });
           if (soundOn) sound.cue(battle.outcome === 'win' ? 'push-hit' : battle.outcome === 'draw' ? 'step-green' : 'mission-failure');
         });
@@ -886,6 +942,8 @@ export function GameScreen({
               pushLevel: s.pushLevel,
               pushRevealed: s.pushRevealed,
               battlePhase: s.battlePhase,
+              curtainPhase: s.curtainPhase,
+              curtainGrade: s.curtainGrade,
             },
       );
       /** 停止・お祝いの時間割りを組んで、タイマーに入れる（delay は最初のマスが止まり始められるまで） */
@@ -1116,7 +1174,7 @@ export function GameScreen({
   /** モンスター娘のカーテンを閉じて、隠しルートの全画面を出す（カーテンのタップでもすぐ出す） */
   function openMonsterIntro() {
     clearTimers();
-    setMonsterCurtain(false);
+    setMonsterCurtain(null);
     setMonsterIntro(true);
     if (soundOn) sound.cue('monster');
   }
@@ -1138,10 +1196,12 @@ export function GameScreen({
       const monster = isMonster(next.heroine);
       setLogs(monster ? [monsterIntroLog(next.cycle)] : []);
       if (monster && animation === 'full') {
-        // 溜め：カーテンが閉まり「👹 ？？？」が浮かんでから、隠しルートの全画面
-        setMonsterCurtain(true);
+        // 溜め：段階のあるカーテン（金 → 虹へ昇格）が閉まって開き「👹 ？？？」が浮かんでから、隠しルートの全画面
+        const plan = MONSTER_BUILDUP.curtain ?? { grades: ['rainbow'], fake: false };
+        setMonsterCurtain({ at: 0, phase: 'half', grade: 0 });
         if (soundOn) sound.cue('curtain');
-        schedule(BUILDUP_DURATION.curtain, openMonsterIntro);
+        runCurtain(plan, true, (step) => setMonsterCurtain(step));
+        schedule(curtainDurationOf(plan), openMonsterIntro);
       } else {
         setMonsterIntro(monster);
         if (monster && soundOn) sound.cue('monster');
@@ -1226,7 +1286,8 @@ export function GameScreen({
   // 神引きのシェアは、お祝いの時刻を過ぎてから次に回すまで
   const lucky = show?.celebrated ? show.lucky : null;
   // 前兆のオーラ：回しているあいだは消し（その回はチャンスゾーン）、演出が終わったら次の回の前兆を出す
-  const aura = show === null || show.auraVisible ? current.chance : null;
+  // 30 歳のゴールのあとは次の回がないので、前兆のオーラは出さない
+  const aura = !goal && (show === null || show.auraVisible) ? current.chance : null;
   // ミッションのカード：その回の出来事を反映するまでは、回す前のミッションを出す
   const missionState = show !== null && !show.missionSettled ? show.before : current;
   const activeMission = missionState.mission;
@@ -1260,7 +1321,7 @@ export function GameScreen({
       }
       shake={show?.shake ?? false}
       frozen={show?.buildupVisible === true && show.buildup?.kind === 'freeze'}
-      lamp={show?.presentation.lamp ?? false}
+      lamp={!showResult && (show?.presentation.lamp ?? false)}
       overlay={
         <>
           {aura !== null && <ChanceAura level={aura} />}
@@ -1270,7 +1331,18 @@ export function GameScreen({
             <BuildupOverlay buildup={show.buildup} logoUrl={buildupLogoOf(art, show.buildup)} onSkip={skipShow} />
           )}
           {show?.buildup?.kind === 'stepup' && show.buildupVisible && <StepAura level={show.stepLevel} />}
-          {show?.buildup?.kind === 'battle' && show.buildupVisible && show.battlePhase !== 'none' && (
+          {show?.buildup?.curtain && show.buildupVisible && show.curtainPhase !== 'none' && (
+            <CurtainOverlay
+              plan={show.buildup.curtain}
+              phase={show.curtainPhase}
+              grade={show.curtainGrade}
+              text={show.buildup.text}
+              reveal={show.buildup.kind === 'curtain' ? show.buildup.reveal : null}
+              logoUrl={buildupLogoOf(art, show.buildup)}
+              onSkip={skipShow}
+            />
+          )}
+          {show?.buildup?.kind === 'battle' && show.buildupVisible && show.battlePhase !== 'none' && show.battlePhase !== 'curtain' && (
             <BattleOverlay
               buildup={show.buildup}
               phase={show.battlePhase}
@@ -1289,7 +1361,17 @@ export function GameScreen({
             />
           )}
           {show && show.comebackPhase !== 'none' && <ComebackOverlay phase={show.comebackPhase} text={COMEBACK_TEXT} onSkip={skipShow} />}
-          {monsterCurtain && <BuildupOverlay buildup={MONSTER_BUILDUP} logoUrl={null} onSkip={openMonsterIntro} />}
+          {monsterCurtain && MONSTER_BUILDUP.curtain && (
+            <CurtainOverlay
+              plan={MONSTER_BUILDUP.curtain}
+              phase={monsterCurtain.phase}
+              grade={monsterCurtain.grade}
+              text={MONSTER_BUILDUP.text}
+              reveal={MONSTER_BUILDUP.reveal}
+              logoUrl={null}
+              onSkip={openMonsterIntro}
+            />
+          )}
           {show?.premiumVisible && (
             <PremiumOverlay onSkip={skipShow} logo={logoOf(art, 'premium')} superPremium={show.buildup?.kind === 'freeze'} />
           )}
@@ -1478,7 +1560,7 @@ function Shell({
         <StageBackdrop stage={stage} />
         <main
           data-shake={shake ? 'true' : undefined}
-          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 short:gap-2.5 short:pt-2 md:my-3 md:min-h-0 md:gap-3 md:max-w-[30rem] md:px-7 md:pt-7 md:pb-8 lg:my-3 lg:grid lg:h-[calc(100dvh-1.5rem)] lg:max-w-[78rem] lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-3 lg:overflow-hidden lg:px-10 lg:pt-6 lg:pb-5 lg-short:gap-y-2 lg-short:pt-5 lg-short:pb-4 cabinet ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
+          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 short:gap-2.5 short:pt-2 md:my-3 md:min-h-0 md:gap-3 md:max-w-[30rem] md:px-7 md:pt-7 md:pb-8 lg:my-3 lg:grid lg:h-[calc(100dvh-1.5rem)] lg:max-w-[78rem] lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-6 lg:gap-y-3 xl:gap-x-8 lg:overflow-hidden lg:px-8 lg:pt-6 xl:px-10 lg:pb-5 lg-short:gap-y-2 lg-short:pt-5 lg-short:pb-4 cabinet ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
         >
           {/* PC（lg 以上）は 1 画面に収める横広の筐体：上の段にタイトル（左）とボタン（右）、下の段は 2 列（columns）か全幅 */}
           <div className="flex justify-end gap-2 lg:col-start-2 lg:row-start-1 lg:items-center">{toggle}</div>

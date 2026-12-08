@@ -39,7 +39,7 @@ export function StatGrid({ categories, game, show }: Props) {
     <ul
       aria-label="ステータス"
       data-yokoku={flash ?? undefined}
-      className={`-m-1.5 grid grid-cols-3 gap-x-2.5 gap-y-4 rounded-3xl short:gap-y-3 md:gap-x-3 lg:grid-cols-6 lg:gap-x-3 p-1.5 ${flash ? `yokoku-${flash} animate-yokoku motion-reduce:animate-none` : ''}`}
+      className={`-m-1.5 grid grid-cols-3 gap-x-2.5 gap-y-4 rounded-3xl short:gap-y-3 md:gap-x-3 lg:grid-cols-6 lg:gap-x-2 xl:gap-x-3 p-1.5 ${flash ? `yokoku-${flash} animate-yokoku motion-reduce:animate-none` : ''}`}
     >
       {categories.map((c, i) => {
         const rolling = show !== null && (!show.saved || i >= show.stopped);

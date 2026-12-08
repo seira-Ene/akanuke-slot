@@ -1325,6 +1325,9 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     expect(result()).toBeInTheDocument();
     expect(screen.queryByTestId('spin-marks')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '演出スキップ ▶▶' })).not.toBeInTheDocument();
+    // ハートランプ・前兆のオーラも片づける
+    expect(screen.getByTestId('heart-lamp')).not.toHaveAttribute('data-lit');
+    expect(screen.queryByTestId('chance-aura')).not.toBeInTheDocument();
     expect(within(result()).getByRole('button', { name: /もう一度人生を始める/ })).toBeEnabled();
   }, 30_000);
 
@@ -2222,7 +2225,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
 
   it('フリーズ（PREMIUM の一部）：押しても回る音もなく画面が 2 秒止まり、虹の閃光のあと SUPER PREMIUM', async () => {
     const { player, calls } = recordingSound();
-    await setupFull({ buildup: 0.8 }, { rng: premiumFirst(), sound: player });
+    await setupFull({ buildup: 0.6 }, { rng: premiumFirst(), sound: player });
     await click(spinButton());
     expect(buildup()).toHaveAttribute('data-kind', 'freeze');
     expect(document.querySelector('[data-frozen="true"]')).not.toBeNull();
@@ -2245,9 +2248,18 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     await setupFull({ buildup: 0.52 }, { sound: player });
     await click(spinButton());
     const battle = () => screen.queryByTestId('battle');
-    expect(battle()).toHaveAttribute('data-phase', 'curtain');
-    expect(battle()).toHaveTextContent('なにかが始まる…！？');
+    const curtain = () => screen.queryByTestId('curtain');
+    // 先にカーテン（赤）：半分 → ガシャン → 最終煽り → 開くと VS
+    expect(curtain()).toHaveAttribute('data-phase', 'half');
+    expect(curtain()).toHaveTextContent('なにかが始まる…！？');
+    expect(battle()).not.toBeInTheDocument();
     advance(1000);
+    expect(curtain()).toHaveAttribute('data-phase', 'closed');
+    expect(curtain()).toHaveAttribute('data-grade', 'red');
+    advance(400);
+    expect(curtain()).toHaveAttribute('data-phase', 'tease');
+    advance(900); // 2.3 秒：開いて VS
+    expect(curtain()).not.toBeInTheDocument();
     expect(battle()).toHaveAttribute('data-phase', 'vs');
     expect(screen.getByTestId('battle-temptation')).toHaveTextContent('😈');
     // 誘惑と対抗アクションは同じ組（0 歳の 1 組目）
@@ -2272,7 +2284,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   it('誘惑 VS 垢抜けはタップで飛ばせる', async () => {
     await setupFull({ buildup: 0.52 });
     await click(spinButton());
-    advance(1200);
+    advance(2500);
     await click(screen.getByTestId('battle'));
     expect(screen.queryByTestId('battle')).not.toBeInTheDocument();
     expect(stoppedCount()).toBe(6);
@@ -2280,16 +2292,65 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(screen.queryByTestId('battle')).not.toBeInTheDocument();
   });
 
-  it('30 歳のゴールの回は、カーテンが閉まって「30年の集大成が…！」とゴールのロゴ', async () => {
+  it('30 歳のゴールのカーテン：半分 → ガシャン（赤）→ 金・虹へ昇格 → 光が漏れて震える → 開いてゴールのロゴ', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({}, { art: WITH_LOGOS, sound: player });
+    for (let i = 0; i < 14; i++) await click(spinButton());
+    await click(spinButton());
+    const curtain = () => screen.queryByTestId('curtain');
+    expect(curtain()).toHaveAttribute('data-phase', 'half');
+    expect(curtain()).toHaveTextContent('30年の集大成が…！');
+    expect(screen.queryByTestId('buildup-reveal')).not.toBeInTheDocument();
+    advance(1000);
+    expect(curtain()).toHaveAttribute('data-phase', 'closed');
+    expect(curtain()).toHaveAttribute('data-grade', 'red');
+    expect(screen.getByTestId('curtain-grade')).toHaveTextContent('赤カーテン');
+    advance(400);
+    expect(curtain()).toHaveAttribute('data-grade', 'gold');
+    expect(screen.getByTestId('curtain-grade')).toHaveTextContent('金カーテンに昇格!!');
+    advance(800);
+    expect(curtain()).toHaveAttribute('data-grade', 'rainbow');
+    expect(screen.getByTestId('curtain-grade')).toHaveTextContent('虹カーテンに昇格!!');
+    expect(calls).toContain('cue:step-rainbow');
+    advance(800);
+    expect(curtain()).toHaveAttribute('data-phase', 'tease');
+    advance(900);
+    expect(curtain()).toHaveAttribute('data-phase', 'open');
+    expect(within(curtain() ?? document.body).getByRole('img', { name: '30th GOAL!!' })).toHaveAttribute('src', '/art/logo-goal.webp');
+    advance(1200);
+    expect(curtain()).not.toBeInTheDocument();
+  }, 30_000);
+
+  it('ガセのカーテン：半分まで閉まったところで開き直し、何も出ずにリールが止まる', async () => {
+    let i = 0;
+    const cold: Rng = () => (i++ < NEW_GAME_DRAWS ? 0 : 0.5);
+    await setupFull({ buildup: 0.9995 }, { rng: cold, art: WITH_LOGOS });
+    await click(spinButton());
+    const curtain = () => screen.queryByTestId('curtain');
+    expect(curtain()).toHaveAttribute('data-phase', 'half');
+    expect(curtain()).toHaveAttribute('data-fake', 'true');
+    advance(1000);
+    expect(curtain()).toHaveAttribute('data-phase', 'reopen');
+    expect(screen.queryByTestId('curtain-grade')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('buildup-reveal')).not.toBeInTheDocument();
+    advance(600);
+    expect(curtain()).not.toBeInTheDocument();
+    advance(4000);
+    expect(stoppedCount()).toBe(6);
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+  });
+
+  it('カーテンは閉まっている途中でも、タップ・「演出スキップ ▶▶」で飛ばせる', async () => {
     await setupFull({}, { art: WITH_LOGOS });
     for (let i = 0; i < 14; i++) await click(spinButton());
     await click(spinButton());
-    expect(buildup()).toHaveAttribute('data-kind', 'curtain');
-    expect(buildup()).toHaveTextContent('30年の集大成が…！');
-    expect(within(buildup() ?? document.body).getByRole('img', { name: '30th GOAL!!' })).toHaveAttribute('src', '/art/logo-goal.webp');
-    advance(2400);
-    expect(buildup()).not.toBeInTheDocument();
-  });
+    advance(1500);
+    await click(screen.getByTestId('curtain'));
+    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(6);
+    advance(6000);
+    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+  }, 30_000);
 
   it('もう一度人生を始めてモンスター娘ルートになったら、カーテンに「👹 ？？？」が浮かんでから隠しルートの全画面（タップで早送り）', async () => {
     const { player, calls } = recordingSound();
@@ -2299,13 +2360,21 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     for (let k = 0; k < 15; k++) await click(spinButton());
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
     await click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
-    expect(buildup()).toHaveAttribute('data-kind', 'curtain');
-    expect(buildup()).toHaveTextContent('👹 ？？？');
+    const curtain = () => screen.queryByTestId('curtain');
+    expect(curtain()).toHaveAttribute('data-phase', 'half');
     expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
     expect(calls).toContain('cue:curtain');
     expect(calls).not.toContain('cue:monster');
-    advance(2400);
-    expect(buildup()).not.toBeInTheDocument();
+    // 金カーテンで閉まり、虹カーテンへ昇格 → 最終煽り → 開くと「👹 ？？？」
+    advance(1000);
+    expect(curtain()).toHaveAttribute('data-grade', 'gold');
+    advance(400);
+    expect(curtain()).toHaveAttribute('data-grade', 'rainbow');
+    advance(1700);
+    expect(curtain()).toHaveAttribute('data-phase', 'open');
+    expect(curtain()).toHaveTextContent('👹 ？？？');
+    advance(1200);
+    expect(curtain()).not.toBeInTheDocument();
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
     expect(calls).toContain('cue:monster');
   }, 30_000);
@@ -2317,8 +2386,8 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     for (let k = 0; k < 15; k++) await click(spinButton());
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
     await click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
-    await click(screen.getByTestId('buildup'));
-    expect(buildup()).not.toBeInTheDocument();
+    await click(screen.getByTestId('curtain'));
+    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
     advance(3000);
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();

@@ -1,4 +1,15 @@
-import { PUSH_COLORS, STEP_LABELS, type Buildup, type BuildupReveal, type PushColor, type StepLevel } from '../domain/buildup';
+import {
+  CURTAIN_GRADE_LABEL,
+  PUSH_COLORS,
+  STEP_LABELS,
+  type Buildup,
+  type BuildupReveal,
+  type CurtainGrade,
+  type CurtainPlan,
+  type PushColor,
+  type StepLevel,
+} from '../domain/buildup';
+import type { CurtainPhase } from '../effects/timeline';
 
 interface Props {
   buildup: Buildup;
@@ -195,7 +206,6 @@ export function ComebackOverlay({ phase, text, onSkip }: { phase: 'crack' | 'ret
 /**
  * 溜め（予兆）の全画面の演出。
  * - 暗転：真っ暗とスポットライト → 光ってロゴ（ガセは「……」のまま明るく戻る）
- * - カーテン：左右から閉まる → ロゴ・文字が浮かぶ → 開く
  * - フリーズ：何も出さない（画面の後ろを止める）→ 2 秒後に虹の閃光
  * タップで閉じる（演出スキップ）。「これは…？」・ステップアップは BuildupBand、PUSH は PushOverlay
  */
@@ -238,28 +248,123 @@ export function BuildupOverlay({ buildup, logoUrl, onSkip }: Props) {
       </button>
     );
   }
-  if (buildup.kind !== 'curtain') return null;
+  // カーテンは段階があるので CurtainOverlay（GameScreen が段階を進める）
+  return null;
+}
+
+export const CURTAIN_FABRIC: Record<CurtainGrade, string> = {
+  red: 'curtain-panel',
+  gold: 'curtain-gold',
+  rainbow: 'curtain-rainbow',
+};
+const CURTAIN_EDGE: Record<CurtainGrade, string> = {
+  red: 'border-amber-300',
+  gold: 'border-yellow-100',
+  rainbow: 'border-white',
+};
+const PANEL_MOTION: Record<CurtainPhase, readonly [string, string]> = {
+  half: ['animate-curtain-half-l', 'animate-curtain-half-r'],
+  closed: ['animate-curtain-slam-l', 'animate-curtain-slam-r'],
+  tease: ['animate-curtain-tremble', 'animate-curtain-tremble'],
+  open: ['animate-curtain-open-l', 'animate-curtain-open-r'],
+  reopen: ['animate-curtain-reopen-l', 'animate-curtain-reopen-r'],
+};
+
+/**
+ * 段階のあるカーテン：半分まで閉まってチラ見せ（half）→ ガシャン！と閉まりきる（closed。幕の昇格もこの間）
+ * → 隙間から光が漏れて幕が震える最終煽り（tease）→ 一気に開いてロゴ・文字（open）。ガセは半分のところで開き直す（reopen）。
+ * 幕の色は期待度（赤 → 金 → 虹）。段階は GameScreen が時間割りどおりに進める。タップで飛ばせる
+ */
+export function CurtainOverlay({
+  plan,
+  phase,
+  grade,
+  text,
+  reveal,
+  logoUrl,
+  onSkip,
+}: {
+  plan: CurtainPlan;
+  phase: CurtainPhase;
+  /** いまの幕（plan.grades の何番目か） */
+  grade: number;
+  text: string;
+  /** 開いたときに浮かぶロゴ・文字（対決の前のカーテンは null。開くと VS） */
+  reveal: BuildupReveal;
+  logoUrl: string | null;
+  onSkip: () => void;
+}) {
+  const g: CurtainGrade = plan.grades[Math.max(0, Math.min(plan.grades.length - 1, grade))] ?? plan.grades[0];
+  const [motionL, motionR] = PANEL_MOTION[phase];
+  const closed = phase === 'closed' || phase === 'tease';
   return (
     <button
       type="button"
-      data-testid="buildup"
-      data-kind="curtain"
+      data-testid="curtain"
+      data-phase={phase}
+      data-grade={g}
+      data-fake={plan.fake ? 'true' : undefined}
       onClick={onSkip}
       aria-label="カーテン演出（タップで閉じる）"
-      className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden"
+      className={`fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden ${phase === 'closed' && grade === 0 ? 'animate-shake motion-reduce:animate-none' : ''}`}
     >
-      <span
-        aria-hidden="true"
-        className="curtain-panel absolute inset-y-0 left-0 w-1/2 animate-curtain-left border-r-4 border-amber-300 shadow-[8px_0_24px_rgba(0,0,0,0.6)] motion-reduce:hidden"
-      />
-      <span
-        aria-hidden="true"
-        className="curtain-panel absolute inset-y-0 right-0 w-1/2 animate-curtain-right border-l-4 border-amber-300 shadow-[-8px_0_24px_rgba(0,0,0,0.6)] motion-reduce:hidden"
-      />
-      <span className="relative mb-3 animate-curtain-reveal text-base font-extrabold tracking-widest text-amber-100 [text-shadow:0_0_10px_rgba(0,0,0,0.9)] motion-reduce:animate-none">
-        {buildup.text}
-      </span>
-      <Reveal buildup={buildup} logoUrl={logoUrl} className="relative animate-curtain-reveal motion-reduce:animate-none" />
+      {/* 幕（動きは外側、布地は内側。虹の幕は布地が流れるので、動きのアニメーションとぶつけない） */}
+      {(['l', 'r'] as const).map((side) => (
+        <span
+          key={`${side}-${phase}`}
+          aria-hidden="true"
+          className={`absolute inset-y-0 w-1/2 ${side === 'l' ? `left-0 border-r-4 shadow-[8px_0_24px_rgba(0,0,0,0.6)] ${motionL}` : `right-0 border-l-4 shadow-[-8px_0_24px_rgba(0,0,0,0.6)] ${motionR}`} ${CURTAIN_EDGE[g]} motion-reduce:hidden`}
+        >
+          <span className={`absolute inset-0 ${CURTAIN_FABRIC[g]}`} />
+        </span>
+      ))}
+      {/* 昇格の閃光と「金カーテンに昇格!!」 */}
+      {phase === 'closed' && grade > 0 && (
+        <span
+          key={`promote-${grade}`}
+          aria-hidden="true"
+          className="absolute inset-0 animate-curtain-promote bg-white motion-reduce:hidden"
+        />
+      )}
+      {/* 最終煽り：隙間から光が漏れる */}
+      {phase === 'tease' && (
+        <span
+          aria-hidden="true"
+          className="curtain-leak absolute inset-y-0 left-1/2 w-10 -translate-x-1/2 animate-curtain-leak motion-reduce:animate-none"
+        />
+      )}
+
+      {phase !== 'open' && phase !== 'reopen' && (
+        <span className="relative flex max-w-[90vw] flex-col items-center gap-2 px-4 text-center">
+          <span
+            className={`rounded-full bg-black/55 px-4 py-1.5 text-base font-extrabold tracking-widest text-amber-100 [text-shadow:0_0_10px_rgba(0,0,0,0.9)] ${phase === 'tease' ? 'animate-curtain-heartbeat motion-reduce:animate-none' : ''}`}
+          >
+            {phase === 'tease' ? '……！！' : text}
+          </span>
+          {closed && (
+            <span
+              key={`label-${grade}`}
+              data-testid="curtain-grade"
+              className={`animate-curtain-pop rounded-full px-4 py-1 text-sm font-extrabold shadow motion-reduce:animate-none ${
+                g === 'rainbow'
+                  ? 'step-text-rainbow bg-black/60 text-white'
+                  : g === 'gold'
+                    ? 'bg-gradient-to-b from-yellow-100 to-amber-400 text-amber-900'
+                    : 'bg-rose-950/80 text-rose-100 ring-1 ring-rose-300/50'
+              }`}
+            >
+              {grade > 0 ? `${CURTAIN_GRADE_LABEL[g]}に昇格!!` : CURTAIN_GRADE_LABEL[g]}
+            </span>
+          )}
+        </span>
+      )}
+      {/* 開いたら、後ろの画面を暗くしてロゴ・文字を読みやすく */}
+      {phase === 'open' && reveal !== null && (
+        <span aria-hidden="true" className="absolute inset-0 animate-curtain-promote bg-black/60 [animation-direction:reverse]" />
+      )}
+      {phase === 'open' && (
+        <Reveal buildup={{ reveal }} logoUrl={logoUrl} className="relative animate-curtain-pop motion-reduce:animate-none" />
+      )}
     </button>
   );
 }

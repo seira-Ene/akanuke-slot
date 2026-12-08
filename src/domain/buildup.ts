@@ -9,7 +9,8 @@ import { STAT_IDS, type GameState, type Rng } from './types';
  * 結果（spin）を見てから、演出の乱数（effectRng）で選ぶ（先に結果、あとから演出。結果には影響しない）。
  * - kore：「これは…？」のような文字が画面の下のほうに差し込まれる（画面は止めない）
  * - blackout：急に暗転してスポットライト。一瞬の無音のあと、ロゴが光って出る（ガセは何も出ずに明るく戻る）
- * - curtain：劇場のカーテンが左右から「ザッ！」と閉まり、ロゴや文字が浮かび上がって、開くと結果へ
+ * - curtain：劇場のカーテン。半分まで閉まってチラ見せ（予兆）→ ガシャン！と完全に閉まる（本閉鎖）→ 幕の色が昇格（赤 → 金 → 虹）
+ *   → 隙間から光が漏れて幕が震える（最終煽り）→ 一気に開いてロゴ・文字。半分で開き直すガセもある（CurtainPlan）
  * - stepup：ステップアップ予告。オーラが 青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」→ 虹「鉄板!!」と昇格する
  * - push：画面の真ん中に「PUSH!!」のデカボタン。押すたびに枠が 白 → 青 → 緑 → 赤 → 虹 と昇格し、最後にロゴが飛び出す
  * - freeze：PREMIUM 専用。押してもリールも画面も動かない完全硬直のあと、虹の閃光で SUPER PREMIUM
@@ -99,7 +100,73 @@ export interface Buildup {
   readonly level: number;
   /** 誘惑 VS 垢抜けの対決（battle だけ） */
   readonly battle?: Battle;
+  /** カーテンの段階（curtain と、対決の前に閉まる battle だけ） */
+  readonly curtain?: CurtainPlan;
 }
+
+/**
+ * カーテンの幕のランク（期待度）。red：深紅のベルベット（チャンス・対決）／gold：黄金と刺繍（大当たり以上）／
+ * rainbow：虹のオーロラ（PREMIUM・確変突入・30 歳のゴール・モンスター娘ルート＝確定）
+ */
+export type CurtainGrade = 'red' | 'gold' | 'rainbow';
+export const CURTAIN_GRADES: readonly CurtainGrade[] = ['red', 'gold', 'rainbow'];
+export const CURTAIN_GRADE_LABEL: Readonly<Record<CurtainGrade, string>> = { red: '赤カーテン', gold: '金カーテン', rainbow: '虹カーテン' };
+
+/**
+ * カーテンの段階。grades：閉まったときの幕から、昇格して最後に届く幕まで（例：['red', 'gold'] は「赤 → 金へ昇格！」）。
+ * fake：半分まで閉まったところで開き直すガセ（何も出ない。小当たり・何もない回だけ）
+ */
+export interface CurtainPlan {
+  readonly grades: readonly [CurtainGrade, ...CurtainGrade[]];
+  readonly fake: boolean;
+}
+
+/**
+ * カーテンの幕の抽選表（熱さごと。乱数で上から順に選ぶ）。最後に届く幕はうそをつかない：
+ * 金は大当たり以上、虹は PREMIUM・確変突入・30 歳のゴールだけ。小当たり・何もない回のカーテンは半分で開き直すガセ
+ */
+type CurtainRow = readonly [rate: number, grades: readonly [CurtainGrade, ...CurtainGrade[]]];
+export const CURTAIN_TABLE: Readonly<Record<BuildupHeat, readonly CurtainRow[]>> = {
+  premium: [
+    [0.3, ['red', 'gold', 'rainbow']],
+    [0.3, ['gold', 'rainbow']],
+    [0.4, ['rainbow']],
+  ],
+  goal: [
+    [0.35, ['red', 'gold', 'rainbow']],
+    [0.4, ['gold', 'rainbow']],
+    [0.25, ['rainbow']],
+  ],
+  kakuhen: [
+    [0.3, ['red', 'gold', 'rainbow']],
+    [0.4, ['gold', 'rainbow']],
+    [0.3, ['rainbow']],
+  ],
+  jackpot: [
+    [0.5, ['red', 'gold']],
+    [0.5, ['gold']],
+  ],
+  small: [[1, ['red']]],
+  cold: [[1, ['red']]],
+};
+/** 対決の前に閉まるカーテン（赤が中心。金・虹なら勝ち確定） */
+export const BATTLE_CURTAIN_TABLE: Readonly<Record<BuildupHeat, readonly CurtainRow[]>> = {
+  premium: [[1, ['rainbow']]],
+  goal: [[1, ['gold']]],
+  kakuhen: [
+    [0.35, ['red']],
+    [0.2, ['red', 'gold']],
+    [0.2, ['gold', 'rainbow']],
+    [0.25, ['rainbow']],
+  ],
+  jackpot: [
+    [0.6, ['red']],
+    [0.2, ['red', 'gold']],
+    [0.2, ['gold']],
+  ],
+  small: [[1, ['red']]],
+  cold: [[1, ['red']]],
+};
 
 /** その回の熱さ（強い順）。premium：PREMIUM／goal：30 歳のゴール／kakuhen：確変突入／jackpot：大当たりのカットイン／small：小当たり／cold：それ以外 */
 export type BuildupHeat = 'premium' | 'goal' | 'kakuhen' | 'jackpot' | 'small' | 'cold';
@@ -152,12 +219,12 @@ export function heatOf(h: HeatInput): BuildupHeat {
  * ゴールの回を除くと、画面全体を覆う回は溜めで約 2.3 ポイント増える
  */
 export const BUILDUP_TABLE: Readonly<Record<BuildupHeat, Readonly<Partial<Record<BuildupKind, number>>>>> = {
-  premium: { freeze: 0.3, blackout: 0.7 },
+  premium: { curtain: 0.2, freeze: 0.3, blackout: 0.5 },
   goal: { curtain: 1 },
   kakuhen: { curtain: 0.25, battle: 0.1, push: 0.15, comeback: 0.1, stepup: 0.25, kore: 0.15 },
-  jackpot: { blackout: 0.08, battle: 0.06, push: 0.07, comeback: 0.06, stepup: 0.12, kore: 0.11 },
-  small: { battle: 0.02, stepup: 0.04, kore: 0.06 },
-  cold: { blackout: 0.01, battle: 0.005, stepup: 0.03, kore: 0.03 },
+  jackpot: { curtain: 0.03, blackout: 0.05, battle: 0.06, push: 0.07, comeback: 0.06, stepup: 0.12, kore: 0.11 },
+  small: { curtain: 0.006, battle: 0.02, stepup: 0.04, kore: 0.054 },
+  cold: { curtain: 0.001, blackout: 0.01, battle: 0.005, stepup: 0.03, kore: 0.029 },
 };
 
 /** 抽選で当たりを見る順（上の表の合計を 1 から下へ積み上げる） */
@@ -196,6 +263,7 @@ export const MONSTER_BUILDUP: Buildup = {
   text: 'なにかが始まる…！？',
   reveal: { title: '👹 ？？？', sub: '封印が…とける…！' },
   level: 0,
+  curtain: { grades: ['gold', 'rainbow'], fake: false },
 };
 
 /** 逆転復活の文字 */
@@ -218,7 +286,25 @@ export function buildupOf(h: HeatInput, rng: Rng, comebackOk = true): Buildup | 
   if (picked === null) return null;
   const kind = picked === 'comeback' && !comebackOk ? 'kore' : picked;
   const base = { kind, text: textOf(kind, heat, rText), reveal: revealOf(kind, heat), level: levelOf(kind, heat, rLevel) };
-  return kind === 'battle' ? { ...base, battle: battleOf(heat, h.age ?? 0, rText) } : base;
+  if (kind === 'battle')
+    return { ...base, battle: battleOf(heat, h.age ?? 0, rText), curtain: curtainOf(BATTLE_CURTAIN_TABLE[heat], false, rLevel) };
+  if (kind === 'curtain') {
+    // 小当たり・何もない回のカーテンは半分で開き直すガセ
+    const fake = heat === 'small' || heat === 'cold';
+    return { ...base, curtain: curtainOf(CURTAIN_TABLE[heat], fake, rLevel) };
+  }
+  return base;
+}
+
+/** カーテンの幕の段階を表から選ぶ（r が小さいほど上の行） */
+function curtainOf(rows: readonly CurtainRow[], fake: boolean, r: number): CurtainPlan {
+  let total = 0;
+  for (const [rate, grades] of rows) {
+    total += rate;
+    if (r < total) return { grades, fake };
+  }
+  const last = rows.at(-1);
+  return { grades: last ? last[1] : ['red'], fake };
 }
 
 /** 対決の結末と文字（勝つのは大当たり・確変突入だけ。小当たりは引き分け、ほかは負け） */

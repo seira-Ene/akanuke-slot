@@ -19,7 +19,7 @@ export function HeartLamp({ lit }: Props) {
       {lit && (
         <span
           aria-hidden="true"
-          className="absolute top-full left-1/2 mt-0.5 -translate-x-1/2 animate-pop rounded-full bg-gradient-to-r from-pink-400 via-amber-300 to-violet-400 px-1.5 text-[10px] font-extrabold whitespace-nowrap text-white shadow"
+          className="absolute top-1/2 left-full ml-1 -translate-y-1/2 animate-pop rounded-full bg-gradient-to-r from-pink-400 via-amber-300 to-violet-400 px-1.5 text-[10px] font-extrabold whitespace-nowrap text-white shadow"
         >
           キュイン！✨
         </span>

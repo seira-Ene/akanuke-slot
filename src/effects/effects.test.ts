@@ -3,7 +3,18 @@ import { revealDelay, STOP_INTERVAL, STOP_LEAD, stopTime, WHIRR_DURATION } from 
 import { CONFETTI_COLORS, confettiPieces } from './confetti';
 import type { Buildup } from '../domain/buildup';
 import {
+  BATTLE_RESULT_SHOW,
+  BATTLE_VS,
   BUILDUP_DURATION,
+  CURTAIN_HALF,
+  CURTAIN_OPEN,
+  CURTAIN_PROMOTE,
+  CURTAIN_REOPEN,
+  CURTAIN_SLAM,
+  CURTAIN_TEASE,
+  curtainDurationOf,
+  curtainOpenAtOf,
+  curtainStepsOf,
   buildupLeadOf,
   COMEBACK_CRACK,
   COMEBACK_PAUSE,
@@ -269,5 +280,46 @@ describe('confettiPieces（紙吹雪の配置）', () => {
       expect(p.delay + p.duration).toBeLessThanOrEqual(CONFETTI_DURATION + 0.5);
       expect(CONFETTI_COLORS).toContain(p.color);
     }
+  });
+});
+
+describe('段階のあるカーテンの時間割り', () => {
+  it('半分まで → ガシャン → 昇格（1 段ごと）→ 最終煽り → 開く。昇格がなければ閉まってすぐ最終煽り', () => {
+    expect(curtainStepsOf({ grades: ['red'], fake: false })).toEqual([
+      { at: 0, phase: 'half', grade: 0 },
+      { at: CURTAIN_HALF, phase: 'closed', grade: 0 },
+      { at: CURTAIN_HALF + CURTAIN_SLAM, phase: 'tease', grade: 0 },
+      { at: CURTAIN_HALF + CURTAIN_SLAM + CURTAIN_TEASE, phase: 'open', grade: 0 },
+    ]);
+    const steps = curtainStepsOf({ grades: ['red', 'gold', 'rainbow'], fake: false });
+    expect(steps.map((s) => [s.phase, s.grade])).toEqual([
+      ['half', 0],
+      ['closed', 0],
+      ['closed', 1],
+      ['closed', 2],
+      ['tease', 2],
+      ['open', 2],
+    ]);
+    // 時刻は増えていく
+    for (let i = 1; i < steps.length; i++) expect(steps[i]?.at ?? 0).toBeGreaterThan(steps[i - 1]?.at ?? 0);
+    expect(curtainDurationOf({ grades: ['red', 'gold', 'rainbow'], fake: false })).toBeCloseTo(
+      CURTAIN_HALF + CURTAIN_SLAM + 2 * CURTAIN_PROMOTE + CURTAIN_TEASE + CURTAIN_OPEN,
+    );
+  });
+
+  it('ガセは半分まで閉まったところで開き直す（閉まりきらない）', () => {
+    const fake = { grades: ['red'], fake: true } as const;
+    expect(curtainStepsOf(fake)).toEqual([
+      { at: 0, phase: 'half', grade: 0 },
+      { at: CURTAIN_HALF, phase: 'reopen', grade: 0 },
+    ]);
+    expect(curtainDurationOf(fake)).toBeCloseTo(CURTAIN_HALF + CURTAIN_REOPEN);
+  });
+
+  it('溜めの長さ：カーテンは段階の合計、対決は開き始めてから VS と決着', () => {
+    const plan = { grades: ['red', 'gold'], fake: false } as const;
+    const base = { text: '', reveal: null, level: 0, curtain: plan } as const;
+    expect(buildupLeadOf({ ...base, kind: 'curtain' })).toBeCloseTo(curtainDurationOf(plan));
+    expect(buildupLeadOf({ ...base, kind: 'battle' })).toBeCloseTo(curtainOpenAtOf(plan) + BATTLE_VS + BATTLE_RESULT_SHOW);
   });
 });

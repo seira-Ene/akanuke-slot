@@ -82,11 +82,12 @@ describe('溜めの抽選表', () => {
       text: '30年の集大成が…！',
       reveal: { logo: 'goal' },
       level: 0,
+      curtain: { grades: ['red', 'gold', 'rainbow'], fake: false },
     });
   });
 
   it('PREMIUM の一部はフリーズ（完全硬直のあと SUPER PREMIUM）', () => {
-    expect(buildupOf({ ...COLD, premium: true }, sequenceRng([0.8, 0, 0]))).toEqual({ kind: 'freeze', text: '', reveal: null, level: 0 });
+    expect(buildupOf({ ...COLD, premium: true }, sequenceRng([0.6, 0, 0]))).toEqual({ kind: 'freeze', text: '', reveal: null, level: 0 });
   });
 
   it('確変突入：カーテン「SUPER KAKUHEN」・PUSH（虹まで）・逆転復活・ステップアップ・「これは…？」', () => {
@@ -95,6 +96,7 @@ describe('溜めの抽選表', () => {
       text: 'なにかが始まる…！？',
       reveal: KAKUHEN_REVEAL,
       level: 0,
+      curtain: { grades: ['red', 'gold', 'rainbow'], fake: false },
     });
     expect(buildupOf(KAKUHEN, sequenceRng([0.65, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: KAKUHEN_REVEAL, level: 4 });
     expect(buildupOf(KAKUHEN, sequenceRng([0.52, 0, 0]))).toEqual({ kind: 'comeback', text: COMEBACK_TEXT, reveal: null, level: 0 });
@@ -118,13 +120,14 @@ describe('溜めの抽選表', () => {
       reveal: { logo: 'jackpot' },
       level: 0,
       battle: { outcome: 'win', ...BATTLE_LINES.teen[0] },
+      curtain: { grades: ['red'], fake: false },
     });
     expect(buildupOf({ ...KAKUHEN, age: 24 }, sequenceRng([0.05, 0.99, 0]))).toMatchObject({
       kind: 'battle',
       reveal: KAKUHEN_REVEAL,
       battle: { outcome: 'win', ...BATTLE_LINES.adult[2] },
     });
-    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.89, 0, 0]))).toMatchObject({
+    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.88, 0, 0]))).toMatchObject({
       kind: 'battle',
       reveal: null,
       battle: { outcome: 'draw', ...BATTLE_LINES.child[0] },
@@ -197,6 +200,7 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
   let redOrMore = 0;
   let redHot = 0;
   let fullBefore = 0;
+  const curtains = { red: 0, gold: 0, rainbow: 0, fake: 0, promoted: 0 };
   let fullNow = 0;
   const N = 100_000;
   let state = newGame(game);
@@ -218,7 +222,21 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     if (r !== null && 'title' in r && kakuhenEventOf(before, after)?.kind !== 'enter')
       violations.push(`${i}: 突入でないのに SUPER KAKUHEN`);
     if (h.premium !== p.premium) violations.push(`${i}: PREMIUM の判定が演出とずれている`);
-    if (p.premium && b?.kind !== 'blackout' && b?.kind !== 'freeze') violations.push(`${i}: PREMIUM なのに暗転・フリーズがない`);
+    if (p.premium && b?.kind !== 'blackout' && b?.kind !== 'freeze' && b?.kind !== 'curtain')
+      violations.push(`${i}: PREMIUM なのに暗転・フリーズ・カーテンがない`);
+    // カーテンの幕はうそをつかない：金が出たら大当たり以上、虹が出たら PREMIUM・確変突入・ゴール。ガセは小当たり・何もない回だけ
+    if (b?.curtain) {
+      curtains[b.curtain.fake ? 'fake' : (b.curtain.grades.at(-1) ?? 'red')]++;
+      if (b.curtain.grades.length > 1) curtains.promoted++;
+      if (b.curtain.grades.includes('gold') && !hot) violations.push(`${i}: 大当たりでないのに金カーテン`);
+      if (b.curtain.grades.includes('rainbow') && !(h.premium || h.kakuhenEnter || h.goal))
+        violations.push(`${i}: 確定でないのに虹カーテン`);
+      if (b.curtain.fake && hot) violations.push(`${i}: 大当たりなのにガセのカーテン`);
+      if (!b.curtain.fake && b.kind === 'curtain' && !hot) violations.push(`${i}: 大当たりでないのにカーテンが閉まりきる`);
+      if (b.kind === 'battle' && b.curtain.grades.some((g) => g !== 'red') && b.battle?.outcome !== 'win')
+        violations.push(`${i}: 勝たないのに金・虹の対決カーテン`);
+    }
+    if ((b?.kind === 'curtain' || b?.kind === 'battle') && b.curtain === undefined) violations.push(`${i}: カーテンの段階がない`);
     if (b?.kind === 'freeze' && !p.premium) violations.push(`${i}: PREMIUM でないのにフリーズ`);
     if (h.goal && !p.premium && b?.kind !== 'curtain') violations.push(`${i}: ゴールなのにカーテンがない`);
     if (b?.kind === 'stepup' && b.level === 4 && !(h.premium || h.kakuhenEnter)) violations.push(`${i}: 確定でないのに虹のオーラ`);
@@ -258,6 +276,14 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     expect(any).toBeLessThan(0.28);
     expect(gase / N).toBeGreaterThan(0.01);
     expect(gase / N).toBeLessThan(0.04);
+  });
+
+  it('カーテンは赤・金・虹の幕と昇格、半分で開き直すガセがどれも出る', () => {
+    expect(curtains.red).toBeGreaterThan(0);
+    expect(curtains.gold).toBeGreaterThan(0);
+    expect(curtains.rainbow).toBeGreaterThan(0);
+    expect(curtains.fake).toBeGreaterThan(0);
+    expect(curtains.promoted).toBeGreaterThan(0);
   });
 
   it('誘惑 VS 垢抜けは、勝ち・引き分け・負けがどれも出て、勝ちがいちばん多い', () => {

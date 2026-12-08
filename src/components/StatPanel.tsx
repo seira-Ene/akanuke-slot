@@ -100,7 +100,7 @@ export function StatPanel({
               : 'bg-night-900'
         }`}
       >
-        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-ink-soft lg:text-xs">
+        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-ink-soft xl:text-xs">
           <span aria-hidden="true">{category.emoji}</span>
           <span className="truncate">{category.name}</span>
         </div>
@@ -141,11 +141,11 @@ export function StatPanel({
             <span
               key={fresh ? 'fresh' : 'stale'}
               data-testid="gain"
-              className={`inline-flex min-w-16 flex-col items-center rounded-2xl px-2.5 pt-1 pb-0.5 leading-none font-extrabold lg:min-w-24 lg:px-3 lg:pt-1.5 lg:pb-1 ${RARITY_STYLE[gain.rarity]} ${
+              className={`inline-flex min-w-16 flex-col items-center rounded-2xl px-2.5 pt-1 pb-0.5 leading-none font-extrabold max-w-full lg:min-w-20 lg:px-2 xl:min-w-24 xl:px-3 lg:pt-1.5 lg:pb-1 ${RARITY_STYLE[gain.rarity]} ${
                 fresh ? 'animate-pop' : 'opacity-70'
               }`}
             >
-              <span className="text-[26px] tabular-nums short:text-[22px] lg:text-[40px] lg-short:text-4xl lg-tiny:text-[28px]">
+              <span className="text-[26px] tabular-nums short:text-[22px] lg:text-[32px] xl:text-[40px] lg-short:text-[32px] lg-tiny:text-[28px]">
                 {hidden ? '+??' : formatDelta(gain.delta)}
               </span>
               <span className="mt-0.5 text-[9px] tracking-wider lg:text-[10px]">{RARITY_LABEL[gain.rarity]}</span>
