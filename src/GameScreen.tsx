@@ -1359,17 +1359,6 @@ export function GameScreen({
         )}
       </div>
 
-      {activeMission && (
-        <MissionCard
-          text={missionText(activeMission, nameOf(missionState.weak))}
-          turnsLeft={missionTurnsLeft(activeMission, missionState.turn)}
-          progress={missionProgressText(activeMission, missionState)}
-        />
-      )}
-      {aura !== null && !goal && (
-        <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-300">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
-      )}
-
       {result ? (
         <ResultCard
           result={result}
@@ -1395,6 +1384,18 @@ export function GameScreen({
           </button>
         )}
       </div>
+
+      {/* 「回す」をスクロールなしで押せるよう、ミッションのカードと前兆の案内は「回す」の下に置く */}
+      {activeMission && (
+        <MissionCard
+          text={missionText(activeMission, nameOf(missionState.weak))}
+          turnsLeft={missionTurnsLeft(activeMission, missionState.turn)}
+          progress={missionProgressText(activeMission, missionState)}
+        />
+      )}
+      {aura !== null && !goal && (
+        <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-300">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
+      )}
 
       <SummaryBar
         total={shownSummary.total}
@@ -1439,13 +1440,15 @@ function Shell({ children, stage = 'cradle', toggle, shake = false, lamp = false
         <StageBackdrop stage={stage} />
         <main
           data-shake={shake ? 'true' : undefined}
-          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
+          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 short:gap-2.5 short:pt-2 md:my-8 md:min-h-0 md:max-w-[30rem] md:px-7 md:pt-7 md:pb-8 cabinet ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
         >
           <div className="flex justify-end gap-2">{toggle}</div>
           <header className="-mt-2 text-center">
-            <p className="text-xs font-extrabold tracking-wider text-pink-300">0歳から30歳まで、垢抜け人生シミュレーション</p>
+            <p className="text-xs font-extrabold tracking-wider text-pink-300 short:text-[10px]">
+              0歳から30歳まで、垢抜け人生シミュレーション
+            </p>
             <div className="flex items-center justify-center gap-2">
-              <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent">
+              <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent short:text-2xl md:text-4xl">
                 垢抜けスロット
               </h1>
               <HeartLamp lit={lamp} />

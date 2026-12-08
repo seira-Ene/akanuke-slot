@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* 縦が短いスマホ（iPhone SE など）：余白と文字を詰めて、「回す」までスクロールなしで見せる */
+@custom-variant short (@media (max-width: 767px) and (max-height: 760px));
+
 @theme {
   --font-sans: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
   --color-plum-500: #8a6a7a;
@@ -865,6 +868,48 @@ body {
 }
 
 /* シャッターの板（ゴールド × マゼンタの金属の板） */
+/*
+ * アーケード筐体（タブレット・PC）：画面の真ん中に引き締めて、ふちを光らせる。
+ * 上下にランプが並ぶ（スマホでは使わない）
+ */
+@media (min-width: 768px) {
+  .cabinet {
+    position: relative;
+    border-radius: 36px;
+    background: linear-gradient(180deg, rgba(14, 11, 26, 0.82), rgba(14, 11, 26, 0.92));
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0.12),
+      0 0 0 8px rgba(30, 16, 48, 0.9),
+      0 0 0 10px rgba(244, 114, 182, 0.55),
+      0 0 48px 12px rgba(236, 72, 153, 0.35),
+      0 30px 80px rgba(0, 0, 0, 0.6);
+  }
+  .cabinet::before,
+  .cabinet::after {
+    content: '';
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    height: 6px;
+    border-radius: 999px;
+    background: radial-gradient(circle, #fde68a 0 2px, transparent 2.5px) 0 50% / 16px 6px repeat-x;
+    filter: drop-shadow(0 0 4px rgba(253, 230, 138, 0.9));
+    animation: cabinet-lamps 1.2s steps(2) infinite;
+    pointer-events: none;
+  }
+  .cabinet::before {
+    top: 8px;
+  }
+  .cabinet::after {
+    bottom: 8px;
+  }
+  @keyframes cabinet-lamps {
+    50% {
+      background-position: 8px 50%;
+    }
+  }
+}
+
 /* 溜めの劇場カーテン：深紅のベルベットのひだと、金のふさ */
 .curtain-panel {
   background:

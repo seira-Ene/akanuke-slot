@@ -92,7 +92,7 @@ export function StatPanel({
         />
       )}
       <div
-        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
+        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 short:pt-2.5 short:pb-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
           glow === 'gold'
             ? 'bg-gradient-to-b from-amber-400/30 to-night-900'
             : glow === 'bad'
@@ -138,7 +138,7 @@ export function StatPanel({
             key={rankUp ? `up-${rank}` : rank}
             data-testid="rank"
             aria-label={`ランク${rank}`}
-            className={`inline-block text-3xl leading-none font-extrabold ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
+            className={`inline-block text-3xl leading-none font-extrabold short:text-2xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
           >
             {rank}
           </span>

@@ -2253,3 +2253,14 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
   }, 30_000);
 });
+
+describe('画面の並び（スマホでスクロールせずに「回す」を押せる）', () => {
+  it('「回す」は 6 マスのすぐ下にあり、特別ミッションのカードはその下', async () => {
+    const { user } = await setup();
+    await spinTimes(user, 3);
+    const card = screen.getByTestId('mission-card');
+    const grid = screen.getByRole('list', { name: 'ステータス' });
+    expect(grid.compareDocumentPosition(spinButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(spinButton().compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
