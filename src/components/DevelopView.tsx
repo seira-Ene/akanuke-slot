@@ -23,8 +23,6 @@ const BACKGROUND: Record<DevelopKind, string> = {
   premium:
     'bg-[radial-gradient(circle_at_50%_35%,rgba(253,230,138,0.45),transparent_55%),linear-gradient(160deg,#3b0764,#831843_55%,#1e1b4b)]',
   hot: 'bg-[radial-gradient(circle_at_50%_35%,rgba(251,146,60,0.5),transparent_55%),linear-gradient(160deg,#450a0a,#9f1239_55%,#1c0a0a)]',
-  mission:
-    'bg-[radial-gradient(circle_at_50%_35%,rgba(125,211,252,0.4),transparent_55%),linear-gradient(160deg,#0c1445,#4c1d95_55%,#0e0b1a)]',
 };
 
 const TILE: Record<Rarity, string> = {

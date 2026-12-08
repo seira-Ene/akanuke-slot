@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../test/helpers';
-import { GOAL_TURN } from './life';
+import { debutOf, GOAL_TURN } from './life';
 import { newGame, spin } from './game';
 import { hasPromotion, NO_PRESENTATION, presentationOf, type Presentation } from './presentation';
 import {
-  curtainOf,
+  debutStageOf,
   developFinish,
   developOf,
+  fullScreenOf,
   lifeStageIdOf,
   stageLabel,
   stageOf,
+  shutterOf,
   STAGES,
   withDevelop,
   type DevelopKind,
@@ -51,10 +53,10 @@ describe('ステージ', () => {
     expect(new Set(names).size).toBe(7);
   });
 
-  it('光のカーテンは年代の節目（6・12・16・18・22 歳）を迎えた回だけ。30 歳のゴールでは出さない', () => {
+  it('デビュー帯は年代の節目（6・12・16・18・22 歳）を迎えた回だけ。30 歳のゴールでは出さない', () => {
     const curtains: [number, StageId][] = [];
     for (let t = 1; t <= GOAL_TURN; t++) {
-      const to = curtainOf(t - 1, t);
+      const to = debutStageOf(t - 1, t);
       if (to !== null) curtains.push([t * 2, to]);
     }
     expect(curtains).toEqual([
@@ -64,6 +66,13 @@ describe('ステージ', () => {
       [18, 'campus'],
       [22, 'city'],
     ]);
+  });
+
+  it('シャッターは赤オーラ（いちばん強い前兆）のチャンスゾーンだけ。PREMIUM の回は出さない', () => {
+    expect(shutterOf(4, false)).toBe(true);
+    expect(shutterOf(4, true)).toBe(false);
+    for (const level of [1, 2, 3] as const) expect(shutterOf(level, false)).toBe(false);
+    expect(shutterOf(null, false)).toBe(false);
   });
 });
 
@@ -75,12 +84,11 @@ describe('発展ビュー', () => {
   const x3: Presentation = { ...NO_PRESENTATION, pseudo: 3 };
   const x2: Presentation = { ...NO_PRESENTATION, pseudo: 2 };
 
-  it('優先順位は 確定ステージ ＞ 激アツ発展 ＞ ミッション決着', () => {
-    expect(developOf(premium, 'success')).toBe('premium');
-    expect(developOf(x3, 'failure')).toBe('hot');
-    expect(developOf(x2, 'success')).toBe('mission');
-    expect(developOf(x2, null)).toBeNull();
-    expect(developOf(NO_PRESENTATION, null)).toBeNull();
+  it('優先順位は 確定ステージ ＞ 激アツ発展。それ以外（ミッションの決着を含む）は発展ビューにしない', () => {
+    expect(developOf({ ...premium, pseudo: 3 })).toBe('premium');
+    expect(developOf(x3)).toBe('hot');
+    expect(developOf(x2)).toBeNull();
+    expect(developOf(NO_PRESENTATION)).toBeNull();
   });
 
   it('発展ビューの回は後告知（化けるマス）を使わない。ビューのない回はそのまま', () => {
@@ -89,20 +97,21 @@ describe('発展ビュー', () => {
     expect(withDevelop(disguised, null)).toBe(disguised);
   });
 
-  it('決めの文字：確定!!／虹の数／ゴールドの数／ミッションの成否', () => {
-    expect(developFinish('premium', gainsOf([]), null, 0)).toBe('確定!!');
-    expect(developFinish('hot', gainsOf(['rainbow', 'gold', 'rainbow', 'rainbow']), null, 0)).toBe('虹×3!!');
-    expect(developFinish('hot', gainsOf(['gold', 'gold', 'normal', 'gold']), null, 0)).toBe('GOLD×3 ラッシュ!');
-    expect(developFinish('mission', gainsOf([]), 'success', 15)).toBe('🎉 達成!! 全ステータス +15');
-    expect(developFinish('mission', gainsOf([]), 'failure', 0)).toBe('ミッション失敗…');
+  it('決めの文字：確定!!／虹の数／ゴールドの数', () => {
+    expect(developFinish('premium', gainsOf([]))).toBe('確定!!');
+    expect(developFinish('hot', gainsOf(['rainbow', 'gold', 'rainbow', 'rainbow']))).toBe('虹×3!!');
+    expect(developFinish('hot', gainsOf(['gold', 'gold', 'normal', 'gold']))).toBe('GOLD×3 ラッシュ!');
   });
 
   describe('10 万回の抽選で、発展ビューは条件どおりにしか出ない（うそをつかない）', () => {
     const game = seededRng(20261224);
     const effect = seededRng(7);
-    const counts: Record<DevelopKind | 'none', number> = { premium: 0, hot: 0, mission: 0, none: 0 };
+    const counts: Record<DevelopKind | 'none', number> = { premium: 0, hot: 0, none: 0 };
     const violations: string[] = [];
     let hotWithoutWin = 0;
+    // 画面全体が切り替わる回：第 7 週（ゾーンのシャッター・節目のカーテン・ミッション決着のビューも）と、今
+    let fullBefore = 0;
+    let fullNow = 0;
     let state = newGame(game);
     for (let i = 0; i < 100_000; i++) {
       if (state.turn >= GOAL_TURN) state = newGame(game, state.cycle + 1);
@@ -111,14 +120,25 @@ describe('発展ビュー', () => {
       const last = after.lastSpin;
       if (last === null) throw new Error('スピンの記録がありません');
       const raw = presentationOf(before, after, effect);
-      const kind = developOf(raw, last.missionResult);
+      const kind = developOf(raw);
       counts[kind ?? 'none']++;
       const p = withDevelop(raw, kind);
       if (kind === 'premium' && !raw.premium) violations.push(`${i}: PREMIUM でないのに確定ステージ`);
       if (raw.premium && kind !== 'premium') violations.push(`${i}: PREMIUM なのに確定ステージがない`);
       if (kind === 'hot' && raw.pseudo !== 3) violations.push(`${i}: ×3 でないのに激アツ発展`);
       if (raw.pseudo === 3 && kind !== 'hot') violations.push(`${i}: ×3 なのに激アツ発展がない`);
-      if (kind === 'mission' && last.missionResult === null) violations.push(`${i}: 成否が決まっていないのにミッション決着`);
+      if (fullScreenOf(before.chance, raw) && kind === null && !shutterOf(before.chance, raw.premium)) {
+        violations.push(`${i}: 熱い回でないのに全画面`);
+      }
+      if (shutterOf(before.chance, raw.premium) && before.chance !== 4) violations.push(`${i}: 赤オーラでないのにシャッター`);
+      const oldFull =
+        (before.chance !== null && !raw.premium) ||
+        debutOf(before.turn, after.turn) !== null ||
+        raw.premium ||
+        raw.pseudo === 3 ||
+        last.missionResult !== null;
+      if (oldFull) fullBefore++;
+      if (fullScreenOf(before.chance, raw)) fullNow++;
       if (kind !== null && hasPromotion(p)) violations.push(`${i}: 発展ビューの回に後告知`);
       const wins = STAT_IDS.filter((id) => last.gains[id].rarity === 'rainbow').length;
       const golds = STAT_IDS.filter((id) => last.gains[id].rarity === 'gold').length;
@@ -130,13 +150,17 @@ describe('発展ビュー', () => {
       expect(violations.slice(0, 5)).toEqual([]);
     });
 
-    it('どの種類も出る（確定ステージは 1% 未満、激アツ発展は 2〜8%、ミッション決着は 1 周で 4 回の決着なので 20〜30%）', () => {
+    it('どの種類も出る（確定ステージは 1% 未満、激アツ発展は 2〜8%）', () => {
       expect(counts.premium).toBeGreaterThan(0);
       expect(counts.premium / 100_000).toBeLessThan(0.01);
       expect(counts.hot / 100_000).toBeGreaterThan(0.02);
       expect(counts.hot / 100_000).toBeLessThan(0.08);
-      expect(counts.mission / 100_000).toBeGreaterThan(0.2);
-      expect(counts.mission / 100_000).toBeLessThan(0.3);
+    });
+
+    it('画面全体が切り替わる回は、第 7 週の半分以下で、全スピンの 2 割以下', () => {
+      expect(fullNow).toBeGreaterThan(0);
+      expect(fullNow).toBeLessThanOrEqual(fullBefore / 2);
+      expect(fullNow / 100_000).toBeLessThanOrEqual(0.2);
     });
 
     it('激アツ発展の回は、虹かゴールドが必ずある（決めの文字が「チャンス!」にならない）', () => {

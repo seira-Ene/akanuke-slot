@@ -16,7 +16,7 @@ import {
   type Cue,
   type Note,
 } from './schedule';
-import { CURTAIN_DURATION, DEVELOP_OPEN, DEVELOP_TEASE, PREMIUM_DURATION, PSEUDO_STEP, SHUTTER_DURATION } from '../effects/timeline';
+import { DEBUT_DURATION, DEVELOP_OPEN, DEVELOP_TEASE, PREMIUM_DURATION, PSEUDO_STEP, SHUTTER_DURATION } from '../effects/timeline';
 
 const maxFreq = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.freq));
 const end = (notes: readonly Note[]) => Math.max(...notes.map((n) => n.at + n.dur));
@@ -101,7 +101,7 @@ describe('音の安全性', () => {
         'mission-success',
         'mission-failure',
         'shutter',
-        'curtain',
+        'debut',
         'develop',
         'don',
       ] as const
@@ -119,13 +119,13 @@ describe('音の安全性', () => {
 });
 
 describe('ステージ移行と発展ビューの音', () => {
-  it('シャッターの音はシャッターの間（0.8 秒）に、カーテンの音はカーテンの間（1.2 秒）に収まる', () => {
+  it('シャッターの音はシャッターの間（0.8 秒）に、デビュー帯の音は帯の間（1.4 秒）に収まる', () => {
     expect(end(cueNotes('shutter'))).toBeLessThanOrEqual(SHUTTER_DURATION);
-    expect(end(cueNotes('curtain'))).toBeLessThanOrEqual(CURTAIN_DURATION);
+    expect(end(cueNotes('debut'))).toBeLessThanOrEqual(DEBUT_DURATION);
   });
 
-  it('カーテンの鈴の音は上から下りてくる', () => {
-    const bells = cueNotes('curtain')
+  it('デビュー帯の鈴の音は上から下りてくる', () => {
+    const bells = cueNotes('debut')
       .filter((n) => n.type === 'triangle')
       .map((n) => n.freq);
     expect(bells).toEqual([...bells].sort((a, b) => b - a));

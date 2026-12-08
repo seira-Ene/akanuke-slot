@@ -4,10 +4,9 @@ import { CONFETTI_COLORS, confettiPieces } from './confetti';
 import {
   CELEBRATE_LEAD,
   CONFETTI_DURATION,
-  CURTAIN_DURATION,
-  CURTAIN_LEAD,
-  CURTAIN_SHIFT,
   CUT_IN_DURATION,
+  DEBUT_DURATION,
+  DEBUT_LEAD,
   DEVELOP_CLOSE,
   DEVELOP_FINISH_LEAD,
   DEVELOP_OPEN,
@@ -115,32 +114,34 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect((t.develop?.end ?? 0) - start).toBeCloseTo(2.2);
   });
 
-  it('光のカーテン：お祝い（カットインがあれば消えてから）→ カーテン → ミッションの帯 → オーラの順', () => {
-    const plan = { premium: false, pseudo: 1, promote: false, cutIn: true, curtain: true, mission: true } as const;
+  it('節目のデビュー帯：お祝い（カットインがあれば消えてから）に出す。画面は止めないので、ミッションの帯も待たずに出す', () => {
+    const plan = { premium: false, pseudo: 1, promote: false, cutIn: true, debut: true, mission: true } as const;
     const t = revealTimeline(6, 0.3, 'full', plan);
-    expect(t.curtain?.start).toBeCloseTo(t.cutInEnd + CURTAIN_LEAD);
-    expect(t.curtain?.shift).toBeCloseTo(t.cutInEnd + CURTAIN_LEAD + CURTAIN_SHIFT);
-    expect(t.curtain?.end).toBeCloseTo(t.cutInEnd + CURTAIN_LEAD + CURTAIN_DURATION);
-    expect(t.mission?.start).toBeCloseTo((t.curtain?.end ?? 0) + MISSION_LEAD);
-    expect(t.end).toBeCloseTo(t.mission?.end ?? 0);
+    expect(t.debut?.start).toBeCloseTo(t.cutInEnd + DEBUT_LEAD);
+    expect(t.debut?.end).toBeCloseTo(t.cutInEnd + DEBUT_LEAD + DEBUT_DURATION);
+    expect(t.mission?.start).toBeCloseTo(t.cutInEnd + MISSION_LEAD);
+    expect(t.end).toBeCloseTo(Math.max(t.mission?.end ?? 0, t.debut?.end ?? 0));
     const noMission = revealTimeline(6, 0.3, 'full', { ...plan, mission: false });
-    expect(noMission.end).toBeCloseTo(noMission.curtain?.end ?? 0);
+    expect(noMission.end).toBeCloseTo(noMission.debut?.end ?? 0);
+    // 節目の回でも、ふつうの回より止まる時刻は遅れない（第 7 週のカーテンの待ち 1.2 秒がなくなった）
+    const plainCelebrate = revealTimeline(6, 0.3, 'full', { ...plan, debut: false }).celebrate;
+    expect(t.celebrate).toBeCloseTo(plainCelebrate);
     expect(revealTimeline(6, 0.3, 'full').end).toBeCloseTo(revealTimeline(6, 0.3, 'full').celebrate);
   });
 
-  it('instant：シャッター・発展ビュー・カーテンは出さず、すべて時刻 0', () => {
+  it('instant：シャッター・発展ビュー・デビュー帯は出さず、すべて時刻 0', () => {
     const t = revealTimeline(6, 0.3, 'instant', {
       premium: false,
       pseudo: 3,
       promote: false,
       shutter: true,
       develop: true,
-      curtain: true,
+      debut: true,
       mission: true,
     });
     expect(t.shutterEnd).toBe(0);
     expect(t.develop).toBeNull();
-    expect(t.curtain).toBeNull();
+    expect(t.debut).toBeNull();
     expect(t.end).toBe(0);
     expect(t.stops).toEqual([0, 0, 0, 0, 0, 0]);
   });

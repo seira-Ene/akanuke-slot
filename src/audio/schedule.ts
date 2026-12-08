@@ -128,7 +128,7 @@ export type Cue =
   | 'mission-success'
   | 'mission-failure'
   | 'shutter'
-  | 'curtain'
+  | 'debut'
   | 'develop'
   | 'don';
 
@@ -261,8 +261,8 @@ export function cueNotes(cue: Cue): Note[] {
         ...arpeggio(C6, [0, 7, 12], 0.3, 0.06, 'triangle', 0.04, 0.1),
         { at: 0.52, freq: 600, dur: 0.22, type: 'noise', gain: 0.05, slideTo: 5000 },
       ];
-    case 'curtain':
-      // 光のカーテン：シャラーン（上から下りてくる鈴の音と、やわらかい和音）
+    case 'debut':
+      // 節目のデビュー帯：シャラーン（上から下りてくる鈴の音と、やわらかい和音）
       return [
         ...arpeggio(semitone(C6, 24), [0, -3, -5, -8, -12, -15, -17, -20], 0, 0.05, 'triangle', 0.035, 0.18),
         ...[0, 4, 7, 11].map((n): Note => ({ at: 0.42, freq: semitone(C5, n + 12), dur: 0.7, type: 'sine', gain: 0.04 })),

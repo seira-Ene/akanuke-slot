@@ -1,5 +1,5 @@
 import type { Art } from '../domain/art';
-import { STAGES, stageLabel, type StageId } from '../domain/stage';
+import { stageLabel, type StageId } from '../domain/stage';
 import { ArtImage } from './ArtImage';
 
 interface SkipProps {
@@ -34,32 +34,30 @@ export function ShutterTransition({ onSkip }: SkipProps) {
   );
 }
 
-/** 光のカーテン：縦の光の帯が横切り、新しいステージの名前（1.2 秒）。年代の節目に出す */
-export function CurtainTransition({ stage, art, onSkip }: SkipProps & { stage: StageId; art: Art }) {
-  const s = STAGES[stage];
+/**
+ * 節目のデビュー帯：上から帯が降りてきて、新しいステージの名前と立ち絵（1.4 秒）。
+ * 画面全体は切り替えない（タップは下に通すので、この間も次を回せる）。背景は帯が出ると同時にふわっと変わる
+ */
+export function DebutBanner({ stage, title, art }: { stage: StageId; title: string; art: Art }) {
   return (
-    <button
-      type="button"
-      data-testid="curtain"
+    <div
+      role="status"
+      data-testid="debut-band"
       data-stage={stage}
-      onClick={onSkip}
-      aria-label={`ステージ移行：${stageLabel(stage)}（タップで演出スキップ）`}
-      className="fixed inset-0 z-50 cursor-pointer overflow-hidden"
+      className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-3 animate-debut-band motion-reduce:animate-none"
     >
-      <span aria-hidden="true" className="absolute inset-0 animate-curtain-dim bg-night-950/70 motion-reduce:hidden" />
-      <span
-        aria-hidden="true"
-        className="curtain-light absolute inset-y-0 -left-full w-[200%] animate-curtain-sweep motion-reduce:hidden"
-      />
-      <span className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 animate-curtain-text flex-col items-center gap-2 px-4 text-center motion-reduce:animate-none">
+      <div className="flex max-w-md items-center gap-3 rounded-2xl bg-night-950/85 py-2 pr-5 pl-2 ring-2 ring-amber-200/70 shadow-[0_0_28px_rgba(253,230,138,0.55)]">
         <ArtImage
           art={art}
-          imageClassName="h-56 max-h-[45vh] w-auto object-contain drop-shadow-[0_0_24px_rgba(255,255,255,0.7)]"
-          emojiClassName="flex h-24 w-24 items-center justify-center rounded-full bg-white/15 text-6xl ring-2 ring-white/60 shadow-[0_0_30px_rgba(255,255,255,0.6)]"
+          imageClassName="h-16 w-auto object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.6)]"
+          emojiClassName="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-3xl ring-1 ring-white/50"
         />
-        <span className="text-xs font-extrabold tracking-[0.3em] text-white/80">NEW STAGE</span>
-        <span className="text-2xl font-extrabold text-white [text-shadow:0_0_16px_rgba(255,255,255,0.9),0_2px_0_#7c3aed]">{s.name}</span>
-      </span>
-    </button>
+        <span className="flex flex-col text-left">
+          <span className="text-[10px] font-extrabold tracking-[0.3em] text-amber-200/90">NEW STAGE</span>
+          <span className="text-lg leading-tight font-extrabold text-white [text-shadow:0_0_12px_rgba(255,255,255,0.8)]">{title}</span>
+          <span className="text-xs font-extrabold text-amber-100">{stageLabel(stage)}へ</span>
+        </span>
+      </div>
+    </div>
   );
 }

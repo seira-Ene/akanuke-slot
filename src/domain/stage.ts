@@ -1,10 +1,12 @@
 import { ageOf, debutOf, lifeStageOf, type LifeStageName } from './life';
 import { NO_PRESENTATION, type Presentation } from './presentation';
-import { STAT_IDS, type MissionResult, type SpinGains } from './types';
+import { STAT_IDS, type ChanceLevel, type SpinGains } from './types';
 
 /**
- * 画面全体の「ステージ」（背景のテーマとステージ名の札）と、全画面の発展ビュー。
- * どちらも状態と演出の抽選結果から決まる純粋関数で、保存はしない。
+ * 画面全体の「ステージ」（背景のテーマとステージ名の札）と、全画面の演出（シャッター・発展ビュー）。
+ * どれも状態と演出の抽選結果から決まる純粋関数で、保存はしない。
+ * 画面全体が切り替わる演出は、本当に熱い回（PREMIUM・擬似連 ×3・赤オーラのチャンスゾーン）だけに絞る（第 8 週）。
+ * 節目やミッションの決着は、帯とカードで見せて画面は止めない。
  */
 
 /** 年代のステージ 6 つと、チャンスゾーンの特別ステージ */
@@ -51,29 +53,43 @@ export function stageOf(turn: number, zone: boolean): StageId {
   return zone ? 'chance' : lifeStageIdOf(turn);
 }
 
-/** 光のカーテンで移る先のステージ（年代の節目を迎えた回だけ。30 歳のゴールの回は出さない） */
-export function curtainOf(beforeTurn: number, afterTurn: number): Exclude<StageId, 'chance'> | null {
+/**
+ * 節目のデビュー帯で移る先のステージ（年代の節目を迎えた回だけ。30 歳のゴールの回は出さない）。
+ * 画面は止めず、上から帯が降りてきて、背景がふわっと新しいステージに変わる
+ */
+export function debutStageOf(beforeTurn: number, afterTurn: number): Exclude<StageId, 'chance'> | null {
   return debutOf(beforeTurn, afterTurn) === null ? null : lifeStageIdOf(afterTurn);
 }
 
-/** 全画面の発展ビューの種類。premium：確定ステージ／hot：激アツ発展／mission：ミッション決着 */
-export type DevelopKind = 'premium' | 'hot' | 'mission';
+/** シャッター（全画面）を出すオーラの強さ。いちばん強い赤のオーラのチャンスゾーンだけ。ほかのゾーンは背景と帯だけ */
+export const SHUTTER_LEVEL: ChanceLevel = 4;
+
+/** チャンスゾーン（zone）の回にシャッターを出すか（PREMIUM の回はプレミアムを優先して出さない） */
+export function shutterOf(zone: ChanceLevel | null, premium: boolean): boolean {
+  return zone === SHUTTER_LEVEL && !premium;
+}
+
+/** 全画面の発展ビューの種類。premium：確定ステージ／hot：激アツ発展 */
+export type DevelopKind = 'premium' | 'hot';
 
 export const DEVELOP_TITLES: Readonly<Record<DevelopKind, string>> = {
   premium: '👑 PREMIUM STAGE',
   hot: '🔥 激アツ発展!!',
-  mission: '⚔️ ミッション決着!!',
 };
 
 /**
- * その回に出す発展ビュー（1 回に 1 つ。確定ステージ ＞ 激アツ発展 ＞ ミッション決着）。
- * うそをつかない：確定ステージは PREMIUM の回だけ、激アツ発展は擬似連 ×3 まで続いた回は必ず、ミッション決着は成否が決まった回だけ
+ * その回に出す発展ビュー（1 回に 1 つ。確定ステージ ＞ 激アツ発展）。
+ * うそをつかない：確定ステージは PREMIUM の回だけ、激アツ発展は擬似連 ×3 まで続いた回は必ず
  */
-export function developOf(p: Presentation, missionResult: MissionResult | null): DevelopKind | null {
+export function developOf(p: Presentation): DevelopKind | null {
   if (p.premium) return 'premium';
   if (p.pseudo === 3) return 'hot';
-  if (missionResult !== null) return 'mission';
   return null;
+}
+
+/** 画面全体が切り替わる演出（シャッター・発展ビュー）が出る回か（頻度の確認に使う） */
+export function fullScreenOf(zone: ChanceLevel | null, p: Presentation): boolean {
+  return developOf(p) !== null || shutterOf(zone, p.premium);
 }
 
 /** 発展ビューの回の演出：後告知（化けるマス）は使わない。結果はビューの中で本当のレアリティで一度に出す */
@@ -82,9 +98,8 @@ export function withDevelop(p: Presentation, develop: DevelopKind | null): Prese
 }
 
 /** 発展ビューの最後の決めの文字 */
-export function developFinish(kind: DevelopKind, gains: SpinGains, missionResult: MissionResult | null, bonus: number): string {
+export function developFinish(kind: DevelopKind, gains: SpinGains): string {
   if (kind === 'premium') return '確定!!';
-  if (kind === 'mission') return missionResult === 'success' ? `🎉 達成!! 全ステータス +${bonus}` : 'ミッション失敗…';
   const rainbows = STAT_IDS.filter((id) => gains[id].rarity === 'rainbow').length;
   if (rainbows > 0) return `虹×${rainbows}!!`;
   const golds = STAT_IDS.filter((id) => gains[id].rarity === 'gold').length;

@@ -7,7 +7,8 @@ import type { Pseudo } from '../domain/presentation';
  * - instant：待たずにすぐ結果とお祝いを出す（自動テスト・「視差効果を減らす」設定の利用者）
  *
  * full の流れ：（プレミアム／シャッター）→ 回転 → 擬似連 ×2 →（×3）→ 左から停止（発展ビューの回はビューの中で一度に）
- *   →（後告知：…… → 昇格!!）→ お祝い →（光のカーテン）→（ミッションの帯）→ 前兆のオーラ
+ *   →（後告知：…… → 昇格!!）→ お祝い →（節目のデビュー帯・ミッションの帯。どちらも画面は止めない）→ 前兆のオーラ
+ * 画面全体が切り替わる演出（シャッター・発展ビュー）は、熱い回だけ（src/domain/stage.ts）
  */
 export type AnimationMode = 'full' | 'instant';
 
@@ -31,14 +32,12 @@ export const PROMOTE_SHOW = 0.8;
 export const MISSION_LEAD = 0.15;
 /** ミッションの帯を出している長さ */
 export const MISSION_DURATION = 1.4;
-/** シャッター（チャンスゾーンの回。「回す」を押してから閉じて開くまで。開いてから最初のマスが止まる） */
+/** シャッター（赤オーラのチャンスゾーンの回。「回す」を押してから閉じて開くまで。開いてから最初のマスが止まる） */
 export const SHUTTER_DURATION = 0.8;
-/** お祝い（カットインがあればその後）から、光のカーテンを出すまで */
-export const CURTAIN_LEAD = 0.1;
-/** 光のカーテンの長さ */
-export const CURTAIN_DURATION = 1.2;
-/** カーテンが出てから、画面のステージが切り替わるまで（光の帯が画面を覆う時刻） */
-export const CURTAIN_SHIFT = 0.5;
+/** お祝い（カットインがあればその後）から、節目のデビュー帯を出すまで。帯を出すと同時に背景が新しいステージに変わる */
+export const DEBUT_LEAD = 0.1;
+/** デビュー帯を出している長さ（画面は止めないので、この間も次を回せる） */
+export const DEBUT_DURATION = 1.4;
 /** 発展ビュー：暗転とフラッシュで切り替え → 見出しの煽り → 6 マスが「ドン！」→（決めの文字）→ 閉じる */
 export const DEVELOP_OPEN = 0.4;
 export const DEVELOP_TEASE = 0.8;
@@ -56,12 +55,12 @@ export interface RevealPlan {
   readonly cutIn?: boolean;
   /** ミッションの発生・達成・失敗がある回か */
   readonly mission?: boolean;
-  /** チャンスゾーンの回でシャッターを出すか（プレミアムの回は出さない） */
+  /** 赤オーラのチャンスゾーンの回でシャッターを出すか（プレミアムの回は出さない） */
   readonly shutter?: boolean;
   /** 全画面の発展ビューの回か（6 マスはビューの中で一度に止まる。後告知は使わない） */
   readonly develop?: boolean;
-  /** 年代の節目で光のカーテンを出す回か */
-  readonly curtain?: boolean;
+  /** 年代の節目でデビュー帯を出す回か */
+  readonly debut?: boolean;
 }
 
 /** 保存が終わったあと、最初のマスを止めるまで待つ長さの基準（「回す」を押した時点から） */
@@ -98,8 +97,8 @@ export interface Timeline {
     readonly finish: number;
     readonly end: number;
   } | null;
-  /** 光のカーテン：出す・ステージが切り替わる・消す時刻（カーテンなしなら null） */
-  readonly curtain: { readonly start: number; readonly shift: number; readonly end: number } | null;
+  /** 節目のデビュー帯：出す（背景が新しいステージに変わる）・消す時刻（節目でなければ null） */
+  readonly debut: { readonly start: number; readonly end: number } | null;
   /**
    * 総合値・順位と成長ログをまとめて更新する時刻（ネタバレ防止）。
    * 6 マスの停止・後告知・お祝いのあと、ミッションのボーナスを反映する時刻（ミッションがなければお祝いの時刻）
@@ -126,7 +125,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
       mission: plan.mission ? { start: 0, end: MISSION_DURATION } : null,
       shutterEnd: 0,
       develop: null,
-      curtain: null,
+      debut: null,
       summary: 0,
       end: 0,
     };
@@ -150,9 +149,8 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     celebrate = promote.end;
   }
   const afterCutIn = plan.cutIn ? celebrate + CUT_IN_DURATION : celebrate;
-  const curtainStart = afterCutIn + CURTAIN_LEAD;
-  const curtain = plan.curtain ? { start: curtainStart, shift: curtainStart + CURTAIN_SHIFT, end: curtainStart + CURTAIN_DURATION } : null;
-  const missionStart = (curtain ? curtain.end : afterCutIn) + MISSION_LEAD;
+  const debut = plan.debut ? { start: afterCutIn + DEBUT_LEAD, end: afterCutIn + DEBUT_LEAD + DEBUT_DURATION } : null;
+  const missionStart = afterCutIn + MISSION_LEAD;
   const mission = plan.mission ? { start: missionStart, end: missionStart + MISSION_DURATION } : null;
   return {
     pseudoSteps,
@@ -166,8 +164,8 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     mission,
     shutterEnd: plan.shutter ? Math.max(0, delay - STOP_LEAD) : 0,
     develop,
-    curtain,
+    debut,
     summary: mission ? mission.start : celebrate,
-    end: mission ? mission.end : curtain ? curtain.end : celebrate,
+    end: Math.max(celebrate, mission ? mission.end : 0, debut ? debut.end : 0),
   };
 }

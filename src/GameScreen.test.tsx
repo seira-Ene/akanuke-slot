@@ -485,15 +485,15 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     // 2 回目の回転中は、1 回目の結果（54）から回る
     expect(screen.getAllByTestId('reel')).toHaveLength(6);
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('54');
-    // 2 回目はチャンスゾーン（1 回目で前兆に入った）なので、シャッターが閉じて開いてから止まり始める
-    expect(screen.getByTestId('shutter')).toBeInTheDocument();
-    // 1 回目の残りのタイマーは片づいていて、2 回目のマスを先に止めたりしない（2 回目の最初の停止はシャッターのあと 0.85 秒後）
-    advance(800);
+    // 2 回目は白オーラのチャンスゾーン（1 回目で前兆に入った）。赤オーラではないので、シャッター（全画面）は出ずにそのまま回る
+    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stage-label')).toHaveAttribute('data-stage', 'chance');
+    // 1 回目の残りのタイマーは片づいていて、2 回目のマスを先に止めたりしない（2 回目の最初の停止は 0.45 秒後）
+    advance(400);
     expect(screen.getAllByTestId('reel')).toHaveLength(6);
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
 
-    advance(730); // 1.53 秒：全部止まってお祝い
+    advance(730); // 1.13 秒：全部止まってお祝い
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('103');
     expect(screen.getAllByTestId('cut-in')).toHaveLength(1);
   });
@@ -959,7 +959,7 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
 describe('ステージ移行と発展ビュー（instant：待ちなしでも、ステージ名の札としるしで分かる。第 7 週 ステップ 2 の受入基準）', () => {
   const label = () => screen.getByTestId('stage-label');
 
-  it('ステージ名の札と背景：0 歳はゆりかご、6 歳でランドセルステージに変わる。シャッター・カーテンは出さない。背景は main の外', async () => {
+  it('ステージ名の札と背景：0 歳はゆりかご、6 歳でランドセルステージに変わる。シャッター・デビュー帯は出さない。背景は main の外', async () => {
     // 0.3：前兆に入らない（節目の前の 25% にも外れるので、チャンスゾーンにならない）
     const { user } = await setup(fakeSupabase(), { rng: () => 0.3 });
     expect(label()).toHaveTextContent('🍼 ゆりかごステージ');
@@ -971,7 +971,7 @@ describe('ステージ移行と発展ビュー（instant：待ちなしでも、
     expect(screen.getByTestId('period')).toHaveTextContent('6歳（小学生）');
     expect(label()).toHaveTextContent('🎒 ランドセルステージ');
     expect(screen.getByTestId('stage-backdrop')).toHaveAttribute('data-stage', 'school');
-    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('debut-band')).not.toBeInTheDocument();
   });
 
   it('チャンスゾーンの回は、その回の間ステージ名が「✨ 垢抜けチャンスステージ ✨」になる', async () => {
@@ -991,13 +991,13 @@ describe('ステージ移行と発展ビュー（instant：待ちなしでも、
     expect(screen.getByTestId('spin-marks')).toHaveTextContent('🔥 激アツ発展');
   });
 
-  it('ミッションの成否が決まった回は、しるしに「⚔️ ミッション決着」', async () => {
+  it('ミッションの成否が決まった回も、全画面のビューにはしない（ログとカードで分かる）', async () => {
     const { user } = await setup();
     await spinTimes(user, 3);
-    expect(screen.getByTestId('spin-marks')).not.toHaveTextContent('ミッション決着');
     await user.click(spinButton());
     expect(screen.getByTestId('log-success')).toBeInTheDocument();
-    expect(screen.getByTestId('spin-marks')).toHaveTextContent('⚔️ ミッション決着');
+    expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('spin-marks')).not.toHaveTextContent('ミッション決着');
     expect(screen.queryByTestId('develop')).not.toBeInTheDocument();
   });
 });
@@ -1050,105 +1050,127 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     await click(spinButton());
     expect(screen.getByTestId('zone-strip')).toHaveTextContent('🌀 チャンスゾーン突入！（白のオーラ）');
     expect(aura()).not.toBeInTheDocument();
-    // シャッターが閉じて、チャンスステージに切り替わる
-    expect(screen.getByTestId('shutter')).toHaveTextContent('✨ 垢抜けチャンスステージ ✨');
+    // 白のオーラなので、シャッター（全画面）は出さずに、背景と札だけチャンスステージになる
+    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
     expect(stageLabel()).toHaveTextContent('✨ 垢抜けチャンスステージ ✨');
     expect(screen.getByTestId('stage-backdrop')).toHaveAttribute('data-stage', 'chance');
-    advance(800); // 0.80 秒：シャッターが開く。マスはまだ止まらない
-    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
-    expect(screen.queryAllByTestId('gain')).toHaveLength(0);
-    advance(730); // 1.53 秒：お祝い。年代のステージに戻る
+    advance(1130); // 1.13 秒：ふつうの回と同じ時刻にお祝い。年代のステージに戻る
     expect(screen.queryByTestId('zone-strip')).not.toBeInTheDocument();
     expect(aura()).toHaveAttribute('data-level', '1');
     expect(stageLabel()).toHaveTextContent('🍼 ゆりかごステージ');
   });
 
-  it('6 歳（ゾーンの回）：カットイン → 光のカーテンでランドセルステージへ → 「✨ 特別ミッション発生！」の帯とカード → 前兆のオーラ', async () => {
+  it('赤オーラ（いちばん強い前兆）のチャンスゾーンの回だけ、シャッターが閉じて開いてから止まり始める', async () => {
+    // 毎回のスピンの 14 個目（オーラの強さ）を 0.95 にして、赤のオーラにする（新しい人生の 8 個のあと、14 個ずつ）
+    let i = 0;
+    const redAura: Rng = () => {
+      const k = i++;
+      return k >= 8 && (k - 8) % 14 === 13 ? 0.95 : 0;
+    };
+    render(
+      <GameScreen
+        backend={fakeSupabase()}
+        fallback={createLocalBackend(memoryStorage())}
+        rng={redAura}
+        animation="full"
+        effectRng={effectRngOf()}
+      />,
+    );
+    await screen.findByRole('list', { name: 'ステータス' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+    await spinThrough(1);
+    expect(aura()).toHaveAttribute('data-level', '4');
+
+    await click(spinButton());
+    expect(screen.getByTestId('shutter')).toHaveTextContent('✨ 垢抜けチャンスステージ ✨');
+    expect(stageLabel()).toHaveAttribute('data-stage', 'chance');
+    advance(800); // 0.80 秒：シャッターが開く。マスはまだ止まらない
+    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('gain')).toHaveLength(0);
+    advance(730); // 1.53 秒：お祝い
+    expect(screen.queryAllByTestId('gain')).toHaveLength(6);
+  });
+
+  it('6 歳（白オーラのゾーンの回）：カットイン → デビュー帯が降りて背景がランドセルステージに → 「✨ 特別ミッション発生！」の帯とカード → 前兆のオーラ', async () => {
     const { player, calls } = recordingSound();
     await setupFull(player);
     await spinThrough(2);
     await click(spinButton());
-    const curtain = () => screen.queryByTestId('curtain');
-    advance(1530); // 1.53 秒：お祝い（シャッターの分だけ遅い）。カットイン
+    const band = () => screen.queryByTestId('debut-band');
+    advance(1130); // 1.13 秒：お祝い（ふつうの回と同じ時刻）。カットイン
     expect(screen.getByTestId('cut-in')).toBeInTheDocument();
-    expect(curtain()).not.toBeInTheDocument();
+    expect(band()).not.toBeInTheDocument();
     expect(banner()).not.toBeInTheDocument();
     expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
     // 年齢はもう 6 歳。ステージはチャンスステージのまま
     expect(screen.getByTestId('period')).toHaveTextContent('6歳（小学生）');
     expect(stageLabel()).toHaveAttribute('data-stage', 'chance');
-    advance(1300); // 2.83 秒：カットインが消えて、光のカーテン
+    advance(1300); // 2.43 秒：カットインが消えて、デビュー帯。背景がランドセルステージに変わる
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
-    expect(curtain()).toHaveAttribute('data-stage', 'school');
-    expect(curtain()).toHaveTextContent('ランドセルステージ');
-    expect(calls).toContain('cue:curtain');
-    expect(stageLabel()).toHaveAttribute('data-stage', 'chance');
-    advance(500); // 3.33 秒：光の帯が覆ったところでステージが切り替わる
+    expect(band()).toHaveAttribute('data-stage', 'school');
+    expect(band()).toHaveTextContent('🎒 小学校デビュー！');
+    expect(band()).toHaveTextContent('🎒 ランドセルステージへ');
+    expect(calls).toContain('cue:debut');
     expect(stageLabel()).toHaveTextContent('🎒 ランドセルステージ');
     expect(screen.getByTestId('stage-backdrop')).toHaveAttribute('data-stage', 'school');
-    expect(banner()).not.toBeInTheDocument();
-    advance(700); // 4.03 秒：カーテンが消える。帯はまだ
-    expect(curtain()).not.toBeInTheDocument();
-    expect(banner()).not.toBeInTheDocument();
-    expect(aura()).not.toBeInTheDocument();
-    advance(150); // 4.18 秒：帯とカード
+    // 帯は画面を止めない（全画面ではなく、タップは下に通す）
+    expect(band()).toHaveClass('pointer-events-none');
+    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+    advance(100); // 2.53 秒：ミッションの帯とカード（デビュー帯を待たない）
     expect(banner()).toHaveAttribute('data-result', 'issued');
     expect(banner()).toHaveTextContent('✨ 特別ミッション発生！次の2回以内に、苦手のヘアをランクアップさせよ！');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
     expect(calls).toContain('cue:mission-issued');
-    advance(1400); // 5.58 秒：帯が消えて、次の前兆のオーラ
+    expect(aura()).not.toBeInTheDocument();
+    advance(1400); // 3.93 秒：帯が消えて、次の前兆のオーラ
+    expect(band()).not.toBeInTheDocument();
     expect(banner()).not.toBeInTheDocument();
     expect(aura()).toBeInTheDocument();
     expect(calls.at(-1)).toBe('cue:omen');
     expect(screen.queryByRole('button', { name: '演出スキップ ▶▶' })).not.toBeInTheDocument();
   });
 
-  it('光のカーテンの途中でスキップすると、すぐ新しいステージになり、あとからカーテンは出ない', async () => {
+  it('デビュー帯の途中でスキップすると、帯はすぐ消えて新しいステージのまま。あとから帯は出ない', async () => {
     await setupFull();
     await spinThrough(2);
     await click(spinButton());
-    advance(2900);
-    expect(screen.getByTestId('curtain')).toBeInTheDocument();
-    await click(screen.getByTestId('curtain'));
-    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+    advance(2500);
+    expect(screen.getByTestId('debut-band')).toBeInTheDocument();
+    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
+    expect(screen.queryByTestId('debut-band')).not.toBeInTheDocument();
     expect(stageLabel()).toHaveAttribute('data-stage', 'school');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
     advance(5000);
-    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('debut-band')).not.toBeInTheDocument();
     expect(banner()).not.toBeInTheDocument();
   });
 
-  it('ミッション達成：「⚔️ ミッション決着!!」の発展ビューで 6 マスが一度に出て「🎉 達成!!」。閉じてから全ステータス +15（帯は出さない）', async () => {
+  it('ミッション達成：全画面のビューは出さず、お祝いのあとに「🎉 ミッション達成!!」の帯。そこで全ステータス +15 と総合値をまとめて反映', async () => {
     const { player, calls } = recordingSound();
     await setupFull(player);
     await spinThrough(3);
     const totalBefore = screen.getByTestId('total').textContent;
     await click(spinButton());
-    const view = () => screen.queryByTestId('develop');
-    advance(860); // 0.86 秒：シャッターが開いて、ミッション決着のビュー
-    expect(view()).toHaveAttribute('data-kind', 'mission');
-    expect(view()).toHaveTextContent('⚔️ ミッション決着!!');
-    expect(screen.queryAllByTestId('gain')).toHaveLength(0);
-    advance(1200); // 2.06 秒：ドン！
+    advance(1130); // 1.13 秒：6 マスが止まってお祝い（カットイン）。ビューは出ない
+    expect(screen.queryByTestId('develop')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
     expect(screen.queryAllByTestId('gain')).toHaveLength(6);
-    // 152 + 49 = 201（ごほうびの前）
+    // 152 + 49 = 201（ごほうびの前）。ネタバレ防止：総合値も回す前のまま
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('201');
-    advance(300); // 2.36 秒：決めの文字と達成の音
-    expect(screen.getByTestId('develop-finish')).toHaveTextContent('🎉 達成!! 全ステータス +15');
-    expect(calls).toContain('cue:mission-success');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
-    // ネタバレ防止：ごほうびが反映されるまで、総合値は回す前のまま
     expect(screen.getByTestId('total').textContent).toBe(totalBefore);
-    advance(820); // 3.18 秒：ビューが閉じてお祝い。ごほうびが反映され、カードが消える
-    expect(view()).not.toBeInTheDocument();
+    advance(1350); // 2.48 秒：カットインのあとに達成の帯。ごほうびが反映され、カードが消える
+    expect(banner()).toHaveAttribute('data-result', 'success');
+    expect(banner()).toHaveTextContent('🎉 ミッション達成!!全ステータス +15');
+    expect(calls).toContain('cue:mission-success');
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('216');
+    expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('total').textContent).not.toBe(totalBefore);
     expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +');
-    expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
-    expect(screen.getByTestId('spin-marks')).toHaveTextContent('⚔️ ミッション決着');
     advance(5000);
     expect(banner()).not.toBeInTheDocument();
     expect(aura()).toBeInTheDocument();
+    expect(screen.queryByTestId('develop')).not.toBeInTheDocument();
   });
 
   it('ミッションの帯が出る前にスキップしても、ごほうびとカードは反映され、帯はあとから出ない', async () => {
@@ -1156,10 +1178,7 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     await spinThrough(3);
     await click(spinButton());
     advance(500);
-    expect(screen.getByTestId('shutter')).toBeInTheDocument();
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
-    expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('develop')).not.toBeInTheDocument();
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('216');
     expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
     expect(aura()).toBeInTheDocument();
@@ -1499,7 +1518,7 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
   }, 30_000);
 });
 
-describe('女の子のイラスト（full：発展ビューと光のカーテン）', () => {
+describe('女の子のイラスト（full：発展ビューとデビュー帯）', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -1531,7 +1550,7 @@ describe('女の子のイラスト（full：発展ビューと光のカーテン
     expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
   });
 
-  it('光のカーテンに新しい年代の立ち絵が大きく出る。年齢の帯の立ち絵は、ステージが切り替わるまで前の年代のまま', async () => {
+  it('デビュー帯に新しい年代の立ち絵が出る。年齢の帯の立ち絵は、帯が出て背景が切り替わるまで前の年代のまま', async () => {
     await setupFull({});
     for (let i = 0; i < 2; i++) {
       await click(spinButton());
@@ -1539,10 +1558,10 @@ describe('女の子のイラスト（full：発展ビューと光のカーテン
     }
     await click(spinButton());
     const headerChara = () => within(screen.getByTestId('period-chara')).getByTestId('art-image');
-    advance(2900); // 光のカーテン
-    expect(within(screen.getByTestId('curtain')).getByRole('img')).toHaveAccessibleName('6〜11歳のわたし');
+    advance(2000); // カットインの途中：まだ前の年代
     expect(headerChara()).toHaveAttribute('data-art', 'chara-1-baby');
-    advance(500); // ステージが切り替わる
+    advance(500); // 2.5 秒：デビュー帯が出て、背景が切り替わる
+    expect(within(screen.getByTestId('debut-band')).getByRole('img')).toHaveAccessibleName('6〜11歳のわたし');
     expect(headerChara()).toHaveAttribute('data-art', 'chara-2-elementary');
   });
 });

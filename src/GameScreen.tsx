@@ -17,7 +17,7 @@ import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
 import { SpinMarks } from './components/SpinMarks';
 import { StageBackdrop, StageLabel } from './components/Stage';
-import { CurtainTransition, ShutterTransition } from './components/StageTransitions';
+import { DebutBanner, ShutterTransition } from './components/StageTransitions';
 import { PeriodHeader } from './components/PeriodHeader';
 import { ResultCard, type CopyStatus } from './components/ResultCard';
 import { SpinButton } from './components/SpinButton';
@@ -37,7 +37,18 @@ import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presen
 import { peerRank } from './domain/ranking';
 import { resultOf } from './domain/result';
 import { luckyShareText, resultShareText, tweetUrlOf, type LuckyMoment } from './domain/share';
-import { curtainOf, developFinish, developOf, lifeStageIdOf, stageOf, withDevelop, type DevelopKind, type StageId } from './domain/stage';
+import {
+  debutStageOf,
+  developFinish,
+  developOf,
+  lifeStageIdOf,
+  shutterOf,
+  stageLabel,
+  stageOf,
+  withDevelop,
+  type DevelopKind,
+  type StageId,
+} from './domain/stage';
 import { lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
 import { holdOf, revealTimeline, type AnimationMode } from './effects/timeline';
@@ -119,14 +130,14 @@ interface Show extends SpinShow {
   readonly stage: StageId;
   /** 演出が終わったあとのステージ（回したあとの年代のステージ） */
   readonly stageAfter: StageId;
-  /** チャンスゾーンの回のシャッターを出している */
+  /** 赤オーラのチャンスゾーンの回のシャッターを出している */
   readonly shutterVisible: boolean;
   /** 発展ビューの種類（なければ null）と、今の段階 */
   readonly develop: DevelopKind | null;
   readonly developPhase: DevelopPhase | 'none';
-  /** 光のカーテンで移る先のステージ（節目でなければ null）と、出しているか */
-  readonly curtain: StageId | null;
-  readonly curtainVisible: boolean;
+  /** 節目のデビュー帯で移る先のステージ（節目でなければ null）と、帯を出しているか */
+  readonly debut: StageId | null;
+  readonly debutVisible: boolean;
   /**
    * 総合値・順位と成長ログを、この回の結果に更新したか（ネタバレ防止）。
    * それまでは回す前の値（before）と、回す前のログ（logsBefore 行まで）・差分（previousBefore）を出す
@@ -186,8 +197,8 @@ function rollingShow(
     shutterVisible: shutter,
     develop,
     developPhase: 'none',
-    curtain: null,
-    curtainVisible: false,
+    debut: null,
+    debutVisible: false,
     summarized: false,
     logsBefore: summaryBefore.logs,
     previousBefore: summaryBefore.previous,
@@ -216,7 +227,7 @@ function finalShow(s: Show, panels: number): Show {
     stage: s.stageAfter,
     shutterVisible: false,
     developPhase: 'none',
-    curtainVisible: false,
+    debutVisible: false,
     summarized: true,
   };
 }
@@ -238,7 +249,7 @@ function inProgress(show: Show | null, panels: number): boolean {
     show.missionVisible ||
     show.shutterVisible ||
     show.developPhase !== 'none' ||
-    show.curtainVisible ||
+    show.debutVisible ||
     !show.missionSettled ||
     !show.summarized ||
     !show.auraVisible
@@ -487,12 +498,13 @@ export function GameScreen({
       // 先に結果を抽選し、結果に合わせて演出を選ぶ（演出は別の乱数なので結果に影響しない）
       const next = spin(current, rng);
       const instant = animation === 'instant';
-      // 発展ビュー（確定ステージ・激アツ発展・ミッション決着）の回は、後告知を使わずビューの中で結果を一度に出す
+      // 発展ビュー（確定ステージ・激アツ発展）の回は、後告知を使わずビューの中で結果を一度に出す
       const raw = presentationOf(current, next, effectRng);
-      const develop = developOf(raw, next.lastSpin?.missionResult ?? null);
+      const develop = developOf(raw);
       const p = withDevelop(raw, develop);
-      // チャンスゾーンの回は、シャッターが閉じて開くとチャンスステージ（プレミアムの回はプレミアムを優先）
-      const shutter = current.chance !== null && !p.premium && !instant;
+      // 赤オーラのチャンスゾーンの回は、シャッターが閉じて開くとチャンスステージ（プレミアムの回はプレミアムを優先）。
+      // ほかのゾーンは背景と帯だけ（画面全体は切り替えない）
+      const shutter = shutterOf(current.chance, p.premium) && !instant;
       // 押した瞬間の演出（先バレ）：プレミアム／シャッター／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
       const summaryBefore: SummaryBefore = { logs: logs.length, previous };
       setShow(rollingShow(current, p, develop, shutter, summaryBefore));
@@ -519,13 +531,12 @@ export function GameScreen({
       const rarities = categories.map((c) => last.gains[c.id].rarity);
       const cutIn = cutInOf(current, next, categories);
       const debut = debutOf(current.turn, next.turn);
-      const curtainTo = curtainOf(current.turn, next.turn);
+      const debutTo = debutStageOf(current.turn, next.turn);
       const promote = hasPromotion(p);
       const issued = next.mission !== null && next.mission.issuedTurn === next.turn ? next.mission : null;
-      // ミッションの帯：成否を発展ビュー（ミッション決着）で見せた回は、新しい発生だけを帯で知らせる
-      const resultInView = develop === 'mission' && !instant;
-      const bannerResult = resultInView ? null : last.missionResult;
-      const missionEvent = bannerResult !== null || issued !== null ? { result: bannerResult, bonus: last.bonus, issued } : null;
+      // ミッションの帯：成否と新しい発生（画面全体は切り替えず、帯とカードで見せる）
+      const missionEvent =
+        last.missionResult !== null || issued !== null ? { result: last.missionResult, bonus: last.bonus, issued } : null;
       const t = revealTimeline(categories.length, delay, animation, {
         premium: p.premium,
         pseudo: p.pseudo,
@@ -534,7 +545,7 @@ export function GameScreen({
         mission: missionEvent !== null,
         shutter,
         develop: develop !== null,
-        curtain: curtainTo !== null,
+        debut: debutTo !== null,
       });
       const dv = t.develop;
       // 発展ビューの回は、1 マスずつの停止音の代わりにビューの音と「ドン！」（下でタイマーに入れる）
@@ -624,7 +635,7 @@ export function GameScreen({
         // instant では、チャンスゾーンの回はチャンスステージのまま、それ以外はすぐ新しい年代のステージ
         stage: instant && current.chance === null ? stageAfter : rolling.stage,
         stageAfter,
-        curtain: curtainTo,
+        debut: debutTo,
         saved: true,
         rankUps,
         seed: next.cycle * 100 + next.turn,
@@ -653,10 +664,7 @@ export function GameScreen({
           setShow((s) => s && { ...s, developPhase: 'reveal' });
           if (soundOn) sound.cue('don');
         });
-        schedule(dv.finish, () => {
-          setShow((s) => s && { ...s, developPhase: 'finish' });
-          if (soundOn && resultInView) sound.cue(last.missionResult === 'success' ? 'mission-success' : 'mission-failure');
-        });
+        schedule(dv.finish, () => setShow((s) => s && { ...s, developPhase: 'finish' }));
         schedule(dv.end, () => setShow((s) => s && { ...s, developPhase: 'none' }));
       }
       t.pseudoSteps.forEach((at, k) => {
@@ -704,15 +712,14 @@ export function GameScreen({
       schedule(t.shakeEnd, () => setShow((s) => s && { ...s, shake: false }));
       schedule(t.cutInEnd, () => setShow((s) => s && { ...s, cutInVisible: false }));
       schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, barFlash: false }));
-      // 光のカーテン：帯が画面を覆ったところで新しいステージに切り替える
-      const ct = t.curtain;
-      if (ct && curtainTo) {
-        schedule(ct.start, () => {
-          setShow((s) => s && { ...s, curtainVisible: true });
-          if (soundOn) sound.cue('curtain');
+      // 節目のデビュー帯：帯が降りてくると同時に、背景が新しいステージにふわっと変わる（画面は止めない）
+      const dt = t.debut;
+      if (dt && debutTo) {
+        schedule(dt.start, () => {
+          setShow((s) => s && { ...s, debutVisible: true, stage: debutTo });
+          if (soundOn) sound.cue('debut');
         });
-        schedule(ct.shift, () => setShow((s) => s && { ...s, stage: curtainTo }));
-        schedule(ct.end, () => setShow((s) => s && { ...s, curtainVisible: false }));
+        schedule(dt.end, () => setShow((s) => s && { ...s, debutVisible: false }));
       }
       // ミッション：帯を出して、カードと値（ごほうび）を反映する。instant で上の帯を出した回は、帯を出さずに反映だけ
       const m = t.mission;
@@ -873,9 +880,7 @@ export function GameScreen({
   const stage = show ? show.stage : lifeStageIdOf(current.turn);
   // 年齢の帯の立ち絵：光のカーテンで新しいステージに切り替わるまでは、前の年代のまま（ネタばらししない）
   const charaTurn =
-    show && animation === 'full' && show.curtain !== null && show.stage !== show.curtain && !show.auraVisible
-      ? show.before.turn
-      : current.turn;
+    show && animation === 'full' && show.debut !== null && show.stage !== show.debut && !show.auraVisible ? show.before.turn : current.turn;
   const lastSpin = current.lastSpin;
 
   return (
@@ -911,13 +916,17 @@ export function GameScreen({
               phase={show.developPhase}
               categories={categories}
               gains={lastSpin.gains}
-              finish={developFinish(show.develop, lastSpin.gains, lastSpin.missionResult, lastSpin.bonus)}
+              finish={developFinish(show.develop, lastSpin.gains)}
               art={cutInArt(art, show.develop === 'premium' ? 'premium' : 'jackpot')}
               onSkip={skipShow}
             />
           )}
-          {show?.curtain && show.curtainVisible && (
-            <CurtainTransition stage={show.curtain} art={charaArt(art, current.turn)} onSkip={skipShow} />
+          {show?.debut && show.debutVisible && (
+            <DebutBanner
+              stage={show.debut}
+              title={debutOf(show.before.turn, current.turn)?.title ?? stageLabel(show.debut)}
+              art={charaArt(art, current.turn)}
+            />
           )}
           {show?.cutIn && show.cutInVisible && (
             <CutInOverlay cutIn={show.cutIn} art={cutInArt(art, show.cutIn.kind === 'goal' ? 'goal' : 'jackpot')} onSkip={skipShow} />

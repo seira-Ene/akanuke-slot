@@ -43,8 +43,9 @@
   - ステップ 1 は実装・公開済み：同世代の順位を「41 億人中」にした（モデルと★のしきい値を合わせ直し。DB の変更はなし）。
   - ステップ 2 も実装・公開済み：画面全体のステージ（年代 6 つ＋チャンス。背景とステージ名の札）、チャンスゾーンのシャッター、節目（6・12・16・18・22 歳）の光のカーテン、全画面の発展ビュー（確定ステージ ＞ 激アツ発展（×3）＞ ミッション決着。6 マスが「ドン！」と同時に止まる）。DB の変更はなし。
   - ステップ 4 も実装・公開済み：成長アルバム。「📖 アルバム」で終えた人生の一覧（称号・★・総合値・順位・いちばん輝いたステータス）と詳細（0〜30 歳の総合値のグラフ・2 歳ごとのストーリー・ゾーンとミッション・30 歳のランク）。DB の変更あり（`20261224000000_lives.sql`）。端末内で遊んでいるときも同じ形で残す。
-  - ステップ 3 も実装・公開済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・光のカーテン・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
+  - ステップ 3 も実装・公開済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・節目の帯・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
 - 第 8 週の前半（変更計画書: [docs/plans/week08-thrill-heroines.md](docs/plans/week08-thrill-heroines.md)）：ネタバレ防止・全画面の演出を絞る・マイナス成長（BAD）・★10 段階と 100 万人中・確変モード・ヒロイン 7 人とモンスター娘ルートを 6 ステップで入れる。
+  - ステップ 2 も実装・公開済み：画面全体が切り替わる演出を熱い回だけに絞った（シャッターは赤オーラのゾーンだけ、発展ビューは PREMIUM・×3 だけ。節目は光のカーテンをやめて、画面を止めない「デビュー帯」と背景のクロスフェード。ミッションの決着は帯とカード）。全スピンの約 52% → 約 6%。DB の変更はなし。
   - ステップ 1 は実装・公開済み：ネタバレ防止。総合値・順位と成長ログは、6 マスの停止・後告知・ミッションのボーナスまで終わった時刻（`revealTimeline` の `summary`）にまとめて更新する。それまでは回す前の値。スキップ・次の「回す」ですぐ更新。DB の変更はなし。
 
 マイグレーションは `20261225000000_kakuhen_heroine_stars10.sql` まで Supabase で実行済み（列と関数を足しただけで、使うのはステップ 4〜6）。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
@@ -78,7 +79,7 @@ src/
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知・プレミアム
     chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
     album.ts     成長アルバム（LifeRecord・lifeRecordOf・30 歳から逆にたどる各年齢の軌跡 lifeTrack・並び albumOf）
-    stage.ts     画面のステージ（stageOf・年代のステージ）、光のカーテンを出す回（curtainOf）、発展ビューの種類（developOf：PREMIUM ＞ ×3 ＞ ミッションの成否）と決めの文字
+    stage.ts     画面のステージ（stageOf・年代のステージ）、節目のデビュー帯で移るステージ（debutStageOf）、シャッターを出す回（shutterOf：赤オーラのゾーンだけ）、発展ビューの種類（developOf：PREMIUM ＞ ×3）と決めの文字。画面全体が切り替わる演出は熱い回だけ（fullScreenOf。第 7 週の約 52% → 約 6%）
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ・背景・決め台詞。resultOf）
     art.ts       イラストのファイル名（ART_KEYS）、年代 → 立ち絵、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからカタログ（catalogFromFiles）
@@ -104,8 +105,8 @@ src/
   art/         artCatalog.ts：src/assets/art/ の画像を import.meta.glob で集める（ない画像を取りにいく通信は起きない）
   assets/art/  利用者のイラストの置き場所（README.md に名前・縦横比・大きさ）。表にない名前のファイルがあると artCatalog.test.ts が失敗する
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
-  effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・光のカーテンの時刻も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・カーテン）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
+  effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
   GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/

@@ -40,7 +40,6 @@ export function SpinMarks({ flash, lamp, premium, pseudo, promoted, zone, develo
       {pseudo > 1 && <li className={`${chip} bg-violet-500/20 text-violet-200`}>擬似連 ×{pseudo}</li>}
       {promoted && <li className={`${chip} bg-rose-500/25 text-rose-200`}>昇格!!</li>}
       {develop === 'hot' && <li className={`${chip} bg-gradient-to-r from-rose-600/40 to-orange-500/40 text-orange-100`}>🔥 激アツ発展</li>}
-      {develop === 'mission' && <li className={`${chip} bg-sky-500/25 text-sky-100`}>⚔️ ミッション決着</li>}
     </ul>
   );
 }

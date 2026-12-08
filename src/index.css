@@ -61,10 +61,8 @@
   --animate-shutter-top: shutter-top 0.8s ease-in-out both;
   --animate-shutter-bottom: shutter-bottom 0.8s ease-in-out both;
   --animate-shutter-text: shutter-text 0.8s ease-in-out both;
-  /* 光のカーテン（1.2 秒：光の帯が横切る） */
-  --animate-curtain-sweep: curtain-sweep 1.2s cubic-bezier(0.5, 0, 0.5, 1) both;
-  --animate-curtain-dim: curtain-dim 1.2s ease-in-out both;
-  --animate-curtain-text: curtain-text 1.2s ease-out both;
+  /* 節目のデビュー帯（1.4 秒：上から降りて、少し止まって、上へ消える） */
+  --animate-debut-band: debut-band 1.4s cubic-bezier(0.2, 1.2, 0.4, 1) both;
   /* チャンスステージで光の粒が流れる */
   --animate-stage-drift: stage-drift 6s linear infinite;
   @keyframes shutter-top {
@@ -108,38 +106,19 @@
       transform: scale(1);
     }
   }
-  @keyframes curtain-sweep {
-    from {
-      transform: translateX(-50%);
-    }
-    to {
-      transform: translateX(100%);
-    }
-  }
-  @keyframes curtain-dim {
-    0%,
-    100% {
+  @keyframes debut-band {
+    0% {
       opacity: 0;
+      transform: translateY(-120%);
     }
-    30%,
-    75% {
+    18%,
+    82% {
       opacity: 1;
-    }
-  }
-  @keyframes curtain-text {
-    0%,
-    35% {
-      opacity: 0;
-      transform: scale(0.8);
-    }
-    50%,
-    85% {
-      opacity: 1;
-      transform: scale(1);
+      transform: translateY(0);
     }
     100% {
       opacity: 0;
-      transform: scale(1.05);
+      transform: translateY(-40%);
     }
   }
   @keyframes stage-drift {
@@ -462,18 +441,6 @@ body {
 .shutter-panel {
   background: repeating-linear-gradient(180deg, #2a0f3a 0 14px, #3d1452 14px 16px), linear-gradient(90deg, #86198f, #b45309);
   background-blend-mode: screen;
-}
-
-/* 光のカーテン（縦の光の帯が並ぶ） */
-.curtain-light {
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0 6%,
-    rgba(255, 255, 255, 0.85) 9%,
-    rgba(253, 230, 138, 0.6) 11%,
-    transparent 14% 20%
-  );
-  mask-image: linear-gradient(90deg, transparent, black 30%, black 70%, transparent);
 }
 
 /* レインボーのマスの枠（マスの後ろに置き、七色を回す） */
