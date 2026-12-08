@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../test/helpers';
-import { GRADUATION_TURN } from './calendar';
-import { applySpin, canSpin, INITIAL_STAT, isGraduated, newGame, restart, spin, totalOf } from './game';
+import { applySpin, canSpin, INITIAL_STAT, isGoal, newGame, restart, spin, totalOf } from './game';
 import { STAT_MAX } from './growth';
+import { GOAL_TURN } from './life';
 import { mapStatIds, STAT_IDS, type GameState, type SpinGains } from './types';
 
 const gains = (delta: number): SpinGains => mapStatIds(() => ({ delta, rarity: 'normal' as const }));
@@ -33,7 +33,7 @@ describe('newGame', () => {
 });
 
 describe('applySpin', () => {
-  it('値を加算し、turn（年）を進め、スピンを記録する（元の state は変えない）', () => {
+  it('値を加算し、turn（2 歳ぶん）を進め、スピンを記録する（元の state は変えない）', () => {
     const snapshot = structuredClone(base);
     const next = applySpin(base, gains(3));
     expect(base).toEqual(snapshot);
@@ -48,24 +48,24 @@ describe('applySpin', () => {
   });
 });
 
-describe('回す → 卒業 → もう一度入学', () => {
-  it('待ち時間なしで続けて回せ、4 回で卒業してそれ以上は回せない', () => {
+describe('回す → 30 歳でゴール → もう一度人生を始める', () => {
+  it('待ち時間なしで続けて回せ、15 回（30 歳）でゴールしてそれ以上は回せない', () => {
     const rng = seededRng(3);
     let s = base;
-    for (let i = 0; i < GRADUATION_TURN; i++) {
+    for (let i = 0; i < GOAL_TURN; i++) {
       expect(canSpin(s)).toBe(true);
       s = spin(s, rng);
     }
-    expect(s.turn).toBe(4);
-    expect(isGraduated(s)).toBe(true);
+    expect(s.turn).toBe(15);
+    expect(isGoal(s)).toBe(true);
     expect(canSpin(s)).toBe(false);
-    expect(() => spin(s, rng)).toThrow('卒業');
+    expect(() => spin(s, rng)).toThrow('ゴール');
   });
 
-  it('卒業後にもう一度入学すると、次の周の新しいゲームになる', () => {
+  it('ゴール後にもう一度人生を始めると、次の周の 0 歳の新しいゲームになる', () => {
     const rng = seededRng(4);
     let s = base;
-    for (let i = 0; i < GRADUATION_TURN; i++) s = spin(s, rng);
+    for (let i = 0; i < GOAL_TURN; i++) s = spin(s, rng);
     const again = restart(s, rng);
     expect(again.cycle).toBe(1);
     expect(again.turn).toBe(0);
@@ -73,8 +73,8 @@ describe('回す → 卒業 → もう一度入学', () => {
     for (const id of STAT_IDS) expect(again.stats[id]).toBeLessThanOrEqual(INITIAL_STAT.max);
   });
 
-  it('卒業前には入学し直せない', () => {
-    expect(() => restart(applySpin(base, gains(3)), seededRng(1))).toThrow('卒業してから');
+  it('ゴール前には始め直せない', () => {
+    expect(() => restart(applySpin(base, gains(3)), seededRng(1))).toThrow('ゴールしてから');
   });
 });
 

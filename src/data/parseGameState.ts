@@ -1,4 +1,5 @@
 import { STAT_MAX } from '../domain/growth';
+import { ageOf } from '../domain/life';
 import { isStatId, mapStatIds, type GameState, type Rarity, type SpinGains, type SpinRecord, type StatId, type Stats } from '../domain/types';
 import { isRecord, requireInt } from './validate';
 
@@ -12,6 +13,7 @@ function isRarity(v: unknown): v is Rarity {
 /**
  * 保存されていた値（Supabase の行から組み立てたもの・localStorage の JSON）を検証して GameState にする。
  * 期待する形は GameState と同じ（camelCase）。形や値の範囲が違えばエラー。
+ * age（Supabase の players.age）があれば、turn から求めた年齢と一致するかも確かめる。
  */
 export function parseGameState(raw: unknown): GameState {
   if (!isRecord(raw)) throw new Error('state がオブジェクトではありません');
@@ -26,6 +28,10 @@ export function parseGameState(raw: unknown): GameState {
   if (lastSpin === null && turn !== 0) throw new Error('state.lastSpin がないのに turn が 0 ではありません');
   if (lastSpin !== null && lastSpin.turn !== turn - 1) {
     throw new Error(`state.lastSpin.turn（${lastSpin.turn}）が state.turn - 1（${turn - 1}）と一致しません`);
+  }
+  if (raw.age !== undefined) {
+    const age = requireInt(raw.age, 'state.age', 0, MAX_TURN);
+    if (age !== ageOf(turn)) throw new Error(`state.age（${age}）が turn から求めた年齢（${ageOf(turn)}）と一致しません`);
   }
   return { cycle, turn, stats, strong, weak, lastSpin };
 }

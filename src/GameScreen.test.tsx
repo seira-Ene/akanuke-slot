@@ -12,9 +12,9 @@ import { memoryStorage } from './test/helpers';
 /**
  * rng = 常に 0 のとき:
  * - 新規ゲーム: 全ステータス 5、得意 = スキンケア、苦手 = ヘア
- * - 毎回: 全マス RAINBOW +130（得意 ×1.5 → 195、苦手 ×0.7 → 91）。いちばん伸びるのはスキンケア
- *   1 年目のあと → スキンケア 200(C)、ヘア 96(E)、他 135(D)／2 年目 → 395(A)、187(C)、265(B)
- *   3 年目 → 590(S)、278(B)、395(A)／4 年目（卒業）→ 785(S)、369(A)、525(S)
+ * - 毎回: 全マス RAINBOW +36（得意 ×1.5 → 54、苦手 ×0.7 → 25）。いちばん伸びるのはスキンケア
+ *   1 回目（2 歳）→ スキンケア 59(F)、ヘア 30(G)、他 41(F)／2 回目（4 歳）→ 113(E)、55(F)、77(E)
+ *   15 回目（30 歳ゴール）→ 815(S)、380(A)、545(S)
  * ランクのしきい値は src/domain/rank.ts（F 35・E 75・D 120・C 170・B 230・A 300・S 400）
  */
 const zero = () => 0;
@@ -64,24 +64,24 @@ describe('育成スロットの基本（第 2 週から）', () => {
     const { user } = await setup();
     await user.click(spinButton());
 
-    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+195RAINBOW');
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('200');
-    expect(within(panel('スキンケア')).getByTestId('rank')).toHaveTextContent('C');
-    expect(within(panel('ヘア')).getByTestId('gain')).toHaveTextContent('+91');
-    expect(within(panel('ヘア')).getByTestId('rank')).toHaveTextContent('E');
-    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('135');
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+54RAINBOW');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('59');
+    expect(within(panel('スキンケア')).getByTestId('rank')).toHaveTextContent('F');
+    expect(within(panel('ヘア')).getByTestId('gain')).toHaveTextContent('+25');
+    expect(within(panel('ヘア')).getByTestId('rank')).toHaveTextContent('G');
+    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('41');
     expect(screen.getAllByTestId('gain')).toHaveLength(6);
   });
 
-  it('画面を作り直しても、ステータスと年数が復元される', async () => {
+  it('画面を作り直しても、ステータスと年齢が復元される', async () => {
     const storage = memoryStorage();
     const first = await setup(fakeSupabase(storage));
     await spinTimes(first.user, 2);
     first.unmount();
 
     await setup(fakeSupabase(storage));
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('395');
-    expect(screen.getByTestId('period')).toHaveTextContent('3年目');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('113');
+    expect(screen.getByTestId('period')).toHaveTextContent('4歳（乳幼児）');
     expect(spinButton()).toBeEnabled();
   });
 
@@ -109,7 +109,7 @@ describe('育成スロットの基本（第 2 週から）', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('save failed');
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('5');
-    expect(screen.getByTestId('period')).toHaveTextContent('1年目');
+    expect(screen.getByTestId('period')).toHaveTextContent('0歳（乳幼児）');
     expect(screen.queryAllByTestId('gain')).toHaveLength(0);
     expect(spinButton()).toBeEnabled();
   });
@@ -126,104 +126,102 @@ describe('育成スロットの基本（第 2 週から）', () => {
     expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(30, 0).toLocaleString('ja-JP')}位`);
 
     await user.click(spinButton());
-    // 200 + 96 + 135 × 4 = 836
-    expect(screen.getByTestId('total')).toHaveTextContent('836');
-    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +806');
-    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(836, 1).toLocaleString('ja-JP')}位`);
+    // 59 + 30 + 41 × 4 = 253
+    expect(screen.getByTestId('total')).toHaveTextContent('253');
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +223');
+    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(253, 1).toLocaleString('ja-JP')}位`);
     expect(screen.getByTestId('rank-diff')).toHaveTextContent('位アップ');
+  });
+
+  it('「回す」を押すたびに待ちなしで続けて回せ、リアルアクションの完了／スキップは出ない', async () => {
+    const { user } = await setup();
+    await user.click(spinButton());
+    expect(spinButton()).toBeEnabled();
+    await user.click(spinButton());
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('113');
+    expect(screen.queryByRole('button', { name: '完了' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/リアル垢抜けアクション/)).not.toBeInTheDocument();
   });
 });
 
-describe('第 4 週の受入基準（1 回転 = 1 年・連続スピン・成長ログ）', () => {
-  it('1. 「回す」を押すたびに待ちなしで続けて回せ、リアルアクションの完了／スキップは出ない', async () => {
+describe('0 歳〜30 歳の人生（2 回目のピボットの受入基準）', () => {
+  it('1. 0 歳（乳幼児）から始まり、1 回ごとに 2 歳進んでライフステージが変わる。進行バーは 15 段階', async () => {
     const { user } = await setup();
-    await user.click(spinButton());
-    expect(spinButton()).toBeEnabled();
-    await user.click(spinButton());
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('395');
-
-    expect(screen.queryByRole('button', { name: '完了' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'スキップ' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/リアル垢抜けアクション/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/虹UP/)).not.toBeInTheDocument();
-  });
-
-  it('2. 上部は「1年目」と 4 段階の進行バーで、1 回ごとに 1 年・1 マス進む（季節は出ない）', async () => {
-    const { user } = await setup();
-    const bar = screen.getByRole('progressbar', { name: '卒業までの進み具合' });
-    expect(screen.getByTestId('period')).toHaveTextContent('1年目');
+    const bar = screen.getByRole('progressbar', { name: '30歳までの進み具合' });
+    expect(screen.getByTestId('period')).toHaveTextContent('0歳（乳幼児）');
     expect(bar).toHaveAttribute('aria-valuenow', '0');
-    expect(bar).toHaveAttribute('aria-valuemax', '4');
-    expect(screen.queryByText(/[春夏秋冬]/)).not.toBeInTheDocument();
+    expect(bar).toHaveAttribute('aria-valuemax', '15');
 
-    for (const [i, label] of ['2年目', '3年目', '4年目'].entries()) {
+    for (const [i, label] of ['2歳（乳幼児）', '4歳（乳幼児）', '6歳（小学生）'].entries()) {
       await user.click(spinButton());
       expect(screen.getByTestId('period')).toHaveTextContent(label);
       expect(bar).toHaveAttribute('aria-valuenow', String(i + 1));
+      expect(bar).toHaveAttribute('aria-valuetext', `${(i + 1) * 2}歳`);
     }
   });
 
-  it('3. 成長ログに、その年いちばん伸びたステータスのストーリーとランクアップが出る（古い順）', async () => {
+  it('2. 成長ログに、年齢と年代・いちばん伸びたステータスに合ったストーリーとランクアップが出る（古い順）', async () => {
     const { user } = await setup();
-    await spinTimes(user, 2);
+    await spinTimes(user, 3);
     const items = within(screen.getByRole('list', { name: 'ログ' })).getAllByRole('listitem');
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent('1年目：スキンケアが軌道に乗り、肌の透明感がアップした！');
-    expect(items[0]).toHaveTextContent('ランクアップ');
-    expect(within(items[0] ?? document.body).getByText('スキンケア→C')).toBeInTheDocument();
-    expect(within(items[0] ?? document.body).getByText('ヘア→E')).toBeInTheDocument();
-    expect(items[1]).toHaveTextContent('2年目：保湿と日焼け止めが習慣になり、肌荒れしにくくなった！');
-    expect(within(items[1] ?? document.body).getByText('スキンケア→A')).toBeInTheDocument();
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent('2歳：ママに保湿してもらい、もちもちの赤ちゃん肌に！');
+    expect(within(items[0] ?? document.body).getByText('スキンケア→F')).toBeInTheDocument();
+    expect(within(items[0] ?? document.body).queryByText(/ヘア→/)).not.toBeInTheDocument();
+    expect(items[1]).toHaveTextContent('4歳：日焼け止めを塗ってもらい、元気に外遊びを楽しんだ！');
+    expect(within(items[1] ?? document.body).getByText('ヘア→F')).toBeInTheDocument();
+    expect(items[2]).toHaveTextContent('6歳：顔を自分で洗う習慣が身についた！');
   });
 
-  it('4. 4 回目で卒業し、回せなくなって卒業カードが出る。リロードしても卒業のまま', async () => {
+  it('3. 15 回目で 30 歳のゴールになり、回せなくなってゴールのカードが出る。リロードしてもゴールのまま', async () => {
     const storage = memoryStorage();
     const first = await setup(fakeSupabase(storage));
-    await spinTimes(first.user, 4);
+    await spinTimes(first.user, 15);
 
-    expect(screen.getByTestId('period')).toHaveTextContent('卒業！');
-    expect(screen.getByRole('progressbar', { name: '卒業までの進み具合' })).toHaveAttribute('aria-valuenow', '4');
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳（ゴール！）');
+    expect(screen.getByRole('progressbar', { name: '30歳までの進み具合' })).toHaveAttribute('aria-valuenow', '15');
     expect(screen.queryByRole('button', { name: '回す' })).not.toBeInTheDocument();
-    const card = screen.getByRole('region', { name: '卒業' });
-    expect(card).toHaveTextContent('卒業おめでとう！');
-    // 785・369・525 × 4 → A 以上は 6 個
-    expect(within(card).getByTestId('graduation-summary')).toHaveTextContent('A 以上 6 個');
-    expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent('4年目：');
-    expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent('🎓 卒業！');
+    const card = screen.getByRole('region', { name: 'ゴール' });
+    expect(card).toHaveTextContent('30歳、おめでとう！');
+    // 815・380・545 × 4 → A 以上は 6 個
+    expect(within(card).getByTestId('goal-summary')).toHaveTextContent('A 以上 6 個');
+    const log = screen.getByRole('list', { name: 'ログ' });
+    expect(within(log).getAllByRole('listitem')).toHaveLength(16);
+    expect(log).toHaveTextContent('30歳：年齢に合わせたケアを取り入れ、肌にハリが出てきた！');
+    expect(log).toHaveTextContent('🎉 30歳、ゴール！');
     first.unmount();
 
     await setup(fakeSupabase(storage));
-    expect(screen.getByTestId('period')).toHaveTextContent('卒業！');
-    expect(screen.getByRole('button', { name: /もう一度入学する/ })).toBeEnabled();
-  });
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳（ゴール！）');
+    expect(screen.getByRole('button', { name: /もう一度人生を始める/ })).toBeEnabled();
+  }, 30_000);
 
-  it('5. 「もう一度入学する」で 2 周目の 1 年目から新しく始まる', async () => {
+  it('4. 「もう一度人生を始める」で 2 周目の 0 歳から新しく始まる', async () => {
     const { user } = await setup();
-    await spinTimes(user, 4);
-    await user.click(screen.getByRole('button', { name: /もう一度入学する/ }));
+    await spinTimes(user, 15);
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
 
-    expect(screen.getByTestId('period')).toHaveTextContent('1年目');
+    expect(screen.getByTestId('period')).toHaveTextContent('0歳（乳幼児）');
     expect(screen.getByText('2周目')).toBeInTheDocument();
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('5');
     expect(screen.queryByRole('list', { name: 'ログ' })).not.toBeInTheDocument();
-    expect(spinButton()).toBeEnabled();
     await user.click(spinButton());
-    expect(screen.getByTestId('period')).toHaveTextContent('2年目');
-  });
+    expect(screen.getByTestId('period')).toHaveTextContent('2歳（乳幼児）');
+  }, 30_000);
 
-  it('入学し直しの保存に失敗したら、エラーを表示して卒業のまま', async () => {
+  it('始め直しの保存に失敗したら、エラーを表示してゴールのまま', async () => {
     const backend = fakeSupabase();
     const failing: Backend = {
       ...backend,
       game: { ...backend.game, startNewCycle: () => Promise.reject(new Error('restart failed')) },
     };
     const { user } = await setup(failing);
-    await spinTimes(user, 4);
-    await user.click(screen.getByRole('button', { name: /もう一度入学する/ }));
+    await spinTimes(user, 15);
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('restart failed');
-    expect(screen.getByTestId('period')).toHaveTextContent('卒業！');
-  });
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳（ゴール！）');
+  }, 30_000);
 });
 
 /** 呼ばれた効果音・BGM を記録する偽物 */

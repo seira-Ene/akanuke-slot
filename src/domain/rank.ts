@@ -3,8 +3,8 @@ export type Rank = (typeof RANKS)[number];
 
 /**
  * 各ランクになる最低値（バランス調整はここだけを変える）。
- * 目安（npm run sim）：アクション完了率 70% のプレイで、半年〜1 年ごとに 1 ランク上がり、
- * 卒業時（48 スピン）に A 以上が 2〜3 個（得意カテゴリは S に届く）。
+ * 目安（npm run sim）：0 歳から 30 歳（15 スピン）まで回すと、2〜3 回ごとにどこかが 1 ランク上がり、
+ * 30 歳のゴール時に A 以上が 2〜3 個（得意カテゴリは S に届く）。
  */
 export const RANK_MIN: Readonly<Record<Rank, number>> = {
   G: 0,

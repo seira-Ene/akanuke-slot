@@ -1,35 +1,35 @@
-import { GRADUATION_TURN } from './calendar';
+import { GOAL_TURN } from './life';
 import { newGame, spin, totalOf } from './game';
 import { RANK_MIN, toRank, type Rank } from './rank';
 import { peerRank } from './ranking';
 import { STAT_IDS, type GameState, type Rng } from './types';
 
-/** バランス確認用のシミュレーション（npm run sim と balance.test.ts で使う）。入学から卒業まで回し続ける */
+/** バランス確認用のシミュレーション（npm run sim と balance.test.ts で使う）。0 歳から 30 歳まで回し続ける */
 export interface SimulationResult {
   readonly final: GameState;
-  /** 卒業時に rank 以上のステータスの数 */
+  /** ゴール（30 歳）時に rank 以上のステータスの数 */
   countAtLeast(rank: Rank): number;
   readonly finalTotal: number;
   readonly finalPeerRank: number;
-  /** 各年の終わり（1〜4 回目のスピンのあと）の総合値と同世代順位 */
-  readonly totalsByYear: readonly number[];
-  readonly peerRanksByYear: readonly number[];
+  /** 各スピンのあと（2, 4, … 30 歳）の総合値と同世代順位 */
+  readonly totalsBySpin: readonly number[];
+  readonly peerRanksBySpin: readonly number[];
   /** 各スピンでランクが上がったステータスの数 */
   readonly rankUpsBySpin: readonly number[];
 }
 
-export function simulatePlayer(rng: Rng, turns: number = GRADUATION_TURN): SimulationResult {
+export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationResult {
   let state = newGame(rng);
-  const totalsByYear: number[] = [];
-  const peerRanksByYear: number[] = [];
+  const totalsBySpin: number[] = [];
+  const peerRanksBySpin: number[] = [];
   const rankUpsBySpin: number[] = [];
   for (let i = 0; i < turns; i++) {
     const before = state;
     state = spin(state, rng);
     rankUpsBySpin.push(STAT_IDS.filter((id) => toRank(state.stats[id]) !== toRank(before.stats[id])).length);
     const total = totalOf(state.stats);
-    totalsByYear.push(total);
-    peerRanksByYear.push(peerRank(total, state.turn));
+    totalsBySpin.push(total);
+    peerRanksBySpin.push(peerRank(total, state.turn));
   }
   const final = state;
   const finalTotal = totalOf(final.stats);
@@ -38,8 +38,8 @@ export function simulatePlayer(rng: Rng, turns: number = GRADUATION_TURN): Simul
     countAtLeast: (rank) => STAT_IDS.filter((id) => final.stats[id] >= RANK_MIN[rank]).length,
     finalTotal,
     finalPeerRank: peerRank(finalTotal, final.turn),
-    totalsByYear,
-    peerRanksByYear,
+    totalsBySpin,
+    peerRanksBySpin,
     rankUpsBySpin,
   };
 }

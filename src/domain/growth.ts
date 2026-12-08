@@ -5,13 +5,13 @@ import { mapStatIds, type GameState, type Rarity, type Rng, type SpinGains, type
 export const STAT_MAX = 999;
 
 /**
- * レアリティごとの成長値の範囲（得意・苦手の補正前）。1 回のスピン = 1 年ぶんの成長。
- * 目安（npm run sim）：4 回（4 年）で、ふつうのステータスは B〜A、得意は S に届く。
+ * レアリティごとの成長値の範囲（得意・苦手の補正前）。1 回のスピン = 2 年ぶんの成長。
+ * 目安（npm run sim）：15 回（0〜30 歳）で、ふつうのステータスは B〜A、得意は S に届く。
  */
 export const RARITY_RANGE: Readonly<Record<Rarity, { min: number; max: number }>> = {
-  normal: { min: 50, max: 70 },
-  gold: { min: 90, max: 110 },
-  rainbow: { min: 130, max: 150 },
+  normal: { min: 12, max: 18 },
+  gold: { min: 24, max: 30 },
+  rainbow: { min: 36, max: 42 },
 };
 
 /** レアリティの確率。ノーマルは残り */

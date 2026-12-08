@@ -3,7 +3,7 @@ import { revealDelay } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AudioToggle } from './components/AudioToggle';
-import { GraduationCard } from './components/GraduationCard';
+import { GoalCard } from './components/GoalCard';
 import { PeriodHeader } from './components/PeriodHeader';
 import { SpinButton } from './components/SpinButton';
 import { StatGrid } from './components/StatGrid';
@@ -11,12 +11,12 @@ import { StoryLog, type LogEntry } from './components/StoryLog';
 import { SummaryBar } from './components/SummaryBar';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
-import { toPeriod } from './domain/calendar';
-import { canSpin, isGraduated, newGame, restart, spin, totalOf } from './domain/game';
+import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
+import { ageOf } from './domain/life';
 import { requireGameCategories } from './domain/menu';
 import { RANK_MIN, toRank } from './domain/rank';
 import { peerRank } from './domain/ranking';
-import { yearStory } from './domain/story';
+import { lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type GameState, type Rng } from './domain/types';
 
 type Phase =
@@ -173,7 +173,7 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
 
   const { categories, backend: active } = phase;
   const current = game;
-  const graduated = isGraduated(current);
+  const goal = isGoal(current);
   const nameOf = (id: string): string => categories.find((c) => c.id === id)?.name ?? id;
   const total = totalOf(current.stats);
 
@@ -203,10 +203,10 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
             rankUps.length > 0,
           );
         }
-        const story = yearStory(
+        const story = lifeStory(
           last.gains,
           categories.map((c) => c.id),
-          toPeriod(current.turn).year,
+          ageOf(next.turn),
         );
         const entries: LogEntry[] = [
           {
@@ -215,8 +215,8 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
             rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
           },
         ];
-        if (isGraduated(next)) {
-          entries.push({ id: `${next.cycle}-graduation`, text: '🎓 卒業！ 4年間でこんなに垢抜けた！', rankUps: [] });
+        if (isGoal(next)) {
+          entries.push({ id: `${next.cycle}-goal`, text: '🎉 30歳、ゴール！ 0歳からこんなに垢抜けた！', rankUps: [] });
         }
         setLogs((prev) => [...prev, ...entries]);
       }
@@ -228,7 +228,7 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
   }
 
   async function handleRestart() {
-    if (busy || !graduated) return;
+    if (busy || !goal) return;
     setBusy(true);
     setOpError(null);
     try {
@@ -259,8 +259,8 @@ export function GameScreen({ backend, fallback, rng = Math.random, sound = silen
 
       <StatGrid categories={categories} game={current} fresh={fresh} revealDelay={delay} />
 
-      {graduated ? (
-        <GraduationCard
+      {goal ? (
+        <GoalCard
           total={total}
           peerRank={rank}
           countA={STAT_IDS.filter((id) => current.stats[id] >= RANK_MIN.A).length}
@@ -296,7 +296,7 @@ function Shell({ children, toggle }: { children: React.ReactNode; toggle: React.
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8">
       <div className="flex justify-end gap-2">{toggle}</div>
       <header className="-mt-2 text-center">
-        <p className="text-xs font-extrabold tracking-wider text-pink-500">回して、育てて、4年で垢抜ける</p>
+        <p className="text-xs font-extrabold tracking-wider text-pink-500">0歳から30歳まで、垢抜け人生シミュレーション</p>
         <h1 className="bg-gradient-to-r from-pink-500 to-violet-400 bg-clip-text text-3xl font-extrabold text-transparent">
           垢抜けスロット
         </h1>

@@ -4,11 +4,11 @@
 
 ## プロダクト
 
-**垢抜けスロット** — 6 つのステータス（スキンケア／ヘア／メイク／ファッション／ボディ／生活習慣）がスロットで成長していく育成ゲーム。1 回回すと 1 年進み、4 回で卒業する。その年いちばん伸びたステータスが短いストーリーとして成長ログに残る。卒業後は「もう一度入学する」で次の周を遊べる。
+**垢抜けスロット** — 一人の女の子が 0 歳から 30 歳になるまでの「垢抜け人生」を、6 つのステータス（スキンケア／ヘア／メイク／ファッション／ボディ／生活習慣）を育てるスロットで体験する育成ゲーム。1 回回すと 2 歳進み、15 回で 30 歳のゴールを迎える。その 2 年でいちばん伸びたステータスが、年代に合った短いストーリーとして成長ログに残る。ゴール後は「もう一度人生を始める」で次の周を遊べる。
 
 - 本番: https://akanuke-slot.vercel.app （`main` への push で Vercel が自動デプロイ）
 - リポジトリ: https://github.com/seira-Ene/akanuke-slot
-- 大学の「ソフトウェア開発演習」（8 週間・毎週リリース）の制作物。計画は [docs/plan.md](docs/plan.md)。設計は [第2・3週](docs/plans/week02-03-growth-slot.md) と、それを一部置き換えた [第4週のピボット](docs/plans/week04-pivot-tempo-bgm.md)。
+- 大学の「ソフトウェア開発演習」（8 週間・毎週リリース）の制作物。計画は [docs/plan.md](docs/plan.md)。設計は [第2・3週](docs/plans/week02-03-growth-slot.md) → [第4週のピボット（1 回目：テンポと BGM）](docs/plans/week04-pivot-tempo-bgm.md) → [2 回目：0〜30 歳の人生](docs/plans/week04-pivot2-life-0-30.md) の順に、あとのものが前のものを一部置き換えている。
 
 ## 開発の進め方（演習のルール）
 
@@ -19,15 +19,15 @@
 5. 新しい利用者シナリオには、受入基準を表す画面テスト（`src/App.test.tsx` などに Testing Library で）を追加する。
 6. 週の終わりに `docs/weekly/` に週次進捗報告を書く（テンプレ: [docs/weekly/TEMPLATE.md](docs/weekly/TEMPLATE.md)）。
 
-### 現在の週: 第 4 週（利用者検証とピボット。実装済み・公開待ち）
-第 3 週の版を遊んで見つかった「アクションの完了待ちでテンポが止まる」「1 年に 12 回は長い」への対応。
-- 1 回転 = 1 年（4 回で卒業 → もう一度入学で次の周）。上部は「1年目」〜「卒業！」と 4 段階の進行バー。
-- リアルアクション（完了／スキップ・虹確率 UP）は廃止し、待ちなしで連続して回せる。
-- 下部の成長ログに、その年いちばん伸びたステータスのストーリーとランクアップを出す。
-- 総合垢抜け値と同世代 10,000 人中の順位は第 3 週から継続。
-- 効果音（第 3 週）に加えて、Web Audio API のループ BGM と「BGM ON / OFF」を追加した。
+### 現在の週: 第 4 週（利用者検証とピボット。2 回目のピボットまで実装済み・公開待ち）
+- 1 回目のピボット：第 3 週の版を遊んで見つかった「アクションの完了待ちでテンポが止まる」「1 年に 12 回は長い」への対応。リアルアクションを廃止して連続スピンにし、成長ログとループ BGM を追加した。
+- 2 回目のピボット：舞台を 0 歳〜30 歳の人生に広げた。
+  - 1 回転 = 2 歳、15 回で 30 歳ゴール。ゴール後は「もう一度人生を始める」で次の周。
+  - 上部は「6歳（小学生）」のような年齢とライフステージ、15 段階の進行バー（節目 0・6・12・18・22・30 歳）。
+  - 成長ログは年代（乳幼児・小学生・中高生・大学生・社会人）× いちばん伸びたステータスのストーリー。
+- 総合垢抜け値・同世代 10,000 人中の順位・効果音・BGM は継続。
 
-公開時は、先に Supabase でマイグレーション `20261221000000_four_year_cycle.sql` を実行する。第 5 週以降の予定は docs/plan.md。
+公開時は、先に Supabase で未実行のマイグレーション（`20261221000000_four_year_cycle.sql` → `20261222000000_life_age.sql`）を実行する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -41,7 +41,7 @@ npm run check      # 型検査 + lint + テスト（完了前に必須）
 npm run test       # テストのみ
 npm run build      # 本番ビルド（tsc + vite build）
 npm run db:seed    # src/data/sampleData.ts から supabase/seed.sql を再生成
-npm run sim        # バランス確認（卒業時のランク・順位・年ごとの順位の分布）
+npm run sim        # バランス確認（30 歳ゴール時のランク・順位、年齢ごとの順位）
 ```
 
 ## ディレクトリと層の責務
@@ -52,11 +52,11 @@ src/
     types.ts     StatId / Category / GameState / SpinRecord など層をまたぐ型。mapStatIds
     rank.ts      ランク G〜S としきい値
     growth.ts    成長ロール（レアリティ確率・成長値の範囲・得意苦手の倍率）
-    story.ts     いちばん伸びたステータス（topGainStat）と、学年ごとの成長ストーリー（yearStory）
-    calendar.ts  turn → 何年目・卒業（toPeriod）。1 回転 = 1 年、4 回で卒業
+    story.ts     いちばん伸びたステータス（topGainStat）と、年代ごとの成長ストーリー（lifeStory）
+    life.ts      turn → 年齢・ライフステージ・ゴール（ageOf / toPeriod）。1 回転 = 2 歳、15 回で 30 歳ゴール
     ranking.ts   同世代順位（正規分布モデル）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
-    game.ts      newGame / canSpin / spin / applySpin / isGraduated / restart（状態遷移）
+    game.ts      newGame / canSpin / spin / applySpin / isGoal / restart（状態遷移）
     menu.ts      カテゴリの並べ替え・6 カテゴリそろっているかの検証
     random.ts    randomInt / pickOne
   data/        データ取得・保存。外部の値は必ずここで検証してからドメイン型にする
@@ -88,7 +88,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - 保存は「保存が成功してから画面の状態を進める」。失敗したらエラーを表示して状態は進めない。
 - 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。BGM は画面の最初のクリック（キャプチャ）か BGM ボタンで流し始める。音の内容（音程・タイミング）を変えるときは `schedule.ts`・`bgm.ts` を直し、それぞれのテストで確かめる。BGM の 1 音は効果音の主な音より小さくする（`bgm.test.ts`）。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
-- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`calendar.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（4 回で卒業したとき中央値で A 以上 2〜3 個、得意は S、9 割以上のスピンでランクアップ、1 年ごとに順位が上がる 等）を満たすこと。**
+- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる 等）を満たすこと。**
 
 ## コーディング規約
 
@@ -100,10 +100,10 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・stats jsonb・strong・weak）、`spins`（スピンの記録：cycle・turn・gains jsonb。一意は (player_id, cycle, turn)）。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak）、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb。一意は (player_id, cycle, turn)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」。delete ポリシーは作らない。
-- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック）。ゲームのルール（卒業の判定など）は SQL に書かない。
+- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。
 - スキーマ変更は `supabase/migrations/` に新しいファイル（`YYYYMMDDHHMMSS_説明.sql`）を追加する。
 - スロットの項目を変えるときは `src/data/sampleData.ts` を編集 → `npm run db:seed`。`seed.sql` がずれているとテストが失敗する。
 - 手順の詳細: [docs/supabase-setup.md](docs/supabase-setup.md)

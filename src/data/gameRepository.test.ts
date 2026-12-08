@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { applySpin, newGame, restart } from '../domain/game';
+import { GOAL_TURN } from '../domain/life';
 import { mapStatIds, type GameState } from '../domain/types';
 import { memoryStorage, seededRng } from '../test/helpers';
 import { createLocalGameRepository, LOCAL_GAME_KEY } from './gameRepository';
 
-const gains = mapStatIds(() => ({ delta: 60, rarity: 'normal' as const }));
+const gains = mapStatIds(() => ({ delta: 15, rarity: 'normal' as const }));
 
-function graduate(s: GameState): GameState {
+function toGoal(s: GameState): GameState {
   let next = s;
-  for (let i = 0; i < 4; i++) next = applySpin(next, gains);
+  for (let i = 0; i < GOAL_TURN; i++) next = applySpin(next, gains);
   return next;
 }
 
@@ -48,13 +49,13 @@ describe('createLocalGameRepository', () => {
     await expect(repo.saveSpin(s1)).rejects.toThrow('ターン');
   });
 
-  it('卒業後に入学し直すと次の周になり、同じ入学し直しは二重に保存しない', async () => {
+  it('30 歳のゴール後に人生を始め直すと次の周になり、同じ始め直しは二重に保存しない', async () => {
     const storage = memoryStorage();
     const repo = createLocalGameRepository(storage);
     const s0 = newGame(seededRng(1));
     await repo.create(s0);
     let s = s0;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < GOAL_TURN; i++) {
       s = applySpin(s, gains);
       await repo.saveSpin(s);
     }
@@ -64,7 +65,7 @@ describe('createLocalGameRepository', () => {
     await expect(repo.startNewCycle(again)).rejects.toThrow('周');
 
     // 前の周のスピンは、新しい周には保存できない
-    await expect(repo.saveSpin(graduate({ ...s0 }))).rejects.toThrow('ターン');
+    await expect(repo.saveSpin(toGoal({ ...s0 }))).rejects.toThrow('ターン');
   });
 
   it('壊れたデータは「まだ遊んでいない」扱い', async () => {

@@ -39,19 +39,21 @@ describe('parseGameState', () => {
       'rarity',
     ],
     ['lastSpin.turn が turn - 1 でない', { ...spun, turn: 3 }, 'lastSpin.turn'],
+    ['DB の年齢が turn と合わない', { ...spun, age: 4 }, 'state.age'],
+    ['DB の年齢が整数でない', { ...spun, age: 'two' }, 'state.age'],
   ])('%s ならエラー', (_label, input, message) => {
     expect(() => parseGameState(input)).toThrow(message);
   });
 });
 
 describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
-  it('players の行と組み合わせると GameState になる', () => {
-    const player = { cycle: 0, turn: 1, stats: spun.stats, strong: 'skincare', weak: 'hair' };
+  it('players の行（年齢つき）と組み合わせると GameState になる', () => {
+    const player = { cycle: 0, turn: 1, age: 2, stats: spun.stats, strong: 'skincare', weak: 'hair' };
     expect(parseGameState({ ...player, lastSpin: spinRowToRecord({ turn: 0, gains: spun.lastSpin?.gains }) })).toEqual(spun);
   });
 
   it('第 3 週までの行（アクションの列つき）も読める', () => {
-    const old = { turn: 0, gains: spun.lastSpin?.gains, boosted: true, action_item_id: 7, action_status: 'done' };
+    const old = { turn: 0, age: 2, gains: spun.lastSpin?.gains, boosted: true, action_item_id: 7, action_status: 'done' };
     expect(spinRowToRecord(old)).toEqual({ turn: 0, gains: spun.lastSpin?.gains });
   });
 

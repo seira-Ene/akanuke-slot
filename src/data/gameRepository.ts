@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ageOf } from '../domain/life';
 import type { GameState } from '../domain/types';
 import { parseGameState } from './parseGameState';
 import { isRecord } from './validate';
@@ -6,7 +7,7 @@ import { isRecord } from './validate';
 /**
  * ゲームの状態の保存先。
  * - saveSpin(next)：next.lastSpin を新しいスピンとして記録し、状態を next にする（保存済みの turn が next.turn - 1 のときだけ成功）
- * - startNewCycle(next)：卒業後にもう一度入学する。状態を next（次の周の新しいゲーム）にする（保存済みの周が next.cycle - 1 のときだけ成功）
+ * - startNewCycle(next)：30 歳のゴール後に、もう一度人生を始める。状態を next（次の周の新しいゲーム）にする（保存済みの周が next.cycle - 1 のときだけ成功）
  */
 export interface GameRepository {
   /** まだ遊んでいなければ null */
@@ -26,8 +27,11 @@ function requireLastSpin(next: GameState) {
 
 export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** 第 4 週（1 回転 = 1 年）で保存の形が変わったので v2。v1 のデータは読まない（新しく始める） */
-export const LOCAL_GAME_KEY = 'akanuke-slot:game:v2';
+/**
+ * ルールが変わるたびにキーを変え、前のルールのデータは読まない（新しく始める）。
+ * v1：第 2・3 週（48 回で卒業）／v2：第 4 週の 1 回目のピボット（4 回で卒業）／v3：2 回目のピボット（0〜30 歳、15 回でゴール）
+ */
+export const LOCAL_GAME_KEY = 'akanuke-slot:game:v3';
 
 export function createLocalGameRepository(storage: KeyValueStorage, key = LOCAL_GAME_KEY): GameRepository {
   function read(): GameState | null {
@@ -62,7 +66,7 @@ export function createLocalGameRepository(storage: KeyValueStorage, key = LOCAL_
     startNewCycle(next) {
       const current = read();
       if (current === null || current.cycle !== next.cycle - 1) {
-        return Promise.reject(new Error('周が一致しません（別のタブで入学し直した可能性があります）'));
+        return Promise.reject(new Error('周が一致しません（別のタブで人生を始め直した可能性があります）'));
       }
       write(next);
       return Promise.resolve();
@@ -95,7 +99,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
   return {
     async load() {
       await ensureSignedIn();
-      const player = await client.from('players').select('cycle, turn, stats, strong, weak').maybeSingle();
+      const player = await client.from('players').select('cycle, turn, age, stats, strong, weak').maybeSingle();
       if (player.error) throw new Error(`プレイヤーの取得に失敗しました: ${player.error.message}`);
       if (player.data === null) return null;
       const row = toRecord(player.data);
@@ -117,7 +121,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       await ensureSignedIn();
       // id は DB 側の既定値 auth.uid()。既にあれば何もしない
       const { error } = await client.from('players').upsert(
-        { cycle: state.cycle, turn: state.turn, stats: state.stats, strong: state.strong, weak: state.weak },
+        { cycle: state.cycle, turn: state.turn, age: ageOf(state.turn), stats: state.stats, strong: state.strong, weak: state.weak },
         { onConflict: 'id', ignoreDuplicates: true },
       );
       if (error) throw new Error(`プレイヤーの作成に失敗しました: ${error.message}`);
@@ -128,6 +132,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       const { error } = await client.rpc('record_cycle_spin', {
         p_cycle: next.cycle,
         p_expected_turn: next.turn - 1,
+        p_age: ageOf(next.turn),
         p_stats: next.stats,
         p_gains: spin.gains,
       });
@@ -141,7 +146,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
         p_strong: next.strong,
         p_weak: next.weak,
       });
-      if (error) throw new Error(`入学し直すときの保存に失敗しました: ${error.message}`);
+      if (error) throw new Error(`人生を始め直すときの保存に失敗しました: ${error.message}`);
     },
   };
 }

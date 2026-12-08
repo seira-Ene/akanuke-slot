@@ -12,17 +12,27 @@
    | 1 | `supabase/migrations/20261207000000_create_menu_tables.sql` | 第1週：カテゴリと項目のテーブル（読み取り専用） |
    | 2 | `supabase/seed.sql` | 6 カテゴリ × 8 項目の初期データ |
    | 3 | `supabase/migrations/20261214000000_create_game_tables.sql` | 第2週：プレイヤー・スピンのテーブル、RLS、保存用の関数 |
-   | 4 | `supabase/migrations/20261221000000_four_year_cycle.sql` | 第4週：周（cycle）の列、保存用の関数の入れ替え（1 回転 = 1 年・もう一度入学） |
+   | 4 | `supabase/migrations/20261221000000_four_year_cycle.sql` | 第4週（1 回目のピボット）：周（cycle）の列、保存用の関数の入れ替え |
+   | 5 | `supabase/migrations/20261222000000_life_age.sql` | 第4週（2 回目のピボット）：年齢（age）の列、年齢つきの保存用の関数（0〜30 歳） |
 
 3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
 
-既に第 3 週までの SQL を実行済みのプロジェクトでは、**4 だけを実行**すればよい（何度実行しても安全。既存のプレイヤーは 1 周目のまま残り、4 回以上回していた人は「卒業」になる）。**画面の新しい版を公開する前に実行する**こと。先に新しい画面が公開されると、`cycle` 列がないため DB を読めず、端末内保存に切り替わる。
+既に一部を実行済みのプロジェクトでは、**まだ実行していないものだけを、番号の順に**実行すればよい（第 3 週までを実行済みなら 4 → 5、4 まで実行済みなら 5 だけ）。どれも何度実行しても安全。**画面の新しい版を公開する前に実行する**こと。先に新しい画面が公開されると、必要な列（`cycle`・`age`）がないため DB を読めず、端末内保存に切り替わる。
+
+- 4 を実行すると、既存のプレイヤーは 1 周目のまま残る。
+- 5 を実行すると、既存のプレイヤーの年齢は「回した回数 × 2 歳（最大 30 歳）」で埋まり、その年齢から続きを遊べる。前のルールで成長したステータスのまま続くので、年齢のわりにランクが高いことがある。
 
 確認用の SQL（関数が入れ替わっていること）：
 
 ```sql
 select proname from pg_proc where pronamespace = 'public'::regnamespace order by proname;
 -- record_cycle_spin と start_new_cycle があり、record_spin と resolve_action がないこと
+
+select pg_get_function_identity_arguments('public.record_cycle_spin'::regproc);
+-- p_cycle integer, p_expected_turn integer, p_age integer, p_stats jsonb, p_gains jsonb（年齢つき）になっていること
+
+select id, cycle, turn, age from public.players;
+-- age = turn × 2（最大 30）になっていること
 ```
 
 ## 2. 匿名サインインを有効にする（第2週から必須）

@@ -15,19 +15,19 @@ describe('normalCdf', () => {
 
 describe('peerRank', () => {
   it('同世代の平均ちょうどなら約 5,000 位', () => {
-    const { mean } = peerDistribution(2);
-    expect(peerRank(mean, 2)).toBeGreaterThanOrEqual(4990);
-    expect(peerRank(mean, 2)).toBeLessThanOrEqual(5010);
+    const { mean } = peerDistribution(7);
+    expect(peerRank(mean, 7)).toBeGreaterThanOrEqual(4990);
+    expect(peerRank(mean, 7)).toBeLessThanOrEqual(5010);
   });
 
   it('1〜10,000 位の範囲に収まる', () => {
     expect(peerRank(0, 0)).toBeLessThanOrEqual(PEER_COUNT);
     expect(peerRank(100_000, 0)).toBe(1);
-    expect(peerRank(-100_000, 4)).toBe(PEER_COUNT);
+    expect(peerRank(-100_000, 15)).toBe(PEER_COUNT);
   });
 
   it('総合値が増えると順位は下がらない（単調）', () => {
-    for (const turn of [0, 2, 4]) {
+    for (const turn of [0, 7, 15]) {
       let prev = Infinity;
       for (let total = 0; total <= 3000; total += 25) {
         const r = peerRank(total, turn);
@@ -38,6 +38,6 @@ describe('peerRank', () => {
   });
 
   it('同じ総合値なら、時期が進むほど順位は下がる（同世代も成長する）', () => {
-    expect(peerRank(1000, 3)).toBeGreaterThan(peerRank(1000, 2));
+    expect(peerRank(1000, 9)).toBeGreaterThan(peerRank(1000, 8));
   });
 });

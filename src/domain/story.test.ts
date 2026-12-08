@@ -1,38 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import { STORIES, topGainStat, yearStory } from './story';
-import { mapStatIds, STAT_IDS, type SpinGains } from './types';
+import { GOAL_AGE, YEARS_PER_SPIN } from './life';
+import { lifeStory, STORIES, STORY_ERAS, storyEraOf, topGainStat } from './story';
+import { mapStatIds, STAT_IDS, type SpinGains, type StatId } from './types';
 
 const gainsWith = (deltas: Partial<Record<string, number>>): SpinGains =>
-  mapStatIds((id) => ({ delta: deltas[id] ?? 50, rarity: 'normal' as const }));
+  mapStatIds((id) => ({ delta: deltas[id] ?? 10, rarity: 'normal' as const }));
+const top = (id: StatId) => gainsWith({ [id]: 40 });
+
+/** 2〜30 歳（スピンのあとの年齢） */
+const AGES = Array.from({ length: GOAL_AGE / YEARS_PER_SPIN }, (_, i) => (i + 1) * YEARS_PER_SPIN);
 
 describe('topGainStat', () => {
   it('いちばん伸びたステータスを返す', () => {
-    expect(topGainStat(gainsWith({ fashion: 140, hair: 100 }), STAT_IDS)).toBe('fashion');
+    expect(topGainStat(gainsWith({ fashion: 40, hair: 30 }), STAT_IDS)).toBe('fashion');
   });
 
   it('同点なら表示順で先のもの', () => {
-    expect(topGainStat(gainsWith({ body: 90, makeup: 90 }), STAT_IDS)).toBe('makeup');
-    expect(topGainStat(gainsWith({ body: 90, makeup: 90 }), ['body', 'makeup'])).toBe('body');
+    expect(topGainStat(gainsWith({ body: 30, makeup: 30 }), STAT_IDS)).toBe('makeup');
+    expect(topGainStat(gainsWith({ body: 30, makeup: 30 }), ['body', 'makeup'])).toBe('body');
   });
 });
 
-describe('yearStory', () => {
-  it('その年いちばん伸びたステータスと学年で文が決まる', () => {
-    expect(yearStory(gainsWith({ skincare: 140 }), STAT_IDS, 1)).toEqual({
-      statId: 'skincare',
-      text: '1年目：スキンケアが軌道に乗り、肌の透明感がアップした！',
-    });
-    expect(yearStory(gainsWith({ body: 140 }), STAT_IDS, 4).text).toBe(`4年目：${STORIES.body[3]}`);
+describe('lifeStory', () => {
+  it('年代と、いちばん伸びたステータスで文が決まる', () => {
+    expect(lifeStory(top('fashion'), STAT_IDS, 6).text).toBe('6歳：お気に入りの服を自分で選んで、おしゃれの楽しさを知った！');
+    expect(lifeStory(top('hair'), STAT_IDS, 16).text).toBe('16歳：ヘアアレンジや眉メイクを研究して、クラスの視線を集めた！');
+    expect(lifeStory(top('lifestyle'), STAT_IDS, 24).text).toBe('24歳：仕事も自分磨きも充実し、洗練された大人の雰囲気に！');
+    expect(lifeStory(top('body'), STAT_IDS, 2)).toEqual({ statId: 'body', text: `2歳：${STORIES.baby.body[0]}` });
   });
 
-  it('6 カテゴリ × 4 年ぶん、すべて別の文がある', () => {
-    const all = STAT_IDS.flatMap((id) => [...STORIES[id]]);
-    expect(all).toHaveLength(24);
-    expect(new Set(all).size).toBe(24);
-    for (const line of all) expect(line.length).toBeGreaterThan(5);
+  it('年代の区切り：2〜4 歳は乳幼児、6〜10 歳は小学生、12〜16 歳は中高生、18〜20 歳は大学生、22 歳から社会人', () => {
+    const eras = AGES.map((a) => storyEraOf(a).id);
+    expect(eras).toEqual([
+      'baby', 'baby',
+      'child', 'child', 'child',
+      'teen', 'teen', 'teen',
+      'college', 'college',
+      'adult', 'adult', 'adult', 'adult', 'adult',
+    ]);
   });
 
-  it.each([0, 5, 1.5])('学年が範囲外（%s）ならエラー', (year) => {
-    expect(() => yearStory(gainsWith({}), STAT_IDS, year)).toThrow('year');
+  it('同じ年代の中で、同じステータスが続けて伸びても別の文になる', () => {
+    for (const id of STAT_IDS) {
+      for (const era of STORY_ERAS) {
+        const ages = AGES.filter((a) => storyEraOf(a).id === era.id);
+        const texts = ages.map((a) => lifeStory(top(id), STAT_IDS, a).text.replace(/^\d+歳：/, ''));
+        for (let i = 1; i < texts.length; i++) expect(texts[i]).not.toBe(texts[i - 1]);
+      }
+    }
+  });
+
+  it('文はすべて別々で、年代ごとに少なくとも 2 通りある', () => {
+    const all = STORY_ERAS.flatMap((e) => STAT_IDS.flatMap((id) => [...STORIES[e.id][id]]));
+    expect(new Set(all).size).toBe(all.length);
+    for (const e of STORY_ERAS) for (const id of STAT_IDS) expect(STORIES[e.id][id].length).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each([0, 3, 32, 1.5])('年齢が範囲外・奇数（%s）ならエラー', (age) => {
+    expect(() => lifeStory(top('hair'), STAT_IDS, age)).toThrow('age');
   });
 });

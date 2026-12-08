@@ -1,4 +1,4 @@
-import { GRADUATION_TURN } from './calendar';
+import { GOAL_TURN } from './life';
 import { rollGains, STAT_MAX } from './growth';
 import { pickOne, randomInt } from './random';
 import { STAT_IDS, type GameState, type Rng, type SpinGains, mapStatIds, type Stats } from './types';
@@ -6,7 +6,7 @@ import { STAT_IDS, type GameState, type Rng, type SpinGains, mapStatIds, type St
 /** 初期ステータスの範囲 */
 export const INITIAL_STAT = { min: 5, max: 15 } as const;
 
-/** 新しいゲーム（入学）を始める。初期値・得意・苦手をランダムに決める */
+/** 新しい人生（0 歳）を始める。初期値・得意・苦手をランダムに決める */
 export function newGame(rng: Rng, cycle = 0): GameState {
   const stats = mapStatIds(() => randomInt(INITIAL_STAT.min, INITIAL_STAT.max, rng));
   const strong = pickOne(STAT_IDS, rng);
@@ -17,19 +17,19 @@ export function newGame(rng: Rng, cycle = 0): GameState {
   return { cycle, turn: 0, stats, strong, weak, lastSpin: null };
 }
 
-/** 卒業したか（この周はもう回せない） */
-export function isGraduated(state: GameState): boolean {
-  return state.turn >= GRADUATION_TURN;
+/** 30 歳（ゴール）になったか（この周はもう回せない） */
+export function isGoal(state: GameState): boolean {
+  return state.turn >= GOAL_TURN;
 }
 
-/** 回せるか（卒業するまでは、いつでも続けて回せる） */
+/** 回せるか（ゴールするまでは、いつでも続けて回せる） */
 export function canSpin(state: GameState): boolean {
-  return !isGraduated(state);
+  return !isGoal(state);
 }
 
 /** 成長を反映した次の状態を返す（state は変更しない） */
 export function applySpin(state: GameState, gains: SpinGains): GameState {
-  if (!canSpin(state)) throw new Error('卒業したので、もう回せません（もう一度入学してください）');
+  if (!canSpin(state)) throw new Error('30 歳でゴールしたので、もう回せません（もう一度人生を始めてください）');
   return {
     ...state,
     turn: state.turn + 1,
@@ -38,15 +38,15 @@ export function applySpin(state: GameState, gains: SpinGains): GameState {
   };
 }
 
-/** スロットを回す（1 年進む）：成長を抽選し、反映した次の状態を返す */
+/** スロットを回す（2 歳進む）：成長を抽選し、反映した次の状態を返す */
 export function spin(state: GameState, rng: Rng): GameState {
-  if (!canSpin(state)) throw new Error('卒業したので、もう回せません（もう一度入学してください）');
+  if (!canSpin(state)) throw new Error('30 歳でゴールしたので、もう回せません（もう一度人生を始めてください）');
   return applySpin(state, rollGains(state, rng));
 }
 
-/** 卒業後に、もう一度入学する（次の周の新しいゲーム） */
+/** ゴール後に、もう一度人生を始める（次の周の新しいゲーム） */
 export function restart(state: GameState, rng: Rng): GameState {
-  if (!isGraduated(state)) throw new Error('卒業してから入学し直せます');
+  if (!isGoal(state)) throw new Error('30 歳でゴールしてから、もう一度人生を始められます');
   return newGame(rng, state.cycle + 1);
 }
 

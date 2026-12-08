@@ -28,7 +28,7 @@ describe('rollRarity', () => {
 describe('applyAffinity', () => {
   it('得意は ×1.5（切り捨て）、苦手は ×0.7（切り捨て・最低 1）、それ以外はそのまま', () => {
     expect(applyAffinity(5, 'skincare', 'skincare', 'hair')).toBe(7);
-    expect(applyAffinity(130, 'skincare', 'skincare', 'hair')).toBe(195);
+    expect(applyAffinity(36, 'skincare', 'skincare', 'hair')).toBe(54);
     expect(applyAffinity(5, 'hair', 'skincare', 'hair')).toBe(3);
     expect(applyAffinity(1, 'hair', 'skincare', 'hair')).toBe(1);
     expect(applyAffinity(5, 'makeup', 'skincare', 'hair')).toBe(5);
@@ -37,12 +37,12 @@ describe('applyAffinity', () => {
 
 describe('rollGains', () => {
   it('乱数を固定すると結果が決まる（STAT_IDS 順に レアリティ → 値）', () => {
-    // skincare: rainbow, 値は範囲の最小 → 130 ×1.5 = 195 / hair: gold, 最大 → 110 ×0.7 = 77 / 残り: normal, 最小 50
+    // skincare: rainbow, 値は範囲の最小 → 36 ×1.5 = 54 / hair: gold, 最大 → 30 ×0.7 = 21 / 残り: normal, 最小 12
     const rng = sequenceRng([0, 0, 0.1, 0.9999, 0.9, 0]);
     const gains = rollGains(plain, rng);
-    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: 195 });
-    expect(gains.hair).toEqual({ rarity: 'gold', delta: 77 });
-    expect(gains.makeup).toEqual({ rarity: 'normal', delta: 50 });
+    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: 54 });
+    expect(gains.hair).toEqual({ rarity: 'gold', delta: 21 });
+    expect(gains.makeup).toEqual({ rarity: 'normal', delta: 12 });
   });
 
   it('6 マスすべての値が、そのレアリティの範囲（補正込み）に収まる', () => {

@@ -40,7 +40,7 @@ export interface StatGain {
 /** 1 回のスピンで 6 マスに出た成長 */
 export type SpinGains = Readonly<Record<StatId, StatGain>>;
 
-/** 1 回のスピン（= 1 年ぶん）の記録 */
+/** 1 回のスピン（= 2 年ぶん）の記録 */
 export interface SpinRecord {
   /** この周の何回目のスピンか（0 始まり）。スピン前の GameState.turn と同じ値 */
   readonly turn: number;
@@ -49,9 +49,9 @@ export interface SpinRecord {
 
 /** ゲームの状態（保存・復元の単位） */
 export interface GameState {
-  /** 何周目か（0 始まり）。卒業して「もう一度入学する」と 1 増える */
+  /** 何周目か（0 始まり）。30 歳でゴールして「もう一度人生を始める」と 1 増える */
   readonly cycle: number;
-  /** この周で回した回数（= 過ぎた年数）。GRADUATION_TURN（4）で卒業 */
+  /** この周で回した回数。年齢 = turn × 2（src/domain/life.ts）。GOAL_TURN（15）で 30 歳ゴール */
   readonly turn: number;
   readonly stats: Stats;
   /** 得意カテゴリ（成長 ×1.5） */
