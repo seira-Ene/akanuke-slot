@@ -18,6 +18,56 @@ export const S_BONUS = [
   { minS: 3, stars: 4 },
 ] as const;
 
+/** リザルトの背景（★の数で決める） */
+export type ResultStage = 'day' | 'sunset' | 'starry' | 'rainbow';
+
+/** ★1〜2：昼の空／★3：夕方／★4：星空／★5：虹ステージ */
+export function stageOf(stars: number): ResultStage {
+  if (stars >= 5) return 'rainbow';
+  if (stars === 4) return 'starry';
+  if (stars === 3) return 'sunset';
+  return 'day';
+}
+
+/** いちばん高いステータスの系統（決め台詞の出し分けに使う） */
+export type StatFamily = 'beauty' | 'style' | 'inner';
+
+export const STAT_FAMILY: Readonly<Record<StatId, StatFamily>> = {
+  skincare: 'beauty',
+  makeup: 'beauty',
+  hair: 'style',
+  fashion: 'style',
+  body: 'inner',
+  lifestyle: 'inner',
+};
+
+/**
+ * 30 歳の自分の決め台詞（背景 × 系統。すべてオリジナル）。
+ * 乱数は使わず結果から決める。最後の一言で次の人生への期待を示す
+ */
+export const VOICE_LINES: Readonly<Record<ResultStage, Readonly<Record<StatFamily, string>>>> = {
+  rainbow: {
+    beauty: '30年ぶんのキラキラ、ぜんぶ私の宝物！ 次の人生でも、もっと輝いてみせるね！',
+    style: 'どんな服も髪型も、もう私の味方。次の人生でも、とびきりの私で会いにいくね！',
+    inner: '毎日の積み重ねが、最高の私をつくってくれた。次の人生も、笑顔でいっぱいにするね！',
+  },
+  starry: {
+    beauty: '鏡を見るのが楽しみになったのは、30年がんばったから。次の人生では、もっと上を目指しちゃう！',
+    style: '自分に似合うもの、ちゃんとわかるようになったよ。次の人生では、もっと冒険してみたいな！',
+    inner: 'ととのった毎日が、私の自信になった。次の人生でも、この心地よさを大切にするね！',
+  },
+  sunset: {
+    beauty: 'ゆっくりだけど、ちゃんときれいになれた。次の人生では、もっと早く本気を出すね！',
+    style: 'おしゃれって楽しい！って思えた30年だった。次の人生では、もっと自分らしく着こなすよ！',
+    inner: '自分を大事にすることを覚えた30年。次の人生では、もっと自分を好きになるね！',
+  },
+  day: {
+    beauty: 'まだまだ咲きはじめ。次の人生では、もっと垢抜けてみせるんだから！',
+    style: '似合うものを探す旅は、まだ途中。次の人生では、もっとキラキラしてみせるね！',
+    inner: 'マイペースな30年も悪くなかったよ。次の人生では、もっと自分を磨いてみるね！',
+  },
+};
+
 export interface LifeResult {
   /** ★の数（1〜5） */
   readonly stars: number;
@@ -30,6 +80,10 @@ export interface LifeResult {
   readonly top: { readonly statId: StatId; readonly rank: Rank };
   /** 30 年間を振り返るメッセージ（文の配列） */
   readonly message: readonly string[];
+  /** 背景 */
+  readonly stage: ResultStage;
+  /** 30 歳の自分の決め台詞（吹き出し） */
+  readonly voice: string;
 }
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
@@ -64,5 +118,17 @@ export function resultOf(state: GameState, categories: readonly Category[]): Lif
     `同世代${fmt(10_000)}人中${fmt(rank)}位、あなただけの垢抜け人生でした。`,
   ];
 
-  return { stars, title, total, peerRank: rank, countS, countA, top: { statId: topId, rank: topRank }, message };
+  const stage = stageOf(stars);
+  return {
+    stars,
+    title,
+    total,
+    peerRank: rank,
+    countS,
+    countA,
+    top: { statId: topId, rank: topRank },
+    message,
+    stage,
+    voice: VOICE_LINES[stage][STAT_FAMILY[topId]],
+  };
 }

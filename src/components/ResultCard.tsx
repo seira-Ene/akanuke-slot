@@ -1,74 +1,194 @@
-import type { LifeResult } from '../domain/result';
+import type { LifeResult, ResultStage } from '../domain/result';
 import type { Category } from '../domain/types';
+
+/** コピーの結果の表示（idle：なし／copied：コピーしました！／failed：コピーできませんでした） */
+export type CopyStatus = 'idle' | 'copied' | 'failed';
 
 interface Props {
   result: LifeResult;
   categories: readonly Category[];
   busy: boolean;
   onRestart: () => void;
+  /** 「𝕏 で結果をシェア」 */
+  onShareX: () => void;
+  /** 「📤 結果を共有 / コピー」 */
+  onShareOther: () => void;
+  copyStatus: CopyStatus;
 }
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
 
-/** 30 歳のゴール時の金枠リザルト（最終称号・★の評価・30 年の振り返り） */
-export function ResultCard({ result, categories, busy, onRestart }: Props) {
-  const top = categories.find((c) => c.id === result.top.statId);
-  return (
-    <section aria-label="リザルト" className="gold-frame animate-pop rounded-3xl p-[3px] shadow-[0_10px_30px_rgba(201,146,28,0.35)]">
-      <div className="relative overflow-hidden rounded-[21px] border border-amber-200 bg-[radial-gradient(circle_at_50%_0%,#fff7dc,#ffffff_65%)] px-4 pt-4 pb-5 text-center">
-        <span aria-hidden="true" className="absolute top-2 left-3 text-amber-400">
-          ✦
-        </span>
-        <span aria-hidden="true" className="absolute top-2 right-3 text-amber-400">
-          ✦
-        </span>
-        <p className="text-[10px] font-extrabold tracking-[0.3em] text-amber-600">RESULT</p>
-        <p className="mt-1 text-xs font-extrabold text-plum-500">30歳の最終称号</p>
-        <h2 data-testid="final-title" className="gold-text mt-1 text-[26px] leading-tight font-extrabold">
-          『{result.title}』
-        </h2>
-        <p data-testid="stars" aria-label={`評価 ★${result.stars}`} className="mt-1 text-xl tracking-wider">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <span key={i} aria-hidden="true" className={i <= result.stars ? 'text-amber-400' : 'text-zinc-200'}>
-              ★
+/** 背景の空（カードの上の帯）。夜空のときは文字を白くする */
+const SCENE: Record<ResultStage, { readonly sky: string; readonly dark: boolean; readonly label: string }> = {
+  day: { sky: 'bg-[linear-gradient(180deg,#bae6fd,#e0f2fe_55%,#ffffff)]', dark: false, label: '昼の空' },
+  sunset: { sky: 'bg-[linear-gradient(180deg,#fb923c,#f9a8d4_55%,#ffffff)]', dark: false, label: '夕暮れ' },
+  starry: { sky: 'bg-[linear-gradient(180deg,#1e1b4b,#4c1d95_60%,#ffffff)]', dark: true, label: '星空' },
+  rainbow: {
+    sky: 'bg-[linear-gradient(180deg,#fbcfe8,#fde68a_25%,#bbf7d0_45%,#bae6fd_65%,#ffffff)]',
+    dark: false,
+    label: '虹のステージ',
+  },
+};
+
+/** 背景の飾り（すべて読み上げない） */
+function SceneDecor({ stage }: { stage: ResultStage }) {
+  switch (stage) {
+    case 'day':
+      return (
+        <>
+          <span className="absolute top-3 left-4 size-7 rounded-full bg-amber-200 shadow-[0_0_16px_6px_rgba(253,230,138,0.8)]" />
+          <span className="absolute top-6 right-8 h-3 w-12 rounded-full bg-white/90" />
+          <span className="absolute top-12 right-16 h-2.5 w-9 rounded-full bg-white/80" />
+        </>
+      );
+    case 'sunset':
+      return (
+        <>
+          <span className="absolute top-14 left-1/2 size-24 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,#fde68a,#fb923c_70%)] opacity-50" />
+          <span className="absolute top-5 left-6 h-2 w-14 rounded-full bg-white/50" />
+        </>
+      );
+    case 'starry':
+      return (
+        <>
+          {[
+            ['top-3', 'left-5', 'text-xs'],
+            ['top-8', 'left-16', 'text-[9px]'],
+            ['top-4', 'right-10', 'text-sm'],
+            ['top-12', 'right-5', 'text-[9px]'],
+            ['top-16', 'left-8', 'text-[10px]'],
+            ['top-2', 'left-1/2', 'text-[9px]'],
+          ].map(([t, l, s]) => (
+            <span key={`${t}${l}`} className={`absolute ${t} ${l} ${s} animate-sparkle text-white motion-reduce:animate-none`}>
+              ✦
             </span>
           ))}
-        </p>
+          <span className="absolute top-3 right-4 size-5 rounded-full bg-amber-100 shadow-[0_0_12px_4px_rgba(254,243,199,0.6)]" />
+        </>
+      );
+    case 'rainbow':
+      return (
+        <>
+          <span className="absolute -top-16 left-1/2 size-56 -translate-x-1/2 rounded-full border-[10px] border-white/50" />
+          <span className="absolute top-3 left-4 animate-sparkle text-sm text-amber-400 motion-reduce:animate-none">✦</span>
+          <span className="absolute top-6 right-5 animate-sparkle text-sm text-pink-400 [animation-delay:0.5s] motion-reduce:animate-none">
+            ✦
+          </span>
+        </>
+      );
+  }
+}
 
-        <div data-testid="life-message" className="mt-3 space-y-0.5 text-[13px] leading-relaxed font-bold text-plum-900">
-          {result.message.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+/** 30 歳のゴール時のリザルト（最終称号・★・背景・決め台詞・30 年の振り返り・シェア） */
+export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareOther, copyStatus }: Props) {
+  const top = categories.find((c) => c.id === result.top.statId);
+  const scene = SCENE[result.stage];
+  return (
+    <section
+      aria-label="リザルト"
+      data-stage={result.stage}
+      className="relative animate-pop rounded-3xl p-[3px] shadow-[0_10px_30px_rgba(201,146,28,0.35)]"
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute inset-0 rounded-3xl ${result.stage === 'rainbow' ? 'rainbow-ring animate-rainbow motion-reduce:animate-none' : 'gold-frame'}`}
+      />
+      <div className="relative overflow-hidden rounded-[21px] border border-amber-200 bg-white px-4 pt-4 pb-5 text-center">
+        <div aria-hidden="true" data-testid="result-scene" className={`absolute inset-x-0 top-0 h-40 ${scene.sky}`}>
+          <SceneDecor stage={result.stage} />
         </div>
+        <p className="sr-only">背景：{scene.label}</p>
 
-        <dl data-testid="result-summary" className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
-          <div className="rounded-xl bg-amber-50 px-1 py-1.5">
-            <dt className="text-plum-500">総合垢抜け値</dt>
-            <dd className="text-base text-plum-900 tabular-nums">{fmt(result.total)}</dd>
-          </div>
-          <div className="rounded-xl bg-amber-50 px-1 py-1.5">
-            <dt className="text-plum-500">同世代順位</dt>
-            <dd className="text-base text-plum-900 tabular-nums">{fmt(result.peerRank)}位</dd>
-          </div>
-          <div className="rounded-xl bg-amber-50 px-1 py-1.5">
-            <dt className="text-plum-500">S ／ A 以上</dt>
-            <dd className="text-base text-plum-900 tabular-nums">
-              {result.countS} ／ {result.countA}
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-2 text-xs font-bold text-plum-500">
-          いちばん輝いたのは {top ? `${top.emoji} ${top.name}` : ''}（{result.top.rank}ランク）
-        </p>
+        <div className="relative">
+          <p className={`text-[10px] font-extrabold tracking-[0.3em] ${scene.dark ? 'text-amber-200' : 'text-amber-600'}`}>RESULT</p>
+          <p className={`mt-1 text-xs font-extrabold ${scene.dark ? 'text-white' : 'text-plum-500'}`}>30歳の最終称号</p>
+          <h2
+            data-testid="final-title"
+            className={`gold-text mt-1 text-[26px] leading-tight font-extrabold ${scene.dark ? '[filter:drop-shadow(0_0_6px_rgba(253,230,138,0.6))]' : '[filter:drop-shadow(0_0_3px_rgba(255,255,255,0.95))_drop-shadow(0_0_1px_#fff)]'}`}
+          >
+            『{result.title}』
+          </h2>
+          <p data-testid="stars" aria-label={`評価 ★${result.stars}`} className="mt-1 text-xl tracking-wider">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <span
+                key={i}
+                aria-hidden="true"
+                className={i <= result.stars ? 'text-amber-400' : scene.dark ? 'text-white/30' : 'text-zinc-200'}
+              >
+                ★
+              </span>
+            ))}
+          </p>
 
-        <button
-          type="button"
-          onClick={onRestart}
-          disabled={busy}
-          className="mt-4 rounded-full bg-pink-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#be185d] active:translate-y-0.5 disabled:opacity-50"
-        >
-          👶 もう一度人生を始める
-        </button>
+          <figure data-testid="voice" className="mt-3 flex items-end gap-2 text-left">
+            <span
+              aria-hidden="true"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-pink-100 to-amber-100 text-2xl ring-2 ring-white"
+            >
+              👩
+            </span>
+            <blockquote className="relative flex-1 rounded-2xl rounded-bl-sm bg-white px-3 py-2 text-[13px] leading-snug font-extrabold text-pink-600 shadow-[0_3px_12px_rgba(244,114,182,0.25)] ring-1 ring-pink-100">
+              <p>「{result.voice}」</p>
+              <figcaption className="mt-0.5 text-right text-[10px] text-plum-500">― 30歳の私</figcaption>
+            </blockquote>
+          </figure>
+
+          <div data-testid="life-message" className="mt-3 space-y-0.5 text-[13px] leading-relaxed font-bold text-plum-900">
+            {result.message.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+
+          <dl data-testid="result-summary" className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
+            <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+              <dt className="text-plum-500">総合垢抜け値</dt>
+              <dd className="text-base text-plum-900 tabular-nums">{fmt(result.total)}</dd>
+            </div>
+            <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+              <dt className="text-plum-500">同世代順位</dt>
+              <dd className="text-base text-plum-900 tabular-nums">{fmt(result.peerRank)}位</dd>
+            </div>
+            <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+              <dt className="text-plum-500">S ／ A 以上</dt>
+              <dd className="text-base text-plum-900 tabular-nums">
+                {result.countS} ／ {result.countA}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-xs font-bold text-plum-500">
+            いちばん輝いたのは {top ? `${top.emoji} ${top.name}` : ''}（{result.top.rank}ランク）
+          </p>
+
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onShareX}
+              className="rounded-full bg-zinc-900 px-2 py-2 text-xs font-extrabold text-white shadow-[0_3px_0_#000] active:translate-y-0.5"
+            >
+              𝕏 で結果をシェア
+            </button>
+            <button
+              type="button"
+              onClick={onShareOther}
+              className="rounded-full bg-white px-2 py-2 text-xs font-extrabold text-plum-900 shadow-[0_3px_0_#e9d5ff] ring-1 ring-violet-200 active:translate-y-0.5"
+            >
+              📤 結果を共有 / コピー
+            </button>
+          </div>
+          <p role="status" className="mt-1 h-4 text-[11px] font-extrabold text-pink-500">
+            {copyStatus === 'copied' && 'コピーしました！'}
+            {copyStatus === 'failed' && <span className="text-red-600">コピーできませんでした</span>}
+          </p>
+
+          <button
+            type="button"
+            onClick={onRestart}
+            disabled={busy}
+            className="mt-2 rounded-full bg-pink-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#be185d] active:translate-y-0.5 disabled:opacity-50"
+          >
+            👶 もう一度人生を始める
+          </button>
+        </div>
       </div>
     </section>
   );

@@ -1,0 +1,44 @@
+import { PEER_COUNT } from './ranking';
+import type { LifeResult } from './result';
+import type { Category } from './types';
+
+/**
+ * 結果をシェアするときの文面（𝕏 の投稿・OS の共有シート・コピーで共通）。
+ * ブラウザの API には触れない（開く・共有する・コピーするのは src/share/sharer.ts）
+ */
+
+export const SHARE_URL = 'https://akanuke-slot.vercel.app';
+export const SHARE_HASHTAG = '#垢抜け人生スロット';
+
+const fmt = (n: number) => n.toLocaleString('ja-JP');
+const starsText = (stars: number) => '★'.repeat(stars) + '☆'.repeat(Math.max(0, 5 - stars));
+const footer = [SHARE_HASHTAG, SHARE_URL];
+
+/** 30 歳のリザルトの文面（最終称号・★・総合値・順位・いちばん育ったステータス） */
+export function resultShareText(result: LifeResult, top: Category | undefined): string {
+  const topName = top ? `${top.emoji}${top.name}` : result.top.statId;
+  return [
+    `30歳の最終称号は『${result.title}』でした！`,
+    `評価 ${starsText(result.stars)}（★${result.stars}）`,
+    `総合垢抜け値 ${fmt(result.total)}／同世代${fmt(PEER_COUNT)}人中 ${fmt(result.peerRank)}位`,
+    `いちばん育ったのは ${topName}（${result.top.rank}ランク）`,
+    ...footer,
+  ].join('\n');
+}
+
+/** 神引きの回（PREMIUM 確定・S ランク到達） */
+export type LuckyMoment = { readonly kind: 'premium' } | { readonly kind: 'rankS'; readonly category: Category };
+
+/** 神引きの文面 */
+export function luckyShareText(moment: LuckyMoment, age: number, total: number): string {
+  const head =
+    moment.kind === 'premium'
+      ? `${age}歳で「👑 PREMIUM 確定!!」を引きました！`
+      : `${age}歳で${moment.category.emoji}${moment.category.name}がSランクに到達！`;
+  return [head, `総合垢抜け値 ${fmt(total)}`, ...footer].join('\n');
+}
+
+/** 𝕏 の投稿画面の URL（文面は URL エンコードする） */
+export function tweetUrlOf(text: string): string {
+  return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+}

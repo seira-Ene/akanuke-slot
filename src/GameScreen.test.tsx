@@ -6,6 +6,8 @@ import { BGM_SETTING_KEY, SOUND_SETTING_KEY } from './audio/soundSetting';
 import { createLocalBackend, type Backend } from './data/backend';
 import { createLocalGameRepository, LOCAL_GAME_KEY, type KeyValueStorage } from './data/gameRepository';
 import { peerRank } from './domain/ranking';
+import { VOICE_LINES } from './domain/result';
+import type { Sharer } from './share/sharer';
 import type { Rng } from './domain/types';
 import type { AnimationMode } from './effects/timeline';
 import { GameScreen } from './GameScreen';
@@ -71,7 +73,7 @@ const spinButton = () => screen.getByRole('button', { name: '回す' });
  */
 async function setup(
   backend: Backend = fakeSupabase(),
-  extra: { sound?: SoundPlayer; settingsStorage?: KeyValueStorage; rng?: Rng; animation?: AnimationMode; effectRng?: Rng } = {},
+  extra: { sound?: SoundPlayer; settingsStorage?: KeyValueStorage; rng?: Rng; animation?: AnimationMode; effectRng?: Rng; sharer?: Sharer } = {},
 ) {
   const user = userEvent.setup();
   const utils = render(
@@ -905,6 +907,155 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     expect(aura()).toBeInTheDocument();
     advance(5000);
     expect(banner()).not.toBeInTheDocument();
+  });
+});
+
+/** シェアの呼び出しを記録する偽物 */
+function recordingSharer(opts: { canShare?: boolean; shareFails?: boolean; copyFails?: boolean } = {}) {
+  const calls: { opened: string[]; shared: string[]; copied: string[] } = { opened: [], shared: [], copied: [] };
+  const sharer: Sharer = {
+    open: (url) => calls.opened.push(url),
+    canShare: () => opts.canShare ?? false,
+    share: (text) => {
+      calls.shared.push(text);
+      return opts.shareFails ? Promise.reject(new Error('share failed')) : Promise.resolve('shared');
+    },
+    copy: (text) => {
+      calls.copied.push(text);
+      return opts.copyFails ? Promise.reject(new Error('copy failed')) : Promise.resolve();
+    },
+  };
+  return { sharer, calls };
+}
+
+/** 𝕏 の投稿画面の URL から文面を取り出す */
+function tweetText(url: string | undefined): string {
+  const u = new URL(url ?? '');
+  expect(`${u.origin}${u.pathname}`).toBe('https://twitter.com/intent/tweet');
+  return u.searchParams.get('text') ?? '';
+}
+
+describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 ステップ 3 の受入基準）', () => {
+  const result = () => screen.getByRole('region', { name: 'リザルト' });
+
+  it('★5 のリザルトは虹のステージの背景で、30 歳の自分の決め台詞（吹き出し）が出る', async () => {
+    const { user } = await setup();
+    await spinTimes(user, 15);
+    expect(result()).toHaveAttribute('data-stage', 'rainbow');
+    expect(within(result()).getByText('背景：虹のステージ')).toBeInTheDocument();
+    // いちばん高いのはスキンケア（美容の系統）
+    const voice = within(result()).getByTestId('voice');
+    expect(voice).toHaveTextContent(`「${VOICE_LINES.rainbow.beauty}」`);
+    expect(voice).toHaveTextContent('― 30歳の私');
+  }, 30_000);
+
+  it('「𝕏 で結果をシェア」で、最終称号・★・総合値・順位・いちばん育ったステータス・ハッシュタグ・URL 入りの投稿画面を開く', async () => {
+    const { sharer, calls } = recordingSharer();
+    const { user } = await setup(fakeSupabase(), { sharer });
+    await spinTimes(user, 15);
+    await user.click(within(result()).getByRole('button', { name: '𝕏 で結果をシェア' }));
+
+    expect(calls.opened).toHaveLength(1);
+    const text = tweetText(calls.opened[0]);
+    expect(text).toContain('30歳の最終称号は『世紀の垢抜け女神』でした！');
+    expect(text).toContain('評価 ★★★★★（★5）');
+    expect(text).toContain('総合垢抜け値 3,360／同世代10,000人中 1位');
+    expect(text).toMatch(/いちばん育ったのは .*スキンケア（Sランク）/);
+    expect(text).toContain('#垢抜け人生スロット');
+    expect(text).toContain('https://akanuke-slot.vercel.app');
+    expect(calls.copied).toHaveLength(0);
+  }, 30_000);
+
+  it('「📤 結果を共有 / コピー」：共有シートが使えないときはコピーして「コピーしました！」を 2 秒出す', async () => {
+    const { sharer, calls } = recordingSharer();
+    const { user } = await setup(fakeSupabase(), { sharer });
+    await spinTimes(user, 15);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
+      await act(async () => {});
+      expect(calls.copied).toHaveLength(1);
+      expect(calls.copied[0]).toContain('『世紀の垢抜け女神』');
+      expect(calls.shared).toHaveLength(0);
+      expect(within(result()).getByRole('status')).toHaveTextContent('コピーしました！');
+      act(() => vi.advanceTimersByTime(1900));
+      expect(within(result()).getByRole('status')).toHaveTextContent('コピーしました！');
+      act(() => vi.advanceTimersByTime(200));
+      expect(within(result()).getByRole('status')).toHaveTextContent('');
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('共有シートが使えるとき（スマホ）は、共有シートで同じ文面を共有し、コピーはしない', async () => {
+    const { sharer, calls } = recordingSharer({ canShare: true });
+    const { user } = await setup(fakeSupabase(), { sharer });
+    await spinTimes(user, 15);
+    await user.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
+    expect(calls.shared).toHaveLength(1);
+    expect(calls.shared[0]).toContain('#垢抜け人生スロット');
+    expect(calls.copied).toHaveLength(0);
+    expect(within(result()).getByRole('status')).toHaveTextContent('');
+  }, 30_000);
+
+  it('共有シートが開けなければコピーに切り替え、コピーもできなければ「コピーできませんでした」', async () => {
+    const { sharer, calls } = recordingSharer({ canShare: true, shareFails: true, copyFails: true });
+    const { user } = await setup(fakeSupabase(), { sharer });
+    await spinTimes(user, 15);
+    await user.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
+    expect(calls.shared).toHaveLength(1);
+    expect(calls.copied).toHaveLength(1);
+    expect(within(result()).getByRole('status')).toHaveTextContent('コピーできませんでした');
+  }, 30_000);
+
+  it('神引きのシェア：PREMIUM 確定の回は、しるしの横の「𝕏 シェア」で年齢入りの投稿画面を開く', async () => {
+    const { sharer, calls } = recordingSharer();
+    const { user } = await setup(fakeSupabase(), { sharer, effectRng: effectRngOf({ premium: 0 }) });
+    await user.click(spinButton());
+    await user.click(screen.getByTestId('premium'));
+    await user.click(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' }));
+    const text = tweetText(calls.opened[0]);
+    expect(text.split('\n')[0]).toBe('2歳で「👑 PREMIUM 確定!!」を引きました！');
+    expect(text).toContain('総合垢抜け値 234');
+    expect(text).toContain('#垢抜け人生スロット');
+  });
+
+  it('神引きのシェア：S ランク到達の回にも出て、ふつうの回には出ない', async () => {
+    const { sharer, calls } = recordingSharer();
+    const { user } = await setup(fakeSupabase(), { sharer });
+    await user.click(spinButton());
+    // 虹のカットインだけの回は神引きにしない
+    expect(screen.queryByRole('button', { name: 'この神引きを𝕏でシェア' })).not.toBeInTheDocument();
+    await spinTimes(user, 7);
+    await user.click(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' }));
+    expect(tweetText(calls.opened[0]).split('\n')[0]).toMatch(/^16歳で.*スキンケアがSランクに到達！$/);
+    // 次の回（S 到達なし）では消える
+    await user.click(spinButton());
+    expect(screen.queryByRole('button', { name: 'この神引きを𝕏でシェア' })).not.toBeInTheDocument();
+  }, 30_000);
+
+  it('神引きのシェアボタンは、演出が終わってお祝いの時刻になってから出る（full）', async () => {
+    render(
+      <GameScreen
+        backend={fakeSupabase()}
+        fallback={createLocalBackend(memoryStorage())}
+        rng={zero}
+        animation="full"
+        effectRng={effectRngOf({ premium: 0 })}
+      />,
+    );
+    await screen.findByRole('list', { name: 'ステータス' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+    try {
+      fireEvent.click(spinButton());
+      await act(async () => {});
+      act(() => vi.advanceTimersByTime(1500));
+      expect(screen.queryByRole('button', { name: 'この神引きを𝕏でシェア' })).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(3000));
+      expect(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

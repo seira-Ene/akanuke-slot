@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_CATEGORIES } from '../data/sampleData';
 import { peerDistribution } from './ranking';
-import { RESULT_TIERS, resultOf } from './result';
+import { RESULT_TIERS, resultOf, STAT_FAMILY, stageOf, VOICE_LINES } from './result';
 import { mapStatIds, type GameState, type Stats } from './types';
 
 const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: GameState['weak'] = 'hair'): GameState => ({
@@ -62,5 +62,41 @@ describe('resultOf（30 年の振り返り）', () => {
     expect(r.message[1]).toBe('得意のメイクを武器に、いちばん輝いたのはボディ（Sランク）。');
     expect(r.message[2]).toBe('苦手だったヘアも、少しずつ自分のものにしてきた。');
     expect(r.countS).toBe(1);
+  });
+});
+
+describe('resultOf（背景と決め台詞）', () => {
+  it.each([
+    [1, 'day'],
+    [2, 'day'],
+    [3, 'sunset'],
+    [4, 'starry'],
+    [5, 'rainbow'],
+  ] as const)('★%i の背景は %s', (stars, stage) => {
+    expect(stageOf(stars)).toBe(stage);
+  });
+
+  it('決め台詞は背景 × 系統で 12 種類すべて別で、最後に次の人生への期待を言う', () => {
+    const lines = Object.values(VOICE_LINES).flatMap((byFamily) => Object.values(byFamily));
+    expect(lines).toHaveLength(12);
+    expect(new Set(lines).size).toBe(12);
+    for (const line of lines) expect(line).toMatch(/次の人生/);
+  });
+
+  it('6 つのステータスは 3 系統（美容・スタイル・内面）に 2 つずつ', () => {
+    const families = Object.values(STAT_FAMILY);
+    for (const f of ['beauty', 'style', 'inner'] as const) expect(families.filter((x) => x === f)).toHaveLength(2);
+  });
+
+  it('★と、いちばん高いステータスの系統で決まる（乱数は使わない）', () => {
+    const top = resultOf(atGoal({ ...even(mean + sd * 3.5), fashion: 900 }), SAMPLE_CATEGORIES);
+    expect(top.stars).toBe(5);
+    expect(top.stage).toBe('rainbow');
+    expect(top.voice).toBe(VOICE_LINES.rainbow.style);
+
+    const low = resultOf(atGoal({ ...even(mean - sd), lifestyle: 300 }), SAMPLE_CATEGORIES);
+    expect(low.stars).toBe(1);
+    expect(low.stage).toBe('day');
+    expect(low.voice).toBe(VOICE_LINES.day.inner);
   });
 });

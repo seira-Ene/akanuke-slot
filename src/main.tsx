@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createWebAudioPlayer } from './audio/soundPlayer';
 import { GameScreen } from './GameScreen';
 import { createBackendFromEnv, createLocalBackend } from './data/backend';
+import { createBrowserSharer } from './share/sharer';
 import './index.css';
 
 const root = document.getElementById('root');
@@ -16,6 +17,13 @@ const animation = window.matchMedia('(prefers-reduced-motion: reduce)').matches 
 
 createRoot(root).render(
   <StrictMode>
-    <GameScreen backend={backend} fallback={fallback} sound={sound} settingsStorage={window.localStorage} animation={animation} />
+    <GameScreen
+      backend={backend}
+      fallback={fallback}
+      sound={sound}
+      settingsStorage={window.localStorage}
+      animation={animation}
+      sharer={createBrowserSharer()}
+    />
   </StrictMode>,
 );

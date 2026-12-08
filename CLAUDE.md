@@ -37,7 +37,7 @@
   - ステップ 2 も実装・公開済み：前兆のオーラとチャンスゾーン、節目の特別ミッション（6・12・18・22 歳。2 回以内に達成で全ステータス +15）。
     - DB の変更あり（`20261223000000_chance_and_mission.sql`。Supabase で実行済み）。
     - バランスを再調整した（成長値の範囲・同世代モデル。ミッションの成功率は全体 4〜6 割）。
-  - ステップ 3 はリザルトの背景と決め台詞、結果の SNS シェア（𝕏・共有／コピー。計画書の 8 章）。
+  - ステップ 3 も実装済み：30 歳のリザルトの背景（★で 4 種）と決め台詞の吹き出し、結果の SNS シェア（𝕏・共有シート／コピー）、神引き（PREMIUM・S 到達）の回のシェア。DB の変更はなし。
 
 マイグレーションは `20261223000000_chance_and_mission.sql` まで Supabase で実行済み。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
@@ -70,7 +70,8 @@ src/
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知・プレミアム
     chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
-    result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ。resultOf）
+    result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ・背景・決め台詞。resultOf）
+    share.ts     シェアの文面（resultShareText / luckyShareText）と 𝕏 の投稿画面の URL（tweetUrlOf）
     ranking.ts   同世代順位（正規分布モデル）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
     game.ts      newGame / canSpin / spin / applySpin / isGoal / restart（状態遷移）
@@ -89,9 +90,10 @@ src/
     bgm.ts          ループ BGM の楽譜（Note[] を返す純粋関数。音量は効果音より小さく）
     soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版（効果音の間は BGM を下げる）、テスト用の無音版
     soundSetting.ts 効果音・BGM の ON / OFF の保存（localStorage）
+  share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
   components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner は演出用
-  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage を props で受け取る
+  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
   migrations/  スキーマ変更 SQL（追記のみ。適用済みのファイルは書き換えない）
@@ -105,6 +107,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - ゲームの計算は `src/domain/` の純粋関数だけで行う。DB は保存だけ（ロジックを SQL に書かない）。
 - 保存は「保存が成功してから画面の状態を進める」。失敗したらエラーを表示して状態は進めない。
 - 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。BGM は画面の最初のクリック（キャプチャ）か BGM ボタンで流し始める。音の内容（音程・タイミング）を変えるときは `schedule.ts`・`bgm.ts` を直し、それぞれのテストで確かめる。BGM の 1 音は効果音の主な音より小さくする（`bgm.test.ts`）。
+- シェアは `Sharer` インターフェース経由で行う（`window.open`・`navigator.share`・`navigator.clipboard` を直接触るのは `src/share/sharer.ts` だけ）。ポップアップ止めとクリップボードの制限があるので、開く・コピーはクリックの処理の中で、`await` の前に呼ぶ。文面は `src/domain/share.ts` の純粋関数で作る。
 - 演出（リール・カットイン・紙吹雪など）は `GameScreen` が `revealTimeline` の時刻どおりにタイマーで進める。タイマーはスキップ・次のスピン・アンマウントで必ず片づける。`animation` は `full`（通常）／`instant`（待ちなし。自動テストと「視差効果を減らす」設定の利用者）。画面テストは `instant` で書き、時間の流れは偽のタイマー（`vi.useFakeTimers`）で `full` を確かめる。カットイン・紙吹雪のような画面全体に重ねる要素は、シェイク（transform）の影響を受けないよう `<main>` の外に置く。アニメーションは `src/index.css` の `@theme` に `--animate-*` として定義する（使われない `@keyframes` は出力されないので、変数から参照しないものは `@theme` の外に書く）。
 - 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`、演出は結果を見て `presentationOf(before, after, effectRng)` で選ぶ（別の乱数なので結果に影響しない）。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 23 個を決まった順に使う）。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。

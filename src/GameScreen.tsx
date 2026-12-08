@@ -12,7 +12,7 @@ import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
 import { SpinMarks } from './components/SpinMarks';
 import { PeriodHeader } from './components/PeriodHeader';
-import { ResultCard } from './components/ResultCard';
+import { ResultCard, type CopyStatus } from './components/ResultCard';
 import { SpinButton } from './components/SpinButton';
 import { StatGrid, type SpinShow } from './components/StatGrid';
 import { StoryLog, type LogEntry } from './components/StoryLog';
@@ -29,9 +29,11 @@ import { toRank } from './domain/rank';
 import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presentation, type Pseudo } from './domain/presentation';
 import { peerRank } from './domain/ranking';
 import { resultOf } from './domain/result';
+import { luckyShareText, resultShareText, tweetUrlOf, type LuckyMoment } from './domain/share';
 import { lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
 import { PREMIUM_DURATION, revealTimeline, type AnimationMode } from './effects/timeline';
+import { noopSharer, type Sharer } from './share/sharer';
 
 type Phase =
   | { status: 'loading' }
@@ -58,7 +60,12 @@ interface Props {
   animation?: AnimationMode;
   /** 演出の抽選に使う乱数（結果の抽選とは別）。テストでは演出を固定するために差し替える */
   effectRng?: Rng;
+  /** 結果のシェア（𝕏・共有シート・コピー）。省略時は何もしない（本番はブラウザ版） */
+  sharer?: Sharer;
 }
+
+/** 「コピーしました！」を出している長さ（ミリ秒） */
+const COPY_STATUS_MS = 2000;
 
 /** 回した回の演出の状態。時間割り（revealTimeline）に沿ってタイマーで進める */
 interface Show extends SpinShow {
@@ -88,6 +95,8 @@ interface Show extends SpinShow {
   readonly missionSettled: boolean;
   /** 次の回の前兆のオーラを出してよい */
   readonly auraVisible: boolean;
+  /** 神引きの回（PREMIUM 確定・S ランク到達）。お祝いのあとで小さなシェアボタンを出す */
+  readonly lucky: LuckyMoment | null;
 }
 
 function rollingShow(before: GameState, presentation: Presentation): Show {
@@ -115,6 +124,7 @@ function rollingShow(before: GameState, presentation: Presentation): Show {
     missionVisible: false,
     missionSettled: false,
     auraVisible: false,
+    lucky: null,
   };
 }
 
@@ -197,6 +207,7 @@ export function GameScreen({
   settingsStorage = null,
   animation = 'full',
   effectRng = Math.random,
+  sharer = noopSharer,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
   const [game, setGame] = useState<GameState | null>(null);
@@ -208,6 +219,9 @@ export function GameScreen({
   /** 保存が終わる前にスキップされたら true（保存が終わったらすぐ最終状態にする） */
   const skipRequested = useRef(false);
   const [opError, setOpError] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
+  /** 「コピーしました！」を消すタイマー */
+  const copyTimer = useRef<number | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   /** 直前のスピン前の総合値と順位（この画面で回したときだけ。差分表示用） */
   const [previous, setPrevious] = useState<{
@@ -242,8 +256,41 @@ export function GameScreen({
   useEffect(() => {
     return () => {
       for (const id of timers.current) window.clearTimeout(id);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
     };
   }, []);
+
+  function showCopyStatus(status: CopyStatus) {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    setCopyStatus(status);
+    copyTimer.current = window.setTimeout(() => {
+      copyTimer.current = null;
+      setCopyStatus('idle');
+    }, COPY_STATUS_MS);
+  }
+
+  /** 𝕏 の投稿画面を開く（ポップアップを止められないよう、クリックの処理の中ですぐ開く） */
+  function shareOnX(text: string) {
+    sharer.open(tweetUrlOf(text));
+  }
+
+  /** 共有シートが使えればそれで、使えなければクリップボードにコピーして「コピーしました！」 */
+  async function shareOrCopy(text: string) {
+    if (sharer.canShare()) {
+      try {
+        await sharer.share(text);
+        return;
+      } catch {
+        // 共有シートが開けなかったときはコピーにする
+      }
+    }
+    try {
+      await sharer.copy(text);
+      showCopyStatus('copied');
+    } catch {
+      showCopyStatus('failed');
+    }
+  }
 
   function toggleSound() {
     const next = !soundOn;
@@ -393,7 +440,8 @@ export function GameScreen({
       const promote = hasPromotion(p);
       const instant = animation === 'instant';
       const issued = next.mission !== null && next.mission.issuedTurn === next.turn ? next.mission : null;
-      const missionEvent = last.missionResult !== null || issued !== null ? { result: last.missionResult, bonus: last.bonus, issued } : null;
+      const missionEvent =
+        last.missionResult !== null || issued !== null ? { result: last.missionResult, bonus: last.bonus, issued } : null;
       const t = revealTimeline(categories.length, delay, animation, {
         premium: p.premium,
         pseudo: p.pseudo,
@@ -411,6 +459,13 @@ export function GameScreen({
         );
       }
 
+      // 神引き：プレミアム ＞ S 到達のカットイン（ゴールの回はリザルトでシェアする）
+      const newS =
+        cutIn?.kind === 'rankS'
+          ? categories.find((c) => toRank(current.stats[c.id]) !== 'S' && toRank(next.stats[c.id]) === 'S')
+          : undefined;
+      const luckyMoment: LuckyMoment | null = p.premium ? { kind: 'premium' } : newS ? { kind: 'rankS', category: newS } : null;
+
       const story = lifeStory(
         last.gains,
         categories.map((c) => c.id),
@@ -425,14 +480,12 @@ export function GameScreen({
           text: `🌀 チャンスゾーン突入！（${CHANCE_AURA[current.chance].color}のオーラ）`,
         });
       }
-      entries.push(
-        {
-          kind: 'story',
-          id: `${next.cycle}-${last.turn}`,
-          text: story.text,
-          rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
-        },
-      );
+      entries.push({
+        kind: 'story',
+        id: `${next.cycle}-${last.turn}`,
+        text: story.text,
+        rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
+      });
       if (debut) {
         entries.push({
           kind: 'debut',
@@ -449,7 +502,12 @@ export function GameScreen({
           text: `🎉 ミッション達成!! 全ステータス +${last.bonus}`,
         });
       } else if (last.missionResult === 'failure') {
-        entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-mission-result`, tone: 'failure', text: 'ミッション失敗… 次のチャンスに期待！' });
+        entries.push({
+          kind: 'event',
+          id: `${next.cycle}-${last.turn}-mission-result`,
+          tone: 'failure',
+          text: 'ミッション失敗… 次のチャンスに期待！',
+        });
       }
       if (issued) {
         entries.push({
@@ -478,6 +536,7 @@ export function GameScreen({
         cutIn,
         bonusPending: last.bonus,
         mission: missionEvent,
+        lucky: luckyMoment,
         // instant では擬似連の帯を出さず、しるしだけ出す
         pseudoReached: instant ? p.pseudo : 1,
       };
@@ -569,6 +628,7 @@ export function GameScreen({
       setShow(null);
       setPrevious(null);
       setLogs([]);
+      setCopyStatus('idle');
     } catch (e) {
       setOpError(errorMessage(e));
     } finally {
@@ -580,6 +640,15 @@ export function GameScreen({
   const playing = inProgress(show, categories.length);
   // ゴールの回は、お祝いの時刻になってからリザルトを出す
   const showResult = goal && (show === null || show.celebrated);
+  const result = showResult ? resultOf(current, categories) : null;
+  const resultText = result
+    ? resultShareText(
+        result,
+        categories.find((c) => c.id === result.top.statId),
+      )
+    : '';
+  // 神引きのシェアは、お祝いの時刻を過ぎてから次に回すまで
+  const lucky = show?.celebrated ? show.lucky : null;
   // 前兆のオーラ：回しているあいだは消し（その回はチャンスゾーン）、演出が終わったら次の回の前兆を出す
   const aura = show === null || show.auraVisible ? current.chance : null;
   // ミッションのカード：その回の出来事を反映するまでは、回す前のミッションを出す
@@ -620,7 +689,7 @@ export function GameScreen({
       )}
 
       <StatGrid categories={categories} game={current} show={show} />
-      <div className="-my-1 flex min-h-6 items-center justify-center">
+      <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
         {show && (
           <SpinMarks
             flash={show.presentation.flash}
@@ -630,6 +699,16 @@ export function GameScreen({
             promoted={show.promoted && hasPromotion(show.presentation)}
             zone={show.zone}
           />
+        )}
+        {lucky && (
+          <button
+            type="button"
+            aria-label="この神引きを𝕏でシェア"
+            onClick={() => shareOnX(luckyShareText(lucky, ageOf(current.turn), total))}
+            className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm"
+          >
+            𝕏 シェア
+          </button>
         )}
       </div>
 
@@ -644,8 +723,16 @@ export function GameScreen({
         <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-500">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
       )}
 
-      {showResult ? (
-        <ResultCard result={resultOf(current, categories)} categories={categories} busy={busy} onRestart={() => void handleRestart()} />
+      {result ? (
+        <ResultCard
+          result={result}
+          categories={categories}
+          busy={busy}
+          onRestart={() => void handleRestart()}
+          onShareX={() => shareOnX(resultText)}
+          onShareOther={() => void shareOrCopy(resultText)}
+          copyStatus={copyStatus}
+        />
       ) : (
         <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />
       )}
