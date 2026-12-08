@@ -379,7 +379,7 @@ export function GameScreen({
   if (phase.status === 'loading' || (phase.status === 'ready' && game === null)) {
     return (
       <Shell toggle={toggle}>
-        <p role="status" className="text-center text-sm text-plum-500">
+        <p role="status" className="text-center text-sm text-ink-soft">
           読み込み中…
         </p>
       </Shell>
@@ -388,7 +388,7 @@ export function GameScreen({
   if (phase.status === 'error' || game === null) {
     return (
       <Shell toggle={toggle}>
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">
+        <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
           読み込めませんでした：{phase.status === 'error' ? phase.message : ''}
         </p>
       </Shell>
@@ -683,7 +683,7 @@ export function GameScreen({
       <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} />
 
       {phase.notice && (
-        <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
+        <p role="status" className="rounded-xl bg-amber-400/15 p-3 text-xs font-bold text-amber-200 ring-1 ring-amber-300/30">
           {phase.notice}
         </p>
       )}
@@ -705,7 +705,7 @@ export function GameScreen({
             type="button"
             aria-label="この神引きを𝕏でシェア"
             onClick={() => shareOnX(luckyShareText(lucky, ageOf(current.turn), total))}
-            className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm"
+            className="rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ring-1 ring-white/30"
           >
             𝕏 シェア
           </button>
@@ -720,7 +720,7 @@ export function GameScreen({
         />
       )}
       {aura !== null && !goal && (
-        <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-500">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
+        <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-300">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
       )}
 
       {result ? (
@@ -741,7 +741,7 @@ export function GameScreen({
           <button
             type="button"
             onClick={skipShow}
-            className="rounded-full bg-white/80 px-3 py-1 text-xs font-extrabold text-plum-500 shadow-sm ring-1 ring-pink-100"
+            className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft shadow-sm ring-1 ring-white/15"
           >
             演出スキップ ▶▶
           </button>
@@ -751,14 +751,14 @@ export function GameScreen({
       <SummaryBar total={total} peerRank={rank} previous={previous} />
 
       {opError && (
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">
+        <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
           {opError}
         </p>
       )}
 
       <StoryLog logs={logs} />
 
-      <footer className="mt-auto text-center text-xs text-plum-500">
+      <footer className="mt-auto text-center text-xs text-ink-soft">
         データ：
         <span className="font-bold" data-testid="data-source">
           {active.source === 'supabase' ? 'Supabase' : 'この端末内'}
@@ -787,9 +787,9 @@ function Shell({ children, toggle, shake = false, lamp = false, overlay = null }
       >
         <div className="flex justify-end gap-2">{toggle}</div>
         <header className="-mt-2 text-center">
-          <p className="text-xs font-extrabold tracking-wider text-pink-500">0歳から30歳まで、垢抜け人生シミュレーション</p>
+          <p className="text-xs font-extrabold tracking-wider text-pink-300">0歳から30歳まで、垢抜け人生シミュレーション</p>
           <div className="flex items-center justify-center gap-2">
-            <h1 className="bg-gradient-to-r from-pink-500 to-violet-400 bg-clip-text text-3xl font-extrabold text-transparent">
+            <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent">
               垢抜けスロット
             </h1>
             <HeartLamp lit={lamp} />

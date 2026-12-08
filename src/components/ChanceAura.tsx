@@ -7,17 +7,17 @@ interface Props {
 
 /** オーラの色（白・青・緑・赤）。画面のふちを内側から光らせる */
 const AURA_STYLE: Record<ChanceLevel, string> = {
-  1: 'shadow-[inset_0_0_0_3px_rgba(255,255,255,0.95),inset_0_0_36px_12px_rgba(167,139,250,0.45)]',
-  2: 'shadow-[inset_0_0_42px_14px_rgba(56,189,248,0.6)]',
-  3: 'shadow-[inset_0_0_44px_16px_rgba(52,211,153,0.6)]',
-  4: 'shadow-[inset_0_0_48px_18px_rgba(244,63,94,0.65)]',
+  1: 'shadow-[inset_0_0_0_2px_rgba(255,255,255,0.7),inset_0_0_44px_14px_rgba(255,255,255,0.4)]',
+  2: 'shadow-[inset_0_0_0_2px_rgba(125,211,252,0.6),inset_0_0_46px_16px_rgba(56,189,248,0.55)]',
+  3: 'shadow-[inset_0_0_0_2px_rgba(110,231,183,0.6),inset_0_0_48px_16px_rgba(52,211,153,0.55)]',
+  4: 'shadow-[inset_0_0_0_2px_rgba(253,164,175,0.7),inset_0_0_52px_20px_rgba(244,63,94,0.6)]',
 };
 
 const TEXT_STYLE: Record<ChanceLevel, string> = {
-  1: 'text-plum-500/70',
-  2: 'text-sky-500/80',
-  3: 'text-emerald-500/80',
-  4: 'text-rose-500/90',
+  1: 'text-white/80',
+  2: 'text-sky-300',
+  3: 'text-emerald-300',
+  4: 'text-rose-400',
 };
 
 /**

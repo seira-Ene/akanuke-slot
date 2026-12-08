@@ -12,7 +12,7 @@ export function HeartLamp({ lit }: Props) {
         data-lit={lit ? 'true' : undefined}
         role="img"
         aria-label={lit ? 'ハートランプ点灯：レインボー確定' : 'ハートランプ'}
-        className={`text-2xl leading-none ${lit ? 'animate-lamp text-pink-500 motion-reduce:animate-none' : 'text-pink-200'}`}
+        className={`text-2xl leading-none ${lit ? 'animate-lamp text-pink-500 motion-reduce:animate-none' : 'text-pink-300/25'}`}
       >
         ♥
       </span>

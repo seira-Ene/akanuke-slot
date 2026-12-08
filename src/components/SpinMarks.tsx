@@ -15,9 +15,9 @@ interface Props {
 
 const FLASH_LABEL: Record<FlashColor, string> = { blue: '青', yellow: '黄', red: '赤', rainbow: '虹' };
 const FLASH_STYLE: Record<FlashColor, string> = {
-  blue: 'bg-sky-100 text-sky-700',
-  yellow: 'bg-amber-100 text-amber-700',
-  red: 'bg-rose-100 text-rose-600',
+  blue: 'bg-sky-400/20 text-sky-200',
+  yellow: 'bg-amber-400/20 text-amber-200',
+  red: 'bg-rose-500/25 text-rose-200',
   rainbow: 'bg-[linear-gradient(90deg,#ff6b9a,#ffb800,#4ade80,#38bdf8,#a78bfa)] text-white',
 };
 
@@ -30,12 +30,12 @@ export function SpinMarks({ flash, lamp, premium, pseudo, promoted, zone }: Prop
   if (!flash && !lamp && !premium && pseudo === 1 && !promoted && zone === null) return null;
   return (
     <ul aria-label="この回の演出" data-testid="spin-marks" className="flex flex-wrap justify-center gap-1.5">
-      {zone !== null && <li className={`${chip} bg-fuchsia-100 text-fuchsia-600`}>🌀 チャンスゾーン（{CHANCE_AURA[zone].color}）</li>}
+      {zone !== null && <li className={`${chip} bg-fuchsia-500/20 text-fuchsia-200`}>🌀 チャンスゾーン（{CHANCE_AURA[zone].color}）</li>}
       {premium && <li className={`${chip} bg-gradient-to-r from-amber-300 to-pink-500 text-white`}>👑 PREMIUM</li>}
-      {lamp && <li className={`${chip} bg-pink-100 text-pink-600`}>♥ 先告知</li>}
+      {lamp && <li className={`${chip} bg-pink-500/20 text-pink-200`}>♥ 先告知</li>}
       {flash && <li className={`${chip} ${FLASH_STYLE[flash]}`}>予告：{FLASH_LABEL[flash]}</li>}
-      {pseudo > 1 && <li className={`${chip} bg-violet-100 text-violet-600`}>擬似連 ×{pseudo}</li>}
-      {promoted && <li className={`${chip} bg-rose-100 text-rose-600`}>昇格!!</li>}
+      {pseudo > 1 && <li className={`${chip} bg-violet-500/20 text-violet-200`}>擬似連 ×{pseudo}</li>}
+      {promoted && <li className={`${chip} bg-rose-500/25 text-rose-200`}>昇格!!</li>}
     </ul>
   );
 }

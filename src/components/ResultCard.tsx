@@ -87,7 +87,7 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
     <section
       aria-label="リザルト"
       data-stage={result.stage}
-      className="relative animate-pop rounded-3xl p-[3px] shadow-[0_10px_30px_rgba(201,146,28,0.35)]"
+      className="relative animate-pop rounded-3xl p-[3px] shadow-[0_0_34px_rgba(251,191,36,0.35)]"
     >
       <span
         aria-hidden="true"

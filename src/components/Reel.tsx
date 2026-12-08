@@ -17,7 +17,7 @@ export function Reel({ seed }: Props) {
     <span
       data-testid="reel"
       aria-label="回転中"
-      className="inline-flex h-6 w-14 items-center justify-center overflow-hidden rounded-full bg-gradient-to-b from-plum-900/80 to-plum-500/80 text-xs font-extrabold text-white"
+      className="inline-flex h-6 w-14 items-center justify-center overflow-hidden rounded-full bg-gradient-to-b from-violet-500/70 to-fuchsia-600/70 text-xs ring-1 ring-white/20 font-extrabold text-white"
     >
       <span aria-hidden="true" className="animate-reel tabular-nums motion-reduce:animate-none">
         +{n + 10}

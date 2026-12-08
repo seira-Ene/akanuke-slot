@@ -4,6 +4,12 @@
   --font-sans: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
   --color-plum-500: #8a6a7a;
   --color-plum-900: #4a2f3d;
+  /* ダーク背景（画面・カード・一段明るい面）と、その上の文字（ふつう・補足） */
+  --color-night-950: #0e0b1a;
+  --color-night-900: #171328;
+  --color-night-800: #221c3b;
+  --color-ink: #f4efff;
+  --color-ink-soft: #bdb2dc;
   --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   /* リールの数字が回る */
   --animate-reel: reel 0.14s linear infinite;
@@ -282,11 +288,12 @@
 }
 
 body {
-  @apply bg-pink-50 font-sans text-plum-900;
+  @apply bg-night-950 font-sans text-ink;
+  color-scheme: dark;
   background:
-    radial-gradient(circle at 15% 0%, #ffe1ef 0, transparent 45%),
-    radial-gradient(circle at 100% 35%, #eee0ff 0, transparent 45%),
-    linear-gradient(#fff6fa, #f5edff);
+    radial-gradient(circle at 15% 0%, rgba(236, 72, 153, 0.18) 0, transparent 45%),
+    radial-gradient(circle at 100% 35%, rgba(139, 92, 246, 0.2) 0, transparent 45%),
+    linear-gradient(#0e0b1a, #140f26);
   background-attachment: fixed;
 }
 

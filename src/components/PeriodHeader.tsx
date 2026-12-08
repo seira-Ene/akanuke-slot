@@ -13,13 +13,13 @@ export function PeriodHeader({ turn, cycle, flash = false }: Props) {
   const segments = Array.from({ length: GOAL_TURN }, (_, i) => i);
 
   return (
-    <section aria-label="年齢" className="rounded-2xl bg-white/80 px-4 pt-3 pb-2.5 shadow-[0_4px_14px_rgba(181,140,255,0.15)]">
+    <section aria-label="年齢" className="rounded-2xl px-4 pt-3 pb-2.5 bg-night-900/85 ring-1 ring-white/10 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
       <div className="flex items-center justify-between">
-        <p data-testid="period" className="text-lg font-extrabold text-plum-900">
+        <p data-testid="period" className="text-lg font-extrabold text-ink">
           <span aria-hidden="true">{p.emoji} </span>
           {p.label}
         </p>
-        {cycle > 0 && <p className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-extrabold text-violet-500">{cycle + 1}周目</p>}
+        {cycle > 0 && <p className="rounded-full bg-violet-500/25 px-2 py-0.5 text-[11px] font-extrabold text-violet-200">{cycle + 1}周目</p>}
       </div>
 
       <div
@@ -44,20 +44,20 @@ export function PeriodHeader({ turn, cycle, flash = false }: Props) {
                     ? 'bg-gradient-to-r from-amber-300 via-pink-400 to-violet-400'
                     : 'bg-gradient-to-r from-pink-400 to-violet-400'
                   : current
-                    ? 'bg-pink-200'
-                    : 'bg-pink-100'
+                    ? 'bg-pink-300/45'
+                    : 'bg-white/10'
               }`}
             />
           );
         })}
       </div>
-      <ol aria-hidden="true" className="relative mt-1 h-3.5 text-[10px] font-bold text-plum-500">
+      <ol aria-hidden="true" className="relative mt-1 h-3.5 text-[10px] font-bold text-ink-soft">
         {MILESTONE_AGES.map((age) => {
           const left = (age / GOAL_AGE) * 100;
           const align = age === 0 ? 'translate-x-0' : age === GOAL_AGE ? '-translate-x-full' : '-translate-x-1/2';
           const reached = p.age >= age && age > 0;
           return (
-            <li key={age} className={`absolute whitespace-nowrap ${align} ${reached ? 'text-pink-500' : ''}`} style={{ left: `${left}%` }}>
+            <li key={age} className={`absolute whitespace-nowrap ${align} ${reached ? 'text-pink-300' : ''}`} style={{ left: `${left}%` }}>
               {age}歳
             </li>
           );

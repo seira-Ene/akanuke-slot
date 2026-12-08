@@ -38,20 +38,20 @@ const NAVI_STYLE: Record<Navi, string> = {
 
 const RANK_STYLE: Record<Rank, string> = {
   G: 'text-zinc-400',
-  F: 'text-slate-500',
-  E: 'text-sky-500',
-  D: 'text-emerald-500',
-  C: 'text-lime-600',
-  B: 'text-amber-500',
-  A: 'text-pink-500',
-  S: 'bg-gradient-to-b from-amber-300 to-pink-500 bg-clip-text text-transparent',
+  F: 'text-slate-300',
+  E: 'text-sky-400',
+  D: 'text-emerald-400',
+  C: 'text-lime-400',
+  B: 'text-amber-400',
+  A: 'text-pink-400',
+  S: 'bg-gradient-to-b from-amber-200 to-pink-400 bg-clip-text text-transparent',
 };
 
 export const RARITY_LABEL: Record<Rarity, string> = { normal: 'NORMAL', gold: 'GOLD', rainbow: 'RAINBOW' };
 
 const RARITY_STYLE: Record<Rarity, string> = {
-  normal: 'bg-sky-100 text-sky-700',
-  gold: 'bg-amber-100 text-amber-700 ring-1 ring-amber-300',
+  normal: 'bg-sky-400/20 text-sky-200',
+  gold: 'bg-amber-400/25 text-amber-200 ring-1 ring-amber-300/70',
   rainbow: 'bg-[linear-gradient(90deg,#ff6b9a,#ffb800,#4ade80,#38bdf8,#a78bfa)] text-white shadow',
 };
 
@@ -77,11 +77,11 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
         />
       )}
       <div
-        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 shadow-[0_6px_18px_rgba(181,140,255,0.18)] ring-1 ring-pink-100 ${
-          glow === 'gold' ? 'bg-gradient-to-b from-amber-50 to-white' : 'bg-white/95'
+        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
+          glow === 'gold' ? 'bg-gradient-to-b from-amber-400/30 to-night-900' : 'bg-night-900'
         }`}
       >
-        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-plum-500">
+        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-ink-soft">
           <span aria-hidden="true">{category.emoji}</span>
           <span className="truncate">{category.name}</span>
         </div>
@@ -89,7 +89,7 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
         {affinity && (
           <span
             className={`absolute -top-2 left-1.5 rounded-full px-2 py-0.5 text-[10px] leading-none font-extrabold text-white ${
-              affinity === 'strong' ? 'bg-pink-500' : 'bg-slate-400'
+              affinity === 'strong' ? 'bg-pink-500' : 'bg-slate-500'
             }`}
           >
             {affinity === 'strong' ? '得意' : '苦手'}
@@ -123,7 +123,7 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
           >
             {rank}
           </span>
-          <span data-testid="value" className="text-lg font-extrabold text-plum-900 tabular-nums">
+          <span data-testid="value" className="text-lg font-extrabold text-ink tabular-nums">
             {value}
           </span>
         </div>
