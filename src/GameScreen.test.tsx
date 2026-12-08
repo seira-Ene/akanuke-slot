@@ -794,7 +794,7 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
 
     // 11 回目（22 歳）：達成と同時に、社会人のミッションが発生
     await user.click(spinButton());
-    expect(card()).toHaveTextContent('Sランクのステータスを1つ増やせ！');
+    expect(card()).toHaveTextContent('Aランク以上のステータスを1つ増やせ！');
     expect(screen.getByTestId('mission-turns')).toHaveTextContent('2');
     expect(screen.queryByTestId('mission-progress')).not.toBeInTheDocument();
   }, 30_000);

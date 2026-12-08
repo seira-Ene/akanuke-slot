@@ -20,7 +20,7 @@ const MAX_TURN = 1_000_000;
 const RARITIES: readonly Rarity[] = ['normal', 'gold', 'rainbow'];
 
 const CHANCE_LEVELS: readonly ChanceLevel[] = [1, 2, 3, 4];
-const MISSION_KINDS: readonly MissionKind[] = ['weakRankUp', 'rainbows', 'totalGain', 'newS'];
+const MISSION_KINDS: readonly MissionKind[] = ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'];
 const MISSION_RESULTS: readonly MissionResult[] = ['success', 'failure'];
 
 function isRarity(v: unknown): v is Rarity {

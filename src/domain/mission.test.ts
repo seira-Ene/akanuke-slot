@@ -17,7 +17,7 @@ describe('ミッションの発生', () => {
     [2, 3, 'weakRankUp'],
     [5, 6, 'rainbows'],
     [8, 9, 'totalGain'],
-    [10, 11, 'newS'],
+    [10, 11, 'newA'],
   ] as const)('turn %i → %i（節目）で %s が発生し、2 回後が期限', (from, to, kind) => {
     const m = step(stateAt(from), gains(1)).issued;
     expect(m?.kind).toBe(kind);
@@ -38,12 +38,13 @@ describe('ミッションの発生', () => {
     }
   });
 
-  it('発生時の基準を覚える（苦手のランク・総合値・S の数）', () => {
+  it('発生時の基準を覚える（苦手のランク・総合値・A 以上の数）', () => {
     const s = { ...stateAt(3, 100), stats: { ...stateAt(3, 100).stats, hair: 80, skincare: 450 } };
     expect(missionFor(s, 2)?.base).toBe(2); // ヘア 80 = E（G・F・E の 3 番目 → 2）
     const nine = stateAt(9, 100);
     expect(missionFor(nine, 8)?.base).toBe(totalOf(nine.stats));
-    expect(missionFor({ ...nine, turn: 11, stats: { ...nine.stats, skincare: 450 } }, 10)?.base).toBe(1);
+    // A 以上：スキンケア 450（S）とヘア 300（A）の 2 つ
+    expect(missionFor({ ...nine, turn: 11, stats: { ...nine.stats, skincare: 450, hair: 300 } }, 10)?.base).toBe(2);
   });
 });
 
@@ -96,7 +97,17 @@ describe('ミッションの判定', () => {
     expect(step(first.state, gains(1)).result).toBe('success');
   });
 
-  it('S を 1 つ増やす：S の数が発生時より増えたら達成', () => {
+  it('A 以上を 1 つ増やす：A 以上の数が発生時より増えたら達成（A → S は増えたことにならない）', () => {
+    const m: Mission = { kind: 'newA', issuedTurn: 11, deadlineTurn: 13, base: 1, progress: 0 };
+    const s = { ...stateAt(11, 50, m), stats: { ...stateAt(11).stats, skincare: 390, hair: 290 } };
+    // +9：スキンケア 399（A のまま）、ヘア 299 → A 以上は 1 のまま／+10：ヘア 300（A）で 2
+    expect(step(s, gains(9)).result).toBeNull();
+    expect(step(s, gains(10)).result).toBe('success');
+    // スキンケアが A → S になっても、A 以上の数は増えない
+    expect(step({ ...s, stats: { ...s.stats, hair: 100 } }, gains(10)).result).toBeNull();
+  });
+
+  it('S を 1 つ増やす（前の版で発生して保存されているもの）：S の数が発生時より増えたら達成', () => {
     const m: Mission = { kind: 'newS', issuedTurn: 11, deadlineTurn: 13, base: 0, progress: 0 };
     const s = { ...stateAt(11, 50, m), stats: { ...stateAt(11).stats, skincare: 390 } };
     expect(step(s, gains(5)).result).toBeNull();
@@ -107,8 +118,8 @@ describe('ミッションの判定', () => {
     const m: Mission = { kind: 'totalGain', issuedTurn: 9, deadlineTurn: 11, base: 0, progress: 0 };
     const r = step(stateAt(10, 100, m), gains(1));
     expect(r.result).toBe('success');
-    expect(r.issued?.kind).toBe('newS');
-    expect(r.state.mission?.kind).toBe('newS');
+    expect(r.issued?.kind).toBe('newA');
+    expect(r.state.mission?.kind).toBe('newA');
   });
 });
 
@@ -118,6 +129,7 @@ describe('ミッションの文', () => {
     expect(missionText(m('weakRankUp'), 'ヘア')).toBe('次の2回以内に、苦手のヘアをランクアップさせよ！');
     expect(missionText(m('rainbows'), 'ヘア')).toBe('次の2回で、レインボーを合計2マス以上出せ！');
     expect(missionText(m('totalGain'), 'ヘア')).toBe('次の2回で、総合垢抜け値を+210以上伸ばせ！');
+    expect(missionText(m('newA'), 'ヘア')).toBe('次の2回以内に、Aランク以上のステータスを1つ増やせ！');
     expect(missionText(m('newS'), 'ヘア')).toBe('次の2回以内に、Sランクのステータスを1つ増やせ！');
   });
 });

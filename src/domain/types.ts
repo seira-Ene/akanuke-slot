@@ -51,7 +51,9 @@ export type MissionKind =
   | 'rainbows'
   /** 総合垢抜け値を +N 以上伸ばす */
   | 'totalGain'
-  /** S ランクのステータスを 1 つ増やす */
+  /** A ランク以上のステータスを 1 つ増やす */
+  | 'newA'
+  /** S ランクのステータスを 1 つ増やす（第 6 週 ステップ 2 の最初の版の 22 歳。保存済みのものを読めるように残す） */
   | 'newS';
 
 /** 進行中の特別ミッション（保存する） */
@@ -62,7 +64,7 @@ export interface Mission {
   /** この turn になるスピンまでに達成すればよい（発生から 2 回） */
   readonly deadlineTurn: number;
   /**
-   * 判定の基準（発生時の値）。weakRankUp：苦手のランクの番号／totalGain：総合値／newS：S の数／rainbows：0
+   * 判定の基準（発生時の値）。weakRankUp：苦手のランクの番号／totalGain：総合値／newA：A 以上の数／newS：S の数／rainbows：0
    */
   readonly base: number;
   /** 途中経過。rainbows：ここまでの虹のマス数（ほかは 0） */

@@ -24,11 +24,13 @@ export const MISSION_BY_STAGE: Readonly<Partial<Record<LifeStageName, MissionKin
   小学生: 'weakRankUp',
   中学生: 'rainbows',
   大学生: 'totalGain',
-  社会人: 'newS',
+  社会人: 'newA',
 };
 
 const rankIndex = (value: number) => RANKS.indexOf(toRank(value));
 const countS = (stats: Stats) => STAT_IDS.filter((id) => toRank(stats[id]) === 'S').length;
+const A_INDEX = RANKS.indexOf('A');
+const countA = (stats: Stats) => STAT_IDS.filter((id) => rankIndex(stats[id]) >= A_INDEX).length;
 
 /** turn になったときに発生するミッション（なければ null） */
 export function missionFor(state: GameState, beforeTurn: number): Mission | null {
@@ -36,7 +38,15 @@ export function missionFor(state: GameState, beforeTurn: number): Mission | null
   const kind = debut ? MISSION_BY_STAGE[debut.stage] : undefined;
   if (kind === undefined) return null;
   const base =
-    kind === 'weakRankUp' ? rankIndex(state.stats[state.weak]) : kind === 'totalGain' ? totalOf(state.stats) : kind === 'newS' ? countS(state.stats) : 0;
+    kind === 'weakRankUp'
+      ? rankIndex(state.stats[state.weak])
+      : kind === 'totalGain'
+        ? totalOf(state.stats)
+        : kind === 'newA'
+          ? countA(state.stats)
+          : kind === 'newS'
+            ? countS(state.stats)
+            : 0;
   return { kind, issuedTurn: state.turn, deadlineTurn: state.turn + MISSION_RULES.window, base, progress: 0 };
 }
 
@@ -49,6 +59,8 @@ export function missionAchieved(mission: Mission, after: GameState): boolean {
       return mission.progress >= MISSION_RULES.rainbows;
     case 'totalGain':
       return totalOf(after.stats) - mission.base >= MISSION_RULES.totalGain;
+    case 'newA':
+      return countA(after.stats) > mission.base;
     case 'newS':
       return countS(after.stats) > mission.base;
   }
@@ -111,6 +123,8 @@ export function missionText(mission: Mission, weakName: string): string {
       return `次の${MISSION_RULES.window}回で、レインボーを合計${MISSION_RULES.rainbows}マス以上出せ！`;
     case 'totalGain':
       return `次の${MISSION_RULES.window}回で、総合垢抜け値を+${MISSION_RULES.totalGain}以上伸ばせ！`;
+    case 'newA':
+      return `次の${MISSION_RULES.window}回以内に、Aランク以上のステータスを1つ増やせ！`;
     case 'newS':
       return `次の${MISSION_RULES.window}回以内に、Sランクのステータスを1つ増やせ！`;
   }

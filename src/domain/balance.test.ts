@@ -67,14 +67,14 @@ describe('バランス（1 回で 2 歳、15 回で 30 歳ゴール）', () => {
     expect(m).toBeLessThanOrEqual(4);
   });
 
-  it('チャンスゾーンは 1 周で平均 1〜3 回、特別ミッションは 4 回発生して成功率は 3〜6 割', () => {
+  it('チャンスゾーンは 1 周で平均 1〜3 回、特別ミッションは 4 回発生して成功率は 4〜6 割', () => {
     const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
     const zones = sum(runs.map((r) => r.zones)) / PLAYERS;
     expect(zones).toBeGreaterThanOrEqual(1);
     expect(zones).toBeLessThanOrEqual(3);
     expect(runs.every((r) => r.missionsIssued === 4)).toBe(true);
     const rate = sum(runs.map((r) => r.missionsSucceeded)) / sum(runs.map((r) => r.missionsIssued));
-    expect(rate).toBeGreaterThanOrEqual(0.3);
+    expect(rate).toBeGreaterThanOrEqual(0.4);
     expect(rate).toBeLessThanOrEqual(0.6);
   });
 

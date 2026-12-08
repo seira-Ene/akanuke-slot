@@ -41,8 +41,9 @@ const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 console.log(`チャンスゾーン: 1 周あたり平均 ${(sum(runs.map((r) => r.zones)) / players).toFixed(2)} 回（0 回の人 ${runs.filter((r) => r.zones === 0).length} 人）`);
 const issued = sum(runs.map((r) => r.missionsIssued));
 console.log(`特別ミッション: 1 周あたり発生 ${(issued / players).toFixed(2)} 回 / 成功率 ${((sum(runs.map((r) => r.missionsSucceeded)) / issued) * 100).toFixed(1)}%`);
-for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newS'] as const) {
+for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as const) {
   const rs = runs.flatMap((r) => r.missionResults.filter((m) => m.kind === kind));
+  if (rs.length === 0) continue;
   console.log(`  ${kind}: 成功率 ${((rs.filter((m) => m.success).length / Math.max(1, rs.length)) * 100).toFixed(1)}%`);
 }
 
