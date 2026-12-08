@@ -37,6 +37,15 @@ for (const kind of ['rankS', 'rainbow', 'bigGain'] as const) {
 }
 console.log(`★の分布: ${[5, 4, 3, 2, 1].map((s) => `★${s} ${runs.filter((r) => r.stars === s).length}`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`);
 
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+console.log(`チャンスゾーン: 1 周あたり平均 ${(sum(runs.map((r) => r.zones)) / players).toFixed(2)} 回（0 回の人 ${runs.filter((r) => r.zones === 0).length} 人）`);
+const issued = sum(runs.map((r) => r.missionsIssued));
+console.log(`特別ミッション: 1 周あたり発生 ${(issued / players).toFixed(2)} 回 / 成功率 ${((sum(runs.map((r) => r.missionsSucceeded)) / issued) * 100).toFixed(1)}%`);
+for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newS'] as const) {
+  const rs = runs.flatMap((r) => r.missionResults.filter((m) => m.kind === kind));
+  console.log(`  ${kind}: 成功率 ${((rs.filter((m) => m.success).length / Math.max(1, rs.length)) * 100).toFixed(1)}%`);
+}
+
 // スロットの期待度演出：出現率と信頼度（虹 2 マス以上だった割合）
 {
   const lives = players;

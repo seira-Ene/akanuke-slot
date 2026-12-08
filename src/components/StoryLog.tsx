@@ -18,6 +18,14 @@ export type LogEntry =
       readonly message: string;
     }
   | {
+      /** チャンスゾーン・特別ミッションの出来事 */
+      readonly kind: 'event';
+      /** 例：「0-3-mission」 */
+      readonly id: string;
+      readonly tone: 'zone' | 'issued' | 'success' | 'failure';
+      readonly text: string;
+    }
+  | {
       readonly kind: 'goal';
       /** 例：「0-goal」 */
       readonly id: string;
@@ -28,7 +36,7 @@ interface Props {
   logs: readonly LogEntry[];
 }
 
-/** 成長ログ：その 2 年でいちばん伸びたステータスと年代のストーリー、デビューイベント、ゴール（古い順） */
+/** 成長ログ：その 2 年でいちばん伸びたステータスと年代のストーリー、デビューイベント、チャンスゾーン・ミッション、ゴール（古い順） */
 export function StoryLog({ logs }: Props) {
   return (
     <section aria-label="成長ログ" className="rounded-2xl bg-white/90 p-4 shadow-[0_6px_18px_rgba(181,140,255,0.18)]">
@@ -47,6 +55,13 @@ export function StoryLog({ logs }: Props) {
     </section>
   );
 }
+
+const EVENT_STYLE = {
+  zone: 'bg-fuchsia-50 text-fuchsia-600',
+  issued: 'bg-violet-50 text-violet-600',
+  success: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
+  failure: 'bg-slate-100 text-slate-500',
+} as const;
 
 function Entry({ entry }: { entry: LogEntry }) {
   switch (entry.kind) {
@@ -78,6 +93,12 @@ function Entry({ entry }: { entry: LogEntry }) {
             <p className="text-sm leading-snug font-bold text-plum-500">{entry.message}</p>
           </div>
         </div>
+      );
+    case 'event':
+      return (
+        <p data-testid={`log-${entry.tone}`} className={`rounded-xl px-3 py-1.5 text-sm leading-snug font-extrabold ${EVENT_STYLE[entry.tone]}`}>
+          {entry.text}
+        </p>
       );
     case 'goal':
       return (

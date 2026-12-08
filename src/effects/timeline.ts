@@ -26,12 +26,20 @@ export const PROMOTE_LEAD = 0.3;
 export const PROMOTE_DARK = 0.45;
 /** 「昇格!!」を出している長さ */
 export const PROMOTE_SHOW = 0.8;
+/** お祝い（カットインがあればその後）から、ミッションの帯（発生・達成・失敗）を出すまで */
+export const MISSION_LEAD = 0.15;
+/** ミッションの帯を出している長さ */
+export const MISSION_DURATION = 1.4;
 
 /** その回の演出のうち、時間割りに関わるもの */
 export interface RevealPlan {
   readonly premium: boolean;
   readonly pseudo: Pseudo;
   readonly promote: boolean;
+  /** カットインが出る回か（ミッションの帯はその後に出す） */
+  readonly cutIn?: boolean;
+  /** ミッションの発生・達成・失敗がある回か */
+  readonly mission?: boolean;
 }
 
 export const PLAIN_REVEAL: RevealPlan = { premium: false, pseudo: 1, promote: false };
@@ -49,6 +57,8 @@ export interface Timeline {
   readonly shakeEnd: number;
   readonly cutInEnd: number;
   readonly confettiEnd: number;
+  /** ミッションの帯を出す・消す時刻（ミッションの出来事がなければ null） */
+  readonly mission: { readonly start: number; readonly end: number } | null;
 }
 
 /**
@@ -65,6 +75,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
       shakeEnd: SHAKE_DURATION,
       cutInEnd: CUT_IN_DURATION,
       confettiEnd: CONFETTI_DURATION,
+      mission: plan.mission ? { start: 0, end: MISSION_DURATION } : null,
     };
   }
   const pseudoSteps = Array.from({ length: plan.pseudo - 1 }, (_, k) => delay + k * PSEUDO_STEP);
@@ -79,6 +90,7 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     promote = { start, promoted, end: promoted + PROMOTE_SHOW };
     celebrate = promote.end;
   }
+  const missionStart = (plan.cutIn ? celebrate + CUT_IN_DURATION : celebrate) + MISSION_LEAD;
   return {
     pseudoSteps,
     stops,
@@ -88,5 +100,6 @@ export function revealTimeline(panels: number, delay: number, mode: AnimationMod
     shakeEnd: celebrate + SHAKE_DURATION,
     cutInEnd: celebrate + CUT_IN_DURATION,
     confettiEnd: celebrate + CONFETTI_DURATION,
+    mission: plan.mission ? { start: missionStart, end: missionStart + MISSION_DURATION } : null,
   };
 }

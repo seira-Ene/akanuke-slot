@@ -1,13 +1,59 @@
 import { STAT_MAX } from '../domain/growth';
 import { ageOf } from '../domain/life';
-import { isStatId, mapStatIds, type GameState, type Rarity, type SpinGains, type SpinRecord, type StatId, type Stats } from '../domain/types';
+import {
+  isStatId,
+  mapStatIds,
+  type ChanceLevel,
+  type GameState,
+  type Mission,
+  type MissionKind,
+  type MissionResult,
+  type Rarity,
+  type SpinGains,
+  type SpinRecord,
+  type StatId,
+  type Stats,
+} from '../domain/types';
 import { isRecord, requireInt } from './validate';
 
 const MAX_TURN = 1_000_000;
 const RARITIES: readonly Rarity[] = ['normal', 'gold', 'rainbow'];
 
+const CHANCE_LEVELS: readonly ChanceLevel[] = [1, 2, 3, 4];
+const MISSION_KINDS: readonly MissionKind[] = ['weakRankUp', 'rainbows', 'totalGain', 'newS'];
+const MISSION_RESULTS: readonly MissionResult[] = ['success', 'failure'];
+
 function isRarity(v: unknown): v is Rarity {
   return RARITIES.some((r) => r === v);
+}
+
+/** 前兆のオーラ（なし・未保存の前の版は null） */
+function parseChance(raw: unknown, where: string): ChanceLevel | null {
+  if (raw === null || raw === undefined) return null;
+  const level = CHANCE_LEVELS.find((l) => l === raw);
+  if (level === undefined) throw new Error(`${where} が不正です`);
+  return level;
+}
+
+/** 進行中のミッション（なし・未保存の前の版は null） */
+function parseMission(raw: unknown, turn: number): Mission | null {
+  if (raw === null || raw === undefined) return null;
+  const where = 'state.mission';
+  if (!isRecord(raw)) throw new Error(`${where} がオブジェクトではありません`);
+  const kind = MISSION_KINDS.find((k) => k === raw.kind);
+  if (kind === undefined) throw new Error(`${where}.kind が不正です`);
+  const issuedTurn = requireInt(raw.issuedTurn, `${where}.issuedTurn`, 0, MAX_TURN);
+  const deadlineTurn = requireInt(raw.deadlineTurn, `${where}.deadlineTurn`, 0, MAX_TURN);
+  if (!(issuedTurn <= turn && turn < deadlineTurn)) {
+    throw new Error(`${where} の期間（${issuedTurn}〜${deadlineTurn}）が今の turn（${turn}）と合いません`);
+  }
+  return {
+    kind,
+    issuedTurn,
+    deadlineTurn,
+    base: requireInt(raw.base, `${where}.base`, 0, MAX_TURN),
+    progress: requireInt(raw.progress, `${where}.progress`, 0, MAX_TURN),
+  };
 }
 
 /**
@@ -33,7 +79,9 @@ export function parseGameState(raw: unknown): GameState {
     const age = requireInt(raw.age, 'state.age', 0, MAX_TURN);
     if (age !== ageOf(turn)) throw new Error(`state.age（${age}）が turn から求めた年齢（${ageOf(turn)}）と一致しません`);
   }
-  return { cycle, turn, stats, strong, weak, lastSpin };
+  const chance = parseChance(raw.chance, 'state.chance');
+  const mission = parseMission(raw.mission, turn);
+  return { cycle, turn, stats, strong, weak, lastSpin, chance, mission };
 }
 
 export function parseStats(raw: unknown, where: string): Stats {
@@ -56,9 +104,15 @@ export function parseGains(raw: unknown, where: string): SpinGains {
 function parseSpinRecord(raw: unknown): SpinRecord {
   const where = 'state.lastSpin';
   if (!isRecord(raw)) throw new Error(`${where} がオブジェクトではありません`);
+  const missionResult = raw.missionResult === null || raw.missionResult === undefined ? null : MISSION_RESULTS.find((r) => r === raw.missionResult);
+  if (missionResult === undefined) throw new Error(`${where}.missionResult が不正です`);
   return {
     turn: requireInt(raw.turn, `${where}.turn`, 0, MAX_TURN),
     gains: parseGains(raw.gains, `${where}.gains`),
+    // 前の版の保存データにはないので、なければ「ゾーンなし・ボーナスなし」
+    chance: parseChance(raw.chance, `${where}.chance`),
+    bonus: raw.bonus === undefined ? 0 : requireInt(raw.bonus, `${where}.bonus`, 0, STAT_MAX),
+    missionResult,
   };
 }
 

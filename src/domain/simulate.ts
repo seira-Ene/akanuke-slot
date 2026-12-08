@@ -4,7 +4,7 @@ import { newGame, spin, totalOf } from './game';
 import { RANK_MIN, toRank, type Rank } from './rank';
 import { peerRank } from './ranking';
 import { resultOf } from './result';
-import { STAT_IDS, type GameState, type Rng } from './types';
+import { STAT_IDS, type GameState, type MissionKind, type Rng } from './types';
 
 /** バランス確認用のシミュレーション（npm run sim と balance.test.ts で使う）。0 歳から 30 歳まで回し続ける */
 export interface SimulationResult {
@@ -22,6 +22,13 @@ export interface SimulationResult {
   readonly cutIns: readonly (CutInKind | null)[];
   /** 30 歳のリザルトの★（ゴールまで回したときだけ） */
   readonly stars: number | null;
+  /** チャンスゾーンで回した回数 */
+  readonly zones: number;
+  /** ミッションが発生した回数と達成した回数 */
+  readonly missionsIssued: number;
+  readonly missionsSucceeded: number;
+  /** 結果が出たミッション（種類と、達成したか） */
+  readonly missionResults: readonly { readonly kind: MissionKind; readonly success: boolean }[];
 }
 
 export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationResult {
@@ -30,9 +37,18 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
   const peerRanksBySpin: number[] = [];
   const rankUpsBySpin: number[] = [];
   const cutIns: (CutInKind | null)[] = [];
+  let zones = 0;
+  let missionsIssued = 0;
+  let missionsSucceeded = 0;
+  const missionResults: { kind: MissionKind; success: boolean }[] = [];
   for (let i = 0; i < turns; i++) {
     const before = state;
     state = spin(state, rng);
+    if (state.lastSpin?.chance != null) zones++;
+    if (state.mission !== null && state.mission.issuedTurn === state.turn) missionsIssued++;
+    if (state.lastSpin?.missionResult === 'success') missionsSucceeded++;
+    const result = state.lastSpin?.missionResult;
+    if (before.mission && result) missionResults.push({ kind: before.mission.kind, success: result === 'success' });
     cutIns.push(cutInKindOf(before, state)?.kind ?? null);
     rankUpsBySpin.push(STAT_IDS.filter((id) => toRank(state.stats[id]) !== toRank(before.stats[id])).length);
     const total = totalOf(state.stats);
@@ -51,6 +67,10 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
     rankUpsBySpin,
     cutIns,
     stars: final.turn >= GOAL_TURN ? resultOf(final, []).stars : null,
+    zones,
+    missionsIssued,
+    missionsSucceeded,
+    missionResults,
   };
 }
 

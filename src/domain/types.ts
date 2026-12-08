@@ -40,11 +40,49 @@ export interface StatGain {
 /** 1 回のスピンで 6 マスに出た成長 */
 export type SpinGains = Readonly<Record<StatId, StatGain>>;
 
+/** 前兆のオーラの強さ。1 白・2 青・3 緑・4 赤。次の 1 回がチャンスゾーンになる */
+export type ChanceLevel = 1 | 2 | 3 | 4;
+
+/** 特別ミッションの種類 */
+export type MissionKind =
+  /** 苦手のステータスをランクアップさせる */
+  | 'weakRankUp'
+  /** レインボーを合計 N マス以上出す */
+  | 'rainbows'
+  /** 総合垢抜け値を +N 以上伸ばす */
+  | 'totalGain'
+  /** S ランクのステータスを 1 つ増やす */
+  | 'newS';
+
+/** 進行中の特別ミッション（保存する） */
+export interface Mission {
+  readonly kind: MissionKind;
+  /** 発生したときの turn（この次のスピンから数える） */
+  readonly issuedTurn: number;
+  /** この turn になるスピンまでに達成すればよい（発生から 2 回） */
+  readonly deadlineTurn: number;
+  /**
+   * 判定の基準（発生時の値）。weakRankUp：苦手のランクの番号／totalGain：総合値／newS：S の数／rainbows：0
+   */
+  readonly base: number;
+  /** 途中経過。rainbows：ここまでの虹のマス数（ほかは 0） */
+  readonly progress: number;
+}
+
+/** ミッションの結果（そのスピンで決まったもの） */
+export type MissionResult = 'success' | 'failure';
+
 /** 1 回のスピン（= 2 年ぶん）の記録 */
 export interface SpinRecord {
   /** この周の何回目のスピンか（0 始まり）。スピン前の GameState.turn と同じ値 */
   readonly turn: number;
   readonly gains: SpinGains;
+  /** このスピンがチャンスゾーンだったら、そのオーラの強さ */
+  readonly chance: ChanceLevel | null;
+  /** ミッション達成で全ステータスに足した値（なければ 0） */
+  readonly bonus: number;
+  /** このスピンでミッションの結果が出たら、その結果 */
+  readonly missionResult: MissionResult | null;
 }
 
 /** ゲームの状態（保存・復元の単位） */
@@ -60,6 +98,10 @@ export interface GameState {
   readonly weak: StatId;
   /** この周の直近のスピン。まだ回していなければ null */
   readonly lastSpin: SpinRecord | null;
+  /** 前兆に入っていれば、そのオーラ（次の 1 回がチャンスゾーン）。なければ null */
+  readonly chance: ChanceLevel | null;
+  /** 進行中の特別ミッション。なければ null */
+  readonly mission: Mission | null;
 }
 
 /**
@@ -75,4 +117,9 @@ export function mapStatIds<T>(f: (id: StatId) => T): Record<StatId, T> {
     body: f('body'),
     lifestyle: f('lifestyle'),
   };
+}
+
+/** 総合垢抜け値（6 ステータスの合計） */
+export function totalOf(stats: Stats): number {
+  return STAT_IDS.reduce((sum, id) => sum + stats[id], 0);
 }

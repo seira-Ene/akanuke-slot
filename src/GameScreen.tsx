@@ -3,9 +3,12 @@ import { revealDelay, WHIRR_DURATION, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AudioToggle } from './components/AudioToggle';
+import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
 import { HeartLamp } from './components/HeartLamp';
+import { MissionBanner } from './components/MissionBanner';
+import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
 import { SpinMarks } from './components/SpinMarks';
 import { PeriodHeader } from './components/PeriodHeader';
@@ -16,16 +19,18 @@ import { StoryLog, type LogEntry } from './components/StoryLog';
 import { SummaryBar } from './components/SummaryBar';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
+import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
 import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
 import { ageOf, debutOf } from './domain/life';
+import { missionProgressText, missionText, missionTurnsLeft } from './domain/mission';
 import { requireGameCategories } from './domain/menu';
 import { toRank } from './domain/rank';
 import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presentation, type Pseudo } from './domain/presentation';
 import { peerRank } from './domain/ranking';
 import { resultOf } from './domain/result';
 import { lifeStory } from './domain/story';
-import { STAT_IDS, type Category, type GameState, type Rng } from './domain/types';
+import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
 import { PREMIUM_DURATION, revealTimeline, type AnimationMode } from './effects/timeline';
 
 type Phase =
@@ -73,6 +78,16 @@ interface Show extends SpinShow {
   readonly pseudoReached: Pseudo;
   /** 後告知の重ね表示：暗転（dark）→「昇格!!」（shown） */
   readonly promote: 'none' | 'dark' | 'shown';
+  /** チャンスゾーンで回した回ならオーラの強さ（回しているあいだ帯を出す） */
+  readonly zone: ChanceLevel | null;
+  /** この回のミッションの出来事（判定と新しい発生。どちらもなければ null） */
+  readonly mission: { readonly result: MissionResult | null; readonly bonus: number; readonly issued: Mission | null } | null;
+  /** ミッションの帯を出している */
+  readonly missionVisible: boolean;
+  /** ミッションの出来事を画面（カード・値）に反映した。それまでは回す前のミッションを出す */
+  readonly missionSettled: boolean;
+  /** 次の回の前兆のオーラを出してよい */
+  readonly auraVisible: boolean;
 }
 
 function rollingShow(before: GameState, presentation: Presentation): Show {
@@ -94,6 +109,12 @@ function rollingShow(before: GameState, presentation: Presentation): Show {
     pseudoStep: 0,
     pseudoReached: 1,
     promote: 'none',
+    bonusPending: 0,
+    zone: before.chance,
+    mission: null,
+    missionVisible: false,
+    missionSettled: false,
+    auraVisible: false,
   };
 }
 
@@ -112,6 +133,10 @@ function finalShow(s: Show, panels: number): Show {
     shake: false,
     confetti: false,
     barFlash: false,
+    bonusPending: 0,
+    missionVisible: false,
+    missionSettled: true,
+    auraVisible: true,
   };
 }
 
@@ -128,7 +153,10 @@ function inProgress(show: Show | null, panels: number): boolean {
     show.cutInVisible ||
     show.shake ||
     show.confetti ||
-    show.barFlash
+    show.barFlash ||
+    show.missionVisible ||
+    !show.missionSettled ||
+    !show.auraVisible
   );
 }
 
@@ -346,6 +374,7 @@ export function GameScreen({
         sound.startSpin();
         if (p.premium) sound.cue('premium');
         else if (p.lamp) sound.cue('kyuin');
+        else if (current.chance !== null) sound.cue('zone');
         else if (p.flash) sound.cue(FLASH_CUE[p.flash]);
       }
       await active.game.saveSpin(next);
@@ -363,7 +392,15 @@ export function GameScreen({
       const debut = debutOf(current.turn, next.turn);
       const promote = hasPromotion(p);
       const instant = animation === 'instant';
-      const t = revealTimeline(categories.length, delay, animation, { premium: p.premium, pseudo: p.pseudo, promote });
+      const issued = next.mission !== null && next.mission.issuedTurn === next.turn ? next.mission : null;
+      const missionEvent = last.missionResult !== null || issued !== null ? { result: last.missionResult, bonus: last.bonus, issued } : null;
+      const t = revealTimeline(categories.length, delay, animation, {
+        premium: p.premium,
+        pseudo: p.pseudo,
+        promote,
+        cutIn: cutIn !== null,
+        mission: missionEvent !== null,
+      });
       if (soundOn) {
         // 停止音は止まった時点で見せるレアリティで鳴らす（昇格は昇格の音で）。
         // カットイン・プレミアム・昇格の回はファンファーレを鳴らさない（音が重ならないように）
@@ -379,20 +416,47 @@ export function GameScreen({
         categories.map((c) => c.id),
         ageOf(next.turn),
       );
-      const entries: LogEntry[] = [
+      const entries: LogEntry[] = [];
+      if (current.chance !== null) {
+        entries.push({
+          kind: 'event',
+          id: `${next.cycle}-${last.turn}-zone`,
+          tone: 'zone',
+          text: `🌀 チャンスゾーン突入！（${CHANCE_AURA[current.chance].color}のオーラ）`,
+        });
+      }
+      entries.push(
         {
           kind: 'story',
           id: `${next.cycle}-${last.turn}`,
           text: story.text,
           rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
         },
-      ];
+      );
       if (debut) {
         entries.push({
           kind: 'debut',
           id: `${next.cycle}-${last.turn}-debut`,
           title: debut.title,
           message: debut.message,
+        });
+      }
+      if (last.missionResult === 'success') {
+        entries.push({
+          kind: 'event',
+          id: `${next.cycle}-${last.turn}-mission-result`,
+          tone: 'success',
+          text: `🎉 ミッション達成!! 全ステータス +${last.bonus}`,
+        });
+      } else if (last.missionResult === 'failure') {
+        entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-mission-result`, tone: 'failure', text: 'ミッション失敗… 次のチャンスに期待！' });
+      }
+      if (issued) {
+        entries.push({
+          kind: 'event',
+          id: `${next.cycle}-${last.turn}-mission-issued`,
+          tone: 'issued',
+          text: `✨ 特別ミッション発生：${missionText(issued, nameOf(next.weak))}`,
         });
       }
       if (isGoal(next)) {
@@ -412,6 +476,8 @@ export function GameScreen({
         rankUps,
         seed: next.cycle * 100 + next.turn,
         cutIn,
+        bonusPending: last.bonus,
+        mission: missionEvent,
         // instant では擬似連の帯を出さず、しるしだけ出す
         pseudoReached: instant ? p.pseudo : 1,
       };
@@ -467,6 +533,22 @@ export function GameScreen({
       schedule(t.shakeEnd, () => setShow((s) => s && { ...s, shake: false }));
       schedule(t.cutInEnd, () => setShow((s) => s && { ...s, cutInVisible: false }));
       schedule(t.confettiEnd, () => setShow((s) => s && { ...s, confetti: false, barFlash: false }));
+      // ミッション：帯を出して、カードと値（ごほうび）を反映する。instant で上の帯を出した回は、帯を出さずに反映だけ
+      const m = t.mission;
+      const showMissionBanner = missionEvent !== null && (!instant || (!p.premium && !promote && cutIn === null));
+      schedule(m ? m.start : t.celebrate, () => {
+        setShow((s) => s && { ...s, missionSettled: true, bonusPending: 0, missionVisible: showMissionBanner });
+        if (showMissionBanner && soundOn && missionEvent) {
+          const r = missionEvent.result;
+          sound.cue(r === 'success' ? 'mission-success' : r === 'failure' ? 'mission-failure' : 'mission-issued');
+        }
+      });
+      if (m) schedule(m.end, () => setShow((s) => s && { ...s, missionVisible: false }));
+      // 前兆のオーラは最後に（instant はすぐ）
+      schedule(instant ? 0 : m ? m.end : t.celebrate, () => {
+        setShow((s) => s && { ...s, auraVisible: true });
+        if (next.chance !== null && soundOn && !(instant && showMissionBanner)) sound.cue('omen');
+      });
     } catch (e) {
       setShow(null);
       setOpError(errorMessage(e));
@@ -498,6 +580,11 @@ export function GameScreen({
   const playing = inProgress(show, categories.length);
   // ゴールの回は、お祝いの時刻になってからリザルトを出す
   const showResult = goal && (show === null || show.celebrated);
+  // 前兆のオーラ：回しているあいだは消し（その回はチャンスゾーン）、演出が終わったら次の回の前兆を出す
+  const aura = show === null || show.auraVisible ? current.chance : null;
+  // ミッションのカード：その回の出来事を反映するまでは、回す前のミッションを出す
+  const missionState = show !== null && !show.missionSettled ? show.before : current;
+  const activeMission = missionState.mission;
 
   return (
     <Shell
@@ -506,11 +593,21 @@ export function GameScreen({
       lamp={show?.presentation.lamp ?? false}
       overlay={
         <>
+          {aura !== null && <ChanceAura level={aura} />}
+          {show && show.zone !== null && !show.celebrated && animation === 'full' && <ZoneStrip level={show.zone} />}
           {show?.confetti && <Confetti seed={show.seed} />}
           {show?.premiumVisible && <PremiumOverlay onSkip={skipShow} />}
           {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
           {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}
           {show?.cutIn && show.cutInVisible && <CutInOverlay cutIn={show.cutIn} onSkip={skipShow} />}
+          {show?.mission && show.missionVisible && (
+            <MissionBanner
+              result={show.mission.result}
+              bonus={show.mission.bonus}
+              issued={show.mission.issued && missionText(show.mission.issued, nameOf(current.weak))}
+              onSkip={skipShow}
+            />
+          )}
         </>
       }
     >
@@ -531,9 +628,21 @@ export function GameScreen({
             premium={show.presentation.premium}
             pseudo={show.pseudoReached}
             promoted={show.promoted && hasPromotion(show.presentation)}
+            zone={show.zone}
           />
         )}
       </div>
+
+      {activeMission && (
+        <MissionCard
+          text={missionText(activeMission, nameOf(missionState.weak))}
+          turnsLeft={missionTurnsLeft(activeMission, missionState.turn)}
+          progress={missionProgressText(activeMission, missionState)}
+        />
+      )}
+      {aura !== null && !goal && (
+        <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-500">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
+      )}
 
       {showResult ? (
         <ResultCard result={resultOf(current, categories)} categories={categories} busy={busy} onRestart={() => void handleRestart()} />

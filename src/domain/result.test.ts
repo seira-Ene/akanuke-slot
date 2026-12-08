@@ -10,7 +10,9 @@ const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: Ga
   stats,
   strong,
   weak,
-  lastSpin: { turn: 14, gains: mapStatIds(() => ({ delta: 15, rarity: 'normal' as const })) },
+  lastSpin: { turn: 14, gains: mapStatIds(() => ({ delta: 15, rarity: 'normal' as const })), chance: null, bonus: 0, missionResult: null },
+  chance: null,
+  mission: null,
 });
 
 /** 30 歳の同世代の平均（総合値）に近い 6 ステータス */

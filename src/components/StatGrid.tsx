@@ -18,6 +18,8 @@ export interface SpinShow {
   readonly presentation: Presentation;
   /** 後告知の昇格が済んだら true（化けていたマスが本当のレアリティになる） */
   readonly promoted: boolean;
+  /** ミッション達成のごほうびのうち、まだ値に足して見せていない分（帯が出たら 0） */
+  readonly bonusPending: number;
 }
 
 interface Props {
@@ -42,7 +44,7 @@ export function StatGrid({ categories, game, show }: Props) {
         const disguise = show !== null && !show.promoted ? show.presentation.disguise[c.id] : null;
         const hidden = !rolling && disguise !== null;
         const state = show !== null && (rolling || hidden) ? show.before : game;
-        const value = state.stats[c.id];
+        const value = state === game && show !== null ? game.stats[c.id] - show.bonusPending : state.stats[c.id];
         const gain = game.lastSpin?.gains[c.id];
         return (
           <StatPanel
@@ -55,7 +57,7 @@ export function StatGrid({ categories, game, show }: Props) {
             affinity={game.strong === c.id ? 'strong' : game.weak === c.id ? 'weak' : null}
             mode={rolling ? 'rolling' : 'stopped'}
             fresh={show !== null}
-            rankUp={show !== null && show.celebrated && show.rankUps.includes(c.id)}
+            rankUp={show !== null && show.celebrated && show.rankUps.includes(c.id) && toRank(value) !== toRank(show.before.stats[c.id])}
             navi={show?.presentation.navi[c.id] ?? null}
             hidden={hidden}
             promoted={show !== null && show.promoted && show.presentation.disguise[c.id] !== null}

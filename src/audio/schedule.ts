@@ -117,7 +117,12 @@ export type Cue =
   | 'pseudo2'
   | 'pseudo3'
   | 'promote-dark'
-  | 'promote';
+  | 'promote'
+  | 'omen'
+  | 'zone'
+  | 'mission-issued'
+  | 'mission-success'
+  | 'mission-failure';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -189,6 +194,38 @@ export function cueNotes(cue: Cue): Note[] {
         { at: 0, freq: 3000, dur: 0.4, type: 'noise', gain: 0.07, slideTo: 200 },
         ...arpeggio(C6, [0, 4, 7, 12, 16, 19, 24], 0.02, 0.04, 'triangle', 0.05, 0.14),
         ...[0, 4, 7].map((n): Note => ({ at: 0.35, freq: semitone(C6, n), dur: 0.5, type: 'sine', gain: 0.045 })),
+      ];
+    case 'omen':
+      // 前兆：ザワ…（低いうなりと、かすかなきらめき）
+      return [
+        { at: 0, freq: 98, dur: 0.6, type: 'sine', gain: 0.05, slideTo: 110 },
+        { at: 0.1, freq: 2093, dur: 0.15, type: 'triangle', gain: 0.02 },
+        { at: 0.3, freq: 2637, dur: 0.2, type: 'triangle', gain: 0.02 },
+      ];
+    case 'zone':
+      // チャンスゾーン突入：駆け上がるサイレン
+      return [
+        { at: 0, freq: 440, dur: 0.3, type: 'sawtooth', gain: 0.03, slideTo: 1320 },
+        { at: 0.28, freq: 1320, dur: 0.12, type: 'square', gain: 0.035 },
+        { at: 0.4, freq: 1760, dur: 0.16, type: 'square', gain: 0.035 },
+      ];
+    case 'mission-issued':
+      // ミッション発生：ジャジャーン
+      return [
+        ...arpeggio(C5, [0, 7], 0, 0.12, 'square', 0.04, 0.1),
+        ...[12, 16, 19].map((n): Note => ({ at: 0.26, freq: semitone(C5, n), dur: 0.45, type: 'triangle', gain: 0.045 })),
+      ];
+    case 'mission-success':
+      // ミッション達成：明るいファンファーレ
+      return [
+        ...arpeggio(C5, [0, 4, 7, 12, 16], 0, 0.08, 'square', 0.04, 0.1),
+        ...[12, 16, 19, 24].map((n): Note => ({ at: 0.45, freq: semitone(C5, n), dur: 0.6, type: 'triangle', gain: 0.045 })),
+      ];
+    case 'mission-failure':
+      // ミッション失敗：しょんぼり下がる 2 音
+      return [
+        { at: 0, freq: 392, dur: 0.2, type: 'triangle', gain: 0.045 },
+        { at: 0.22, freq: 330, dur: 0.35, type: 'triangle', gain: 0.045, slideTo: 300 },
       ];
   }
 }

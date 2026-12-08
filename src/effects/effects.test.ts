@@ -10,6 +10,8 @@ import {
   PROMOTE_LEAD,
   PROMOTE_SHOW,
   PSEUDO_STEP,
+  MISSION_DURATION,
+  MISSION_LEAD,
   revealTimeline,
   SHAKE_DURATION,
 } from './timeline';
@@ -62,6 +64,16 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect(t.premiumEnd).toBe(PREMIUM_DURATION);
     expect(t.promote).toEqual({ start: 0, promoted: 0, end: PROMOTE_SHOW });
     expect(t.celebrate).toBe(0);
+  });
+
+  it('ミッションの帯：お祝いのあと（カットインがあれば消えてから）に出す。instant はすぐ', () => {
+    const plain = revealTimeline(6, 0.3, 'full', { premium: false, pseudo: 1, promote: false, mission: true });
+    expect(plain.mission?.start).toBeCloseTo(plain.celebrate + MISSION_LEAD);
+    const withCutIn = revealTimeline(6, 0.3, 'full', { premium: false, pseudo: 1, promote: false, mission: true, cutIn: true });
+    expect(withCutIn.mission?.start).toBeCloseTo(withCutIn.cutInEnd + MISSION_LEAD);
+    expect(withCutIn.mission?.end).toBeCloseTo(withCutIn.cutInEnd + MISSION_LEAD + MISSION_DURATION);
+    expect(revealTimeline(6, 0.3, 'full').mission).toBeNull();
+    expect(revealTimeline(6, 0.3, 'instant', { premium: false, pseudo: 1, promote: false, mission: true }).mission).toEqual({ start: 0, end: MISSION_DURATION });
   });
 
   it('カットインは約 1.2 秒、シェイクはそれより短く、紙吹雪はそれより長い', () => {

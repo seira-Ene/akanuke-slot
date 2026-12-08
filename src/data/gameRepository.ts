@@ -99,7 +99,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
   return {
     async load() {
       await ensureSignedIn();
-      const player = await client.from('players').select('cycle, turn, age, stats, strong, weak').maybeSingle();
+      const player = await client.from('players').select('cycle, turn, age, stats, strong, weak, chance, mission').maybeSingle();
       if (player.error) throw new Error(`プレイヤーの取得に失敗しました: ${player.error.message}`);
       if (player.data === null) return null;
       const row = toRecord(player.data);
@@ -107,7 +107,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       // 今の周の最新のスピン
       const spin = await client
         .from('spins')
-        .select('turn, gains')
+        .select('turn, gains, chance, bonus, mission_result')
         .eq('cycle', row.cycle)
         .order('turn', { ascending: false })
         .limit(1)
@@ -135,6 +135,11 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
         p_age: ageOf(next.turn),
         p_stats: next.stats,
         p_gains: spin.gains,
+        p_chance: next.chance,
+        p_mission: next.mission,
+        p_spin_chance: spin.chance,
+        p_mission_result: spin.missionResult,
+        p_bonus: spin.bonus,
       });
       if (error) throw new Error(`スピンの保存に失敗しました: ${error.message}`);
     },
@@ -160,5 +165,5 @@ function toRecord(v: unknown): Record<string, unknown> {
 export function spinRowToRecord(row: unknown): unknown {
   if (row === null) return null;
   const r = toRecord(row);
-  return { turn: r.turn, gains: r.gains };
+  return { turn: r.turn, gains: r.gains, chance: r.chance, bonus: r.bonus, missionResult: r.mission_result };
 }

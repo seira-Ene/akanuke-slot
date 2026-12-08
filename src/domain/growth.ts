@@ -9,22 +9,28 @@ export const STAT_MAX = 999;
  * 目安（npm run sim）：15 回（0〜30 歳）で、ふつうのステータスは B〜A、得意は S に届く。
  */
 export const RARITY_RANGE: Readonly<Record<Rarity, { min: number; max: number }>> = {
-  normal: { min: 12, max: 18 },
-  gold: { min: 24, max: 30 },
-  rainbow: { min: 36, max: 42 },
+  normal: { min: 10, max: 16 },
+  gold: { min: 21, max: 27 },
+  rainbow: { min: 33, max: 39 },
 };
 
-/** レアリティの確率。ノーマルは残り */
-export const RARITY_ODDS = { rainbow: 0.08, gold: 0.22 } as const;
+/** レアリティの確率（虹・金。ノーマルは残り） */
+export interface RarityOdds {
+  readonly rainbow: number;
+  readonly gold: number;
+}
+
+/** ふだんのレアリティの確率（チャンスゾーンの確率は chance.ts） */
+export const RARITY_ODDS: RarityOdds = { rainbow: 0.08, gold: 0.22 };
 
 export const STRONG_MULTIPLIER = 1.5;
 export const WEAK_MULTIPLIER = 0.7;
 
 /** 1 マスぶんのレアリティを抽選する */
-export function rollRarity(rng: Rng): Rarity {
+export function rollRarity(rng: Rng, odds: RarityOdds = RARITY_ODDS): Rarity {
   const r = rng();
-  if (r < RARITY_ODDS.rainbow) return 'rainbow';
-  if (r < RARITY_ODDS.rainbow + RARITY_ODDS.gold) return 'gold';
+  if (r < odds.rainbow) return 'rainbow';
+  if (r < odds.rainbow + odds.gold) return 'gold';
   return 'normal';
 }
 
@@ -39,9 +45,9 @@ export function applyAffinity(base: number, id: StatId, strong: StatId, weak: St
  * 6 マスの成長を抽選する。
  * 乱数は STAT_IDS の順に「レアリティ → 値」の順で使う（テストで結果を固定できるように順番を固定）。
  */
-export function rollGains(state: Pick<GameState, 'strong' | 'weak'>, rng: Rng): SpinGains {
+export function rollGains(state: Pick<GameState, 'strong' | 'weak'>, rng: Rng, odds: RarityOdds = RARITY_ODDS): SpinGains {
   return mapStatIds((id) => {
-    const rarity = rollRarity(rng);
+    const rarity = rollRarity(rng, odds);
     const { min, max } = RARITY_RANGE[rarity];
     const delta = applyAffinity(randomInt(min, max, rng), id, state.strong, state.weak);
     return { delta, rarity };

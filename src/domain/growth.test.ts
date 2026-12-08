@@ -37,12 +37,18 @@ describe('applyAffinity', () => {
 
 describe('rollGains', () => {
   it('乱数を固定すると結果が決まる（STAT_IDS 順に レアリティ → 値）', () => {
-    // skincare: rainbow, 値は範囲の最小 → 36 ×1.5 = 54 / hair: gold, 最大 → 30 ×0.7 = 21 / 残り: normal, 最小 12
+    // skincare: rainbow, 値は範囲の最小 → 33 ×1.5 = 49 / hair: gold, 最大 → 27 ×0.7 = 18 / 残り: normal, 最小 10
     const rng = sequenceRng([0, 0, 0.1, 0.9999, 0.9, 0]);
     const gains = rollGains(plain, rng);
-    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: 54 });
-    expect(gains.hair).toEqual({ rarity: 'gold', delta: 21 });
-    expect(gains.makeup).toEqual({ rarity: 'normal', delta: 12 });
+    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: 49 });
+    expect(gains.hair).toEqual({ rarity: 'gold', delta: 18 });
+    expect(gains.makeup).toEqual({ rarity: 'normal', delta: 10 });
+  });
+
+  it('確率を渡すと、その確率でレアリティを決める（チャンスゾーン）', () => {
+    // ふだんなら 0.1 はゴールドだが、虹 0.3 のゾーンではレインボー
+    expect(rollGains(plain, sequenceRng([0.1, 0]), { rainbow: 0.3, gold: 0.32 }).skincare.rarity).toBe('rainbow');
+    expect(rollGains(plain, sequenceRng([0.1, 0])).skincare.rarity).toBe('gold');
   });
 
   it('6 マスすべての値が、そのレアリティの範囲（補正込み）に収まる', () => {

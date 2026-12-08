@@ -9,9 +9,9 @@ export const PEER_MODEL = {
   /** turn 0 の同世代の平均（新規プレイヤーの初期総合値の平均と同じにして、最初は真ん中くらいから始まる） */
   baseMean: 60,
   /** 1 ターン（2 歳）あたりの平均の伸び */
-  meanPerTurn: 106,
-  baseSd: 20,
-  sdPerTurn: 9.5,
+  meanPerTurn: 98,
+  baseSd: 100,
+  sdPerTurn: 10,
 } as const;
 
 /** 標準正規分布の累積分布関数（Abramowitz & Stegun 7.1.26、誤差 1.5e-7 以下） */

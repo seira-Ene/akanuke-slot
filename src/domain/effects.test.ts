@@ -10,7 +10,10 @@ const base = (stats: number, turn = 0): GameState => ({
   stats: mapStatIds(() => stats),
   strong: 'skincare',
   weak: 'hair',
-  lastSpin: turn === 0 ? null : { turn: turn - 1, gains: mapStatIds(() => ({ delta: 1, rarity: 'normal' as const })) },
+  lastSpin:
+    turn === 0 ? null : { turn: turn - 1, gains: mapStatIds(() => ({ delta: 1, rarity: 'normal' as const })), chance: null, bonus: 0, missionResult: null },
+  chance: null,
+  mission: null,
 });
 
 /** rarities のマスは指定のレアリティ、残りはノーマル。成長値は delta */

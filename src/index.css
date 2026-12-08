@@ -31,6 +31,32 @@
   --animate-pseudo: pseudo 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   /* 昇格したマス */
   --animate-promote: promote 0.8s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  /* 前兆のオーラ（ゆっくり明滅）と、ふちに漂う文字 */
+  --animate-aura: aura 2.4s ease-in-out infinite;
+  --animate-aura-text: aura-text 3.6s ease-in-out infinite;
+  @keyframes aura {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes aura-text {
+    0%,
+    100% {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    30%,
+    70% {
+      opacity: 1;
+    }
+    50% {
+      transform: translateY(-12px);
+    }
+  }
 
   @keyframes yokoku {
     0%,

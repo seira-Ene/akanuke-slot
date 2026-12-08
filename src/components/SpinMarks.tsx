@@ -1,4 +1,6 @@
+import { CHANCE_AURA } from '../domain/chance';
 import type { FlashColor, Pseudo } from '../domain/presentation';
+import type { ChanceLevel } from '../domain/types';
 
 interface Props {
   flash: FlashColor | null;
@@ -7,6 +9,8 @@ interface Props {
   /** ここまでに出た擬似連の段数（1 = なし） */
   pseudo: Pseudo;
   promoted: boolean;
+  /** チャンスゾーンで回した回ならオーラの強さ */
+  zone: ChanceLevel | null;
 }
 
 const FLASH_LABEL: Record<FlashColor, string> = { blue: '青', yellow: '黄', red: '赤', rainbow: '虹' };
@@ -21,11 +25,12 @@ const FLASH_STYLE: Record<FlashColor, string> = {
  * その回に出た演出のしるし（次の回まで残す）。
  * instant（視差効果を減らす設定）では動きのある演出を出さないので、ここで何が起きたかがわかる
  */
-export function SpinMarks({ flash, lamp, premium, pseudo, promoted }: Props) {
+export function SpinMarks({ flash, lamp, premium, pseudo, promoted, zone }: Props) {
   const chip = 'rounded-full px-2 py-0.5 text-[11px] font-extrabold';
-  if (!flash && !lamp && !premium && pseudo === 1 && !promoted) return null;
+  if (!flash && !lamp && !premium && pseudo === 1 && !promoted && zone === null) return null;
   return (
     <ul aria-label="この回の演出" data-testid="spin-marks" className="flex flex-wrap justify-center gap-1.5">
+      {zone !== null && <li className={`${chip} bg-fuchsia-100 text-fuchsia-600`}>🌀 チャンスゾーン（{CHANCE_AURA[zone].color}）</li>}
       {premium && <li className={`${chip} bg-gradient-to-r from-amber-300 to-pink-500 text-white`}>👑 PREMIUM</li>}
       {lamp && <li className={`${chip} bg-pink-100 text-pink-600`}>♥ 先告知</li>}
       {flash && <li className={`${chip} ${FLASH_STYLE[flash]}`}>予告：{FLASH_LABEL[flash]}</li>}

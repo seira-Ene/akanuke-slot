@@ -34,8 +34,10 @@
   - 演出は「演出スキップ ▶▶」・カットインのタップ・次の「回す」で飛ばせる。DB の変更はなし。
 - 第 6 週の本体（変更計画書: [docs/plans/week06-slot-presentation.md](docs/plans/week06-slot-presentation.md)）：スロットの期待度演出。
   - ステップ 1 は実装済み：予告フラッシュ・ナビ・擬似連・ハートランプの先告知・昇格の後告知・PREMIUM。
-  - ステップ 2 は前兆・チャンスゾーン・特別ミッションで、DB の変更あり。push する前に、利用者が Supabase でマイグレーションを実行する。
-  - ステップ 3 はリザルトの背景と決め台詞。
+  - ステップ 2 も実装済み（コミット済み・push 待ち）：前兆のオーラとチャンスゾーン、節目の特別ミッション（6・12・18・22 歳。2 回以内に達成で全ステータス +15）。
+    - DB の変更あり。push する前に、利用者が Supabase で `20261223000000_chance_and_mission.sql` を実行する。
+    - バランスを再調整した（成長値の範囲・同世代モデル）。
+  - ステップ 3 はリザルトの背景と決め台詞、結果の SNS シェア（𝕏・共有／コピー。計画書の 8 章）。
 
 公開時は、先に Supabase で未実行のマイグレーション（`20261221000000_four_year_cycle.sql` → `20261222000000_life_age.sql`）を実行する。第 5 週以降の予定は docs/plan.md。
 
@@ -66,6 +68,8 @@ src/
     life.ts      turn → 年齢・ライフステージ・ゴール（ageOf / toPeriod）。1 回転 = 2 歳、15 回で 30 歳ゴール。節目のデビュー（debutOf）
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知・プレミアム
+    chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
+    mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ。resultOf）
     ranking.ts   同世代順位（正規分布モデル）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
@@ -86,7 +90,7 @@ src/
     soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版（効果音の間は BGM を下げる）、テスト用の無音版
     soundSetting.ts 効果音・BGM の ON / OFF の保存（localStorage）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays は演出用
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner は演出用
   GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -116,7 +120,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak）、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb。一意は (player_id, cycle, turn)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」。delete ポリシーは作らない。
 - 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。

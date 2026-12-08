@@ -83,7 +83,25 @@ describe('音の安全性', () => {
     ['ファンファーレ', fanfareNotes(0)],
     ['ON', toggleOnNotes()],
     ['カットイン', cutInNotes()],
-    ...(['flash-blue', 'flash-yellow', 'flash-red', 'flash-rainbow', 'kyuin', 'premium', 'pseudo2', 'pseudo3', 'promote-dark', 'promote'] as const).map(
+    ...(
+      [
+        'flash-blue',
+        'flash-yellow',
+        'flash-red',
+        'flash-rainbow',
+        'kyuin',
+        'premium',
+        'pseudo2',
+        'pseudo3',
+        'promote-dark',
+        'promote',
+        'omen',
+        'zone',
+        'mission-issued',
+        'mission-success',
+        'mission-failure',
+      ] as const
+    ).map(
       (c): [string, Note[]] => [c, cueNotes(c)],
     ),
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {
@@ -130,6 +148,12 @@ describe('演出の合図の音', () => {
   it('擬似連は ×3 のほうが高く、1 段の長さに収まる', () => {
     expect(maxFreq(cueNotes('pseudo3'))).toBeGreaterThan(maxFreq(cueNotes('pseudo2')));
     expect(end(cueNotes('pseudo3'))).toBeLessThanOrEqual(PSEUDO_STEP);
+  });
+
+  it('ミッションの音は帯の長さに収まり、失敗は下がっていく', () => {
+    for (const c of ['mission-issued', 'mission-success', 'mission-failure'] as const) expect(end(cueNotes(c))).toBeLessThanOrEqual(1.4);
+    const fail = cueNotes('mission-failure');
+    expect(fail[1]?.freq).toBeLessThan(fail[0]?.freq ?? 0);
   });
 
   it('昇格は暗転の低い音のあとに、はじける音と駆け上がるアルペジオ', () => {

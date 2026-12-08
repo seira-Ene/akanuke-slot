@@ -13,6 +13,8 @@ const base: GameState = {
   strong: 'skincare',
   weak: 'hair',
   lastSpin: null,
+  chance: null,
+  mission: null,
 };
 
 describe('newGame', () => {
@@ -39,7 +41,13 @@ describe('applySpin', () => {
     expect(base).toEqual(snapshot);
     expect(next.turn).toBe(1);
     expect(next.stats.skincare).toBe(13);
-    expect(next.lastSpin).toEqual({ turn: 0, gains: gains(3) });
+    expect(next.lastSpin).toEqual({ turn: 0, gains: gains(3), chance: null, bonus: 0, missionResult: null });
+  });
+
+  it('チャンスゾーンはそのスピンで使い切り、スピンの記録に残る', () => {
+    const next = applySpin({ ...base, chance: 3 }, gains(3));
+    expect(next.chance).toBeNull();
+    expect(next.lastSpin?.chance).toBe(3);
   });
 
   it('上限 999 を超えない', () => {
