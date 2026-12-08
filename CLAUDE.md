@@ -25,7 +25,7 @@
   - 1 回転 = 2 歳、15 回で 30 歳ゴール。ゴール後は「もう一度人生を始める」で次の周。
   - 上部は「6歳（小学生）」のような年齢とライフステージ、15 段階の進行バー（節目 0・6・12・18・22・30 歳）。
   - 成長ログは年代（乳幼児・小学生・中高生・大学生・社会人）× いちばん伸びたステータスのストーリー。
-- 総合垢抜け値・同世代の順位・効果音・BGM は継続（順位は第 7 週から「同世代 41 億人中」）。
+- 総合垢抜け値・同世代の順位・効果音・BGM は継続（順位は第 7 週に「同世代 41 億人中」、第 8 週から「同世代 100 万人中」）。
 - 第 6 週の先取り（変更計画書: [docs/plans/week06-effects-preview.md](docs/plans/week06-effects-preview.md)）：豪華演出を 1 本通した。
   - リールの回転・ゴールド／レインボーの発光・ランクアップのバッジ。
   - 虹 2 マス以上・S 到達・大成長・ゴールのカットイン（専用の音つき）と紙吹雪・画面シェイク。
@@ -45,6 +45,7 @@
   - ステップ 4 も実装・公開済み：成長アルバム。「📖 アルバム」で終えた人生の一覧（称号・★・総合値・順位・いちばん輝いたステータス）と詳細（0〜30 歳の総合値のグラフ・2 歳ごとのストーリー・ゾーンとミッション・30 歳のランク）。DB の変更あり（`20261224000000_lives.sql`）。端末内で遊んでいるときも同じ形で残す。
   - ステップ 3 も実装・公開済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・節目の帯・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
 - 第 8 週の前半（変更計画書: [docs/plans/week08-thrill-heroines.md](docs/plans/week08-thrill-heroines.md)）：ネタバレ防止・全画面の演出を絞る・マイナス成長（BAD）・★10 段階と 100 万人中・確変モード・ヒロイン 7 人とモンスター娘ルートを 6 ステップで入れる。
+  - ステップ 4 は実装・公開済み：★1〜★10 と同世代 100 万人中。★は 30 歳の総合値のしきい値で決める（`RESULT_TIERS`。目安 ★1〜3 が約 6 割・★4〜6 が約 3 割・★7〜8 が約 8%・★9 が約 1.5%・★10 が約 0.1%）。背景は ★1〜3 昼／4〜6 夕方／7〜8 星空／9〜10 虹、`result-best` は ★7 以上。リザルトは ★5 個ずつ 2 段（★10 は虹色）、アルバムは「★7 / 10」。第 7 週に終えた人生は `starScale` 5 のまま「★4 / 5」「41億人中」で出す（`peerLabelOf`）。`start_new_cycle` は 9 引数版（`p_heroine` はステップ 6 まで `'brown'`）。DB は今の制約（★1〜star_scale・41 億位以内）のままで動く。制約を star_scale ごと（★10 段階は 100 万位以内）に締める `20261226000000_peer_million.sql` は、利用者が実行してから push する。
   - ステップ 3 も実装・公開済み：マイナス成長。レアリティに BAD（1 マス 6%・ゾーンは 3%・−5〜−15・倍率なし）。ステータスは 0 で止まる（`addStat`）。リールは黒×紫の「−9 BAD」、成長ログ・アルバムに年代 × ステータスのアクシデント（`accidentStory`）。ランクが下がることがあるので、ランクアップの判定は `isRankUp`。同世代モデルの伸びを 88 に。DB の変更はなし（gains の delta が負の数になる）。
   - ステップ 2 も実装・公開済み：画面全体が切り替わる演出を熱い回だけに絞った（シャッターは赤オーラのゾーンだけ、発展ビューは PREMIUM・×3 だけ。節目は光のカーテンをやめて、画面を止めない「デビュー帯」と背景のクロスフェード。ミッションの決着は帯とカード）。全スピンの約 52% → 約 6%。DB の変更はなし。
   - ステップ 1 は実装・公開済み：ネタバレ防止。総合値・順位と成長ログは、6 マスの停止・後告知・ミッションのボーナスまで終わった時刻（`revealTimeline` の `summary`）にまとめて更新する。それまでは回す前の値。スキップ・次の「回す」ですぐ更新。DB の変更はなし。
@@ -82,10 +83,10 @@ src/
     album.ts     成長アルバム（LifeRecord・lifeRecordOf・30 歳から逆にたどる各年齢の軌跡 lifeTrack・並び albumOf）
     stage.ts     画面のステージ（stageOf・年代のステージ）、節目のデビュー帯で移るステージ（debutStageOf）、シャッターを出す回（shutterOf：赤オーラのゾーンだけ）、発展ビューの種類（developOf：PREMIUM ＞ ×3）と決めの文字。画面全体が切り替わる演出は熱い回だけ（fullScreenOf。第 7 週の約 52% → 約 6%）
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
-    result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ・背景・決め台詞。resultOf）
+    result.ts    30 歳のリザルト（総合値のしきい値で ★1〜★10 と最終称号 10 段階・振り返りのメッセージ・背景・決め台詞。resultOf / starsOf）
     art.ts       イラストのファイル名（ART_KEYS）、年代 → 立ち絵、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからカタログ（catalogFromFiles）
     share.ts     シェアの文面（resultShareText / luckyShareText）と 𝕏 の投稿画面の URL（tweetUrlOf）
-    ranking.ts   同世代 41 億人中の順位（正規分布モデル。上側確率は erfc の近似で、1 位の近くでも精度が落ちない）
+    ranking.ts   同世代 100 万人中の順位（正規分布モデル。第 7 週の 41 億人中は OLD_PEER_*。上側確率は erfc の近似で、1 位の近くでも精度が落ちない）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
     game.ts      newGame / canSpin / spin / applySpin / isGoal / restart（状態遷移）
     menu.ts      カテゴリの並べ替え・6 カテゴリそろっているかの検証
@@ -126,7 +127,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - 演出（リール・カットイン・紙吹雪など）は `GameScreen` が `revealTimeline` の時刻どおりにタイマーで進める。タイマーはスキップ・次のスピン・アンマウントで必ず片づける。`animation` は `full`（通常）／`instant`（待ちなし。自動テストと「視差効果を減らす」設定の利用者）。画面テストは `instant` で書き、時間の流れは偽のタイマー（`vi.useFakeTimers`）で `full` を確かめる。カットイン・紙吹雪のような画面全体に重ねる要素は、シェイク（transform）の影響を受けないよう `<main>` の外に置く。アニメーションは `src/index.css` の `@theme` に `--animate-*` として定義する（使われない `@keyframes` は出力されないので、変数から参照しないものは `@theme` の外に書く）。
 - 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`、演出は結果を見て `presentationOf(before, after, effectRng)` で選ぶ（別の乱数なので結果に影響しない）。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 23 個を決まった順に使う）。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
-- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる、30 歳の順位は中央値で数百万〜数千万位・上位 10% は 1 万位以内・1 位は 0.1〜1% 等）を満たすこと。**
+- バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる、30 歳の順位は 100 万人中で中央値が数万〜十数万位・上位 10% は数千位以内・上位 0.5% は数十位以内・1 位は 0.1〜0.5%、★ のピラミッド 等）を満たすこと。**
 
 ## コーディング規約
 
@@ -139,7 +140,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・total・peer_rank（bigint）・finished_at。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」、lives は「自分の行だけ select / insert」。delete ポリシーは作らない。
 - 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。

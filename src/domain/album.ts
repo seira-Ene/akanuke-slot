@@ -1,6 +1,7 @@
 import { totalOf } from './game';
 import { ageOf, GOAL_TURN } from './life';
-import type { LifeResult } from './result';
+import { OLD_PEER_LABEL, PEER_LABEL } from './ranking';
+import { OLD_STAR_SCALE, STAR_SCALE, type LifeResult } from './result';
 import { accidentStory, lifeStory } from './story';
 import {
   mapStatIds,
@@ -29,10 +30,19 @@ export interface LifeRecord {
   readonly weak: StatId;
   readonly title: string;
   readonly stars: number;
+  /** ★の段階の数。第 7 週に終えた人生は 5（★1〜5・同世代 41 億人中）、第 8 週からは 10（★1〜10・同世代 100 万人中）。数を換算せず、そのときの段階のまま見せる */
+  readonly starScale: StarScale;
   readonly total: number;
   readonly peerRank: number;
   /** ゴールして次の人生を始めた日時（ISO）。ゴールしたまま始め直していない人生は null */
   readonly finishedAt: string | null;
+}
+
+export type StarScale = typeof OLD_STAR_SCALE | typeof STAR_SCALE;
+
+/** その人生の順位が「同世代何人中」だったか（★5 段階の人生は 41 億人中） */
+export function peerLabelOf(life: Pick<LifeRecord, 'starScale'>): string {
+  return life.starScale === OLD_STAR_SCALE ? OLD_PEER_LABEL : PEER_LABEL;
 }
 
 /** 30 歳でゴールした状態とリザルトから、アルバムに残す記録を作る */
@@ -45,6 +55,7 @@ export function lifeRecordOf(state: GameState, result: LifeResult, finishedAt: s
     weak: state.weak,
     title: result.title,
     stars: result.stars,
+    starScale: STAR_SCALE,
     total: result.total,
     peerRank: result.peerRank,
     finishedAt,

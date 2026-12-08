@@ -3,29 +3,49 @@ import { toRank, type Rank } from './rank';
 import { PEER_LABEL, peerRank } from './ranking';
 import { STAT_IDS, type Category, type GameState, type StatId } from './types';
 
-/** 最終称号（30 歳の同世代 41 億人中の順位で決める。称号はオリジナル） */
+/** ★の段階の数（第 7 週までは 5 段階。アルバムの古い記録は 5 段階のまま出す） */
+export const STAR_SCALE = 10;
+export const OLD_STAR_SCALE = 5;
+
+/** ★の読み上げ（「評価 ★7（10 段階）」） */
+export function starsLabel(stars: number, scale: number = STAR_SCALE): string {
+  return `評価 ★${stars}（${scale} 段階）`;
+}
+
+/**
+ * 最終評価（★1〜★10）と称号。30 歳の総合垢抜け値のしきい値で決める（順位は総合値から決まるので、★が多いほど順位も上）。
+ * 低い★ほど出やすいピラミッド型：★1〜3 が約 6 割、★4〜6 が約 3 割、★7〜8 が約 8%、★9 が約 1.5%、★10 は 0.1% の伝説級。
+ * しきい値は npm run sim の分布から決める（目標は balance.test.ts）。称号はすべてオリジナル
+ */
 export const RESULT_TIERS = [
-  { stars: 5, maxPeerRank: 1_000, title: '世紀の垢抜け女神' },
-  { stars: 4, maxPeerRank: 1_000_000, title: '洗練された大人のヒロイン' },
-  { stars: 3, maxPeerRank: 100_000_000, title: 'みんなの憧れお姉さん' },
-  { stars: 2, maxPeerRank: 1_000_000_000, title: '自分らしさ輝くおしゃれさん' },
-  { stars: 1, maxPeerRank: Infinity, title: 'これから咲くつぼみ美人' },
+  { stars: 10, minTotal: 2210, title: '頂点に立つ伝説の垢抜け女神' },
+  { stars: 9, minTotal: 2074, title: '世紀の垢抜け女神' },
+  { stars: 8, minTotal: 2001, title: '時代をつくるトップアイコン' },
+  { stars: 7, minTotal: 1934, title: '光をまとうカリスマ美人' },
+  { stars: 6, minTotal: 1868, title: '洗練された大人のヒロイン' },
+  { stars: 5, minTotal: 1810, title: '街で噂の垢抜けヒロイン' },
+  { stars: 4, minTotal: 1757, title: 'みんなの憧れお姉さん' },
+  { stars: 3, minTotal: 1694, title: '笑顔がまぶしいナチュラル美人' },
+  { stars: 2, minTotal: 1610, title: '自分らしさ輝くおしゃれさん' },
+  { stars: 1, minTotal: 0, title: 'これから咲くつぼみ美人' },
 ] as const;
 
-/** S のステータスがこの数以上なら、★をここまで引き上げる */
-export const S_BONUS = [
-  { minS: 5, stars: 5 },
-  { minS: 3, stars: 4 },
-] as const;
+/** 30 歳の総合値から★の数（1〜10） */
+export function starsOf(total: number): number {
+  return RESULT_TIERS.find((t) => total >= t.minTotal)?.stars ?? 1;
+}
+
+/** 最高ランクのイラスト（result-best）を出す★の数 */
+export const BEST_ART_STARS = 7;
 
 /** リザルトの背景（★の数で決める） */
 export type ResultStage = 'day' | 'sunset' | 'starry' | 'rainbow';
 
-/** ★1〜2：昼の空／★3：夕方／★4：星空／★5：虹ステージ */
+/** ★1〜3：昼の空／★4〜6：夕方／★7〜8：星空／★9〜10：虹ステージ */
 export function stageOf(stars: number): ResultStage {
-  if (stars >= 5) return 'rainbow';
-  if (stars === 4) return 'starry';
-  if (stars === 3) return 'sunset';
+  if (stars >= 9) return 'rainbow';
+  if (stars >= 7) return 'starry';
+  if (stars >= 4) return 'sunset';
   return 'day';
 }
 
@@ -69,7 +89,7 @@ export const VOICE_LINES: Readonly<Record<ResultStage, Readonly<Record<StatFamil
 };
 
 export interface LifeResult {
-  /** ★の数（1〜5） */
+  /** ★の数（1〜10） */
   readonly stars: number;
   readonly title: string;
   readonly total: number;
@@ -96,9 +116,8 @@ export function resultOf(state: GameState, categories: readonly Category[]): Lif
   const countS = STAT_IDS.filter((id) => toRank(state.stats[id]) === 'S').length;
   const countA = STAT_IDS.filter((id) => ['A', 'S'].includes(toRank(state.stats[id]))).length;
 
-  let stars: number = RESULT_TIERS.find((t) => rank <= t.maxPeerRank)?.stars ?? 1;
-  for (const b of S_BONUS) if (countS >= b.minS) stars = Math.max(stars, b.stars);
-  const title = RESULT_TIERS.find((t) => t.stars === stars)?.title ?? RESULT_TIERS[4].title;
+  const stars = starsOf(total);
+  const title = RESULT_TIERS.find((t) => t.stars === stars)?.title ?? RESULT_TIERS[9].title;
 
   // いちばん高いステータス（同点なら表示順で先）
   const order = categories.length > 0 ? categories.map((c) => c.id) : [...STAT_IDS];

@@ -53,7 +53,7 @@ for (const kind of ['rankS', 'rainbow', 'bigGain'] as const) {
   );
 }
 console.log(
-  `★の分布: ${[5, 4, 3, 2, 1].map((s) => `★${s} ${runs.filter((r) => r.stars === s).length}`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`,
+  `★の分布: ${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((s) => `★${s} ${((runs.filter((r) => r.stars === s).length / runs.length) * 100).toFixed(2)}%`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`,
 );
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);

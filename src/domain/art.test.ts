@@ -42,13 +42,20 @@ describe('カットインとリザルトの画像（なければ次の候補 →
     expect(cutInArt(NO_ART, 'premium')).toEqual(expect.objectContaining({ key: null, emoji: '👩' }));
   });
 
-  it('★5 は最高ランクのイラスト（なければ社会人の立ち絵）、★1〜4 は社会人の立ち絵', () => {
+  it('★7 以上は最高ランクのイラスト（なければ社会人の立ち絵）、★1〜6 は社会人の立ち絵', () => {
     const both: ArtCatalog = { 'result-best': 'best', 'chara-6-adult': 'adult' };
-    expect(resultArt(both, 5).url).toBe('best');
-    expect(resultArt({ 'chara-6-adult': 'adult' }, 5).url).toBe('adult');
-    expect(resultArt(both, 4).url).toBe('adult');
+    expect(resultArt(both, 7).url).toBe('best');
+    expect(resultArt(both, 10).url).toBe('best');
+    expect(resultArt({ 'chara-6-adult': 'adult' }, 9).url).toBe('adult');
+    expect(resultArt(both, 6).url).toBe('adult');
     expect(resultArt({ 'result-best': 'best' }, 3).url).toBeNull();
-    expect(resultArt(NO_ART, 5).emoji).toBe('👩');
+    expect(resultArt(NO_ART, 10).emoji).toBe('👩');
+  });
+
+  it('第 7 週の 5 段階の記録は ★5 だけが最高ランクのイラスト', () => {
+    const both: ArtCatalog = { 'result-best': 'best', 'chara-6-adult': 'adult' };
+    expect(resultArt(both, 5, 5).url).toBe('best');
+    expect(resultArt(both, 4, 5).url).toBe('adult');
   });
 
   it('候補を順に見て、最初にある画像を使う', () => {

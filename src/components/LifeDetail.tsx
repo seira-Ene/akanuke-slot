@@ -1,9 +1,9 @@
-import type { LifeRecord, LifeTrack } from '../domain/album';
+import { peerLabelOf, type LifeRecord, type LifeTrack } from '../domain/album';
 import { resultArt, type ArtCatalog } from '../domain/art';
 import { CHANCE_AURA } from '../domain/chance';
 import { lifeStageOf } from '../domain/life';
-import { PEER_LABEL } from '../domain/ranking';
 import { toRank } from '../domain/rank';
+import { starsLabel } from '../domain/result';
 import { STAT_IDS, type Category } from '../domain/types';
 import { ArtImage } from './ArtImage';
 import { TotalChart } from './TotalChart';
@@ -32,19 +32,19 @@ export function LifeDetail({ life, categories, track, art }: Props) {
     <article aria-label={`${life.cycle + 1}周目の人生`} className="flex flex-col gap-3">
       <header className="flex items-end gap-3 rounded-2xl bg-night-900/85 p-3 ring-1 ring-white/10">
         <ArtImage
-          art={resultArt(art, life.stars)}
+          art={resultArt(art, life.stars, life.starScale)}
           imageClassName="h-28 w-20 shrink-0 object-contain object-bottom"
           emojiClassName="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/10 text-3xl ring-1 ring-white/20"
         />
         <div className="min-w-0">
           <p className="text-[11px] font-extrabold text-violet-200">{life.cycle + 1}周目の人生</p>
           <h2 className="text-lg leading-tight font-extrabold text-amber-200">『{life.title}』</h2>
-          <p aria-label={`評価 ★${life.stars}`} className="text-sm tracking-wider text-amber-400">
-            {'★'.repeat(life.stars)}
-            <span className="text-white/20">{'★'.repeat(5 - life.stars)}</span>
+          <p aria-label={starsLabel(life.stars, life.starScale)} className="text-base font-extrabold text-amber-400">
+            ★{life.stars}
+            <span className="text-xs text-ink-soft"> / {life.starScale}</span>
           </p>
           <p className="text-[11px] font-bold text-ink-soft">
-            総合 {fmt(life.total)}／同世代{PEER_LABEL}人中 {fmt(life.peerRank)}位
+            総合 {fmt(life.total)}／同世代{peerLabelOf(life)}人中 {fmt(life.peerRank)}位
           </p>
         </div>
       </header>

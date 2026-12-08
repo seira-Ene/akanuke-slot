@@ -1,4 +1,5 @@
 import { ageOf, lifeStageOf, type LifeStageName } from './life';
+import { BEST_ART_STARS } from './result';
 
 /**
  * 利用者が描いた女の子のイラスト（立ち絵・カットイン・30 歳の最高ランク）。
@@ -82,10 +83,14 @@ export function cutInArt(catalog: ArtCatalog, kind: CutInArtKind): Art {
   return pickArt(catalog, keys, '👩', kind === 'goal' ? '30歳のゴールを迎えたわたし' : '決めポーズのわたし');
 }
 
-/** 30 歳のリザルトの画像（★5 は最高ランクのイラスト、なければ社会人の立ち絵）。なければ 👩 */
-export function resultArt(catalog: ArtCatalog, stars: number): Art {
-  const keys: readonly ArtKey[] = stars >= 5 ? ['result-best', 'chara-6-adult'] : ['chara-6-adult'];
-  return pickArt(catalog, keys, '👩', stars >= 5 ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
+/**
+ * 30 歳のリザルトの画像（★7 以上は最高ランクのイラスト、なければ社会人の立ち絵）。なければ 👩。
+ * scale は★の段階（第 7 週までの 5 段階の記録では★5 が最高ランク）
+ */
+export function resultArt(catalog: ArtCatalog, stars: number, scale = 10): Art {
+  const best = scale === 5 ? stars >= 5 : stars >= BEST_ART_STARS;
+  const keys: readonly ArtKey[] = best ? ['result-best', 'chara-6-adult'] : ['chara-6-adult'];
+  return pickArt(catalog, keys, '👩', best ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
 }
 
 const isArtKey = (name: string): name is ArtKey => ART_KEYS.some((k) => k === name);

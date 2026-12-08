@@ -373,14 +373,14 @@ describe('豪華演出（instant：待ちなしでも結果とお祝いが出る
 
     expect(screen.getByTestId('cut-in')).toHaveAttribute('data-kind', 'goal');
     const card = screen.getByRole('region', { name: 'リザルト' });
-    // S が 5 個あるので、順位に関係なく ★5
-    expect(within(card).getByTestId('final-title')).toHaveTextContent('『世紀の垢抜け女神』');
-    expect(within(card).getByTestId('stars')).toHaveAccessibleName('評価 ★5');
+    // 総合値 3,360 は ★10 のしきい値をこえる
+    expect(within(card).getByTestId('final-title')).toHaveTextContent('『頂点に立つ伝説の垢抜け女神』');
+    expect(within(card).getByTestId('stars')).toHaveAccessibleName('評価 ★10（10 段階）');
     const message = within(card).getByTestId('life-message');
     expect(message).toHaveTextContent('0歳で生まれてから30年。');
     expect(message).toHaveTextContent('得意のスキンケアをとことん磨き上げ、Sランクまで輝かせた。');
     expect(message).toHaveTextContent('苦手だったヘアもAランクまで克服！');
-    expect(message).toHaveTextContent(/同世代41億人中[\d,]+位、あなただけの垢抜け人生でした。/);
+    expect(message).toHaveTextContent(/同世代100万人中[\d,]+位、あなただけの垢抜け人生でした。/);
     expect(within(card).getByRole('button', { name: '👶 もう一度人生を始める' })).toBeEnabled();
   }, 30_000);
 });
@@ -1250,7 +1250,7 @@ function tweetText(url: string | undefined): string {
 describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 ステップ 3 の受入基準）', () => {
   const result = () => screen.getByRole('region', { name: 'リザルト' });
 
-  it('★5 のリザルトは虹のステージの背景で、30 歳の自分の決め台詞（吹き出し）が出る', async () => {
+  it('★10 のリザルトは虹のステージの背景で、30 歳の自分の決め台詞（吹き出し）が出る', async () => {
     const { user } = await setup();
     await spinTimes(user, 15);
     expect(result()).toHaveAttribute('data-stage', 'rainbow');
@@ -1269,9 +1269,9 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
 
     expect(calls.opened).toHaveLength(1);
     const text = tweetText(calls.opened[0]);
-    expect(text).toContain('30歳の最終称号は『世紀の垢抜け女神』でした！');
-    expect(text).toContain('評価 ★★★★★（★5）');
-    expect(text).toContain('総合垢抜け値 3,360／同世代41億人中 1位');
+    expect(text).toContain('30歳の最終称号は『頂点に立つ伝説の垢抜け女神』でした！');
+    expect(text).toContain('評価 ★★★★★★★★★★（★10/10）');
+    expect(text).toContain('総合垢抜け値 3,360／同世代100万人中 1位');
     expect(text).toMatch(/いちばん育ったのは .*スキンケア（Sランク）/);
     expect(text).toContain('#垢抜け人生スロット');
     expect(text).toContain('https://akanuke-slot.vercel.app');
@@ -1287,7 +1287,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
       fireEvent.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
       await act(async () => {});
       expect(calls.copied).toHaveLength(1);
-      expect(calls.copied[0]).toContain('『世紀の垢抜け女神』');
+      expect(calls.copied[0]).toContain('『頂点に立つ伝説の垢抜け女神』');
       expect(calls.shared).toHaveLength(0);
       expect(within(result()).getByRole('status')).toHaveTextContent('コピーしました！');
       act(() => vi.advanceTimersByTime(1900));
@@ -1542,13 +1542,13 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
     expect(within(screen.getByTestId('cut-in')).queryByTestId('art-emoji')).not.toBeInTheDocument();
   });
 
-  it('30 歳のリザルト：★5 は最高ランクのイラスト、★1〜4 は社会人の立ち絵', async () => {
+  it('30 歳のリザルト：★7 以上は最高ランクのイラスト', async () => {
     const { user } = await setup(fakeSupabase(), { art: ALL_ART });
     await spinTimes(user, 15);
-    const stars = screen.getByTestId('stars').getAttribute('aria-label');
+    expect(screen.getByTestId('stars')).toHaveAccessibleName('評価 ★10（10 段階）');
     const img = within(screen.getByTestId('voice')).getByTestId('art-image');
-    expect(img).toHaveAttribute('data-art', stars === '評価 ★5' ? 'result-best' : 'chara-6-adult');
-    expect(img).toHaveAccessibleName(stars === '評価 ★5' ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
+    expect(img).toHaveAttribute('data-art', 'result-best');
+    expect(img).toHaveAccessibleName('最高ランクを達成した30歳のわたし');
   }, 30_000);
 });
 
@@ -1617,12 +1617,11 @@ describe('成長アルバム（第 7 週 ステップ 4 の受入基準）', () 
     const first = await setup(fakeSupabase(storage));
     await spinTimes(first.user, 15);
     const title = screen.getByTestId('final-title').textContent ?? '';
-    const stars = screen.getByTestId('stars').getAttribute('aria-label') ?? '';
 
     // ゴールしたまま始め直していない人生も、いちばん上に出る
     await first.user.click(albumButton());
     const card = await screen.findByRole('button', { name: /^1周目の人生：/ });
-    expect(card).toHaveAccessibleName(`1周目の人生：${title} ${stars.replace('評価 ', '')}（くわしく見る）`);
+    expect(card).toHaveAccessibleName(`1周目の人生：${title} ★10 / 10（くわしく見る）`);
     expect(card).toHaveTextContent('ゴールしたばかり');
     await first.user.click(screen.getByRole('button', { name: '◀ ゲームに戻る' }));
 
@@ -1636,7 +1635,7 @@ describe('成長アルバム（第 7 週 ステップ 4 の受入基準）', () 
     const saved = await screen.findByRole('button', { name: /^1周目の人生：/ });
     expect(saved).not.toHaveTextContent('ゴールしたばかり');
     expect(saved).toHaveTextContent(/\d{4}\/\d{1,2}\/\d{1,2}/);
-    expect(saved).toHaveTextContent('同世代41億人中');
+    expect(saved).toHaveTextContent('同世代100万人中');
 
     await second.user.click(saved);
     const steps = await screen.findAllByTestId('life-step');

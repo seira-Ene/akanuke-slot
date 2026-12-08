@@ -231,7 +231,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       await ensureSignedIn();
       const res = await client
         .from('lives')
-        .select('cycle, stats, strong, weak, title, stars, total, peer_rank, finished_at')
+        .select('cycle, stats, strong, weak, title, stars, star_scale, total, peer_rank, finished_at')
         .order('cycle', { ascending: false });
       if (res.error) throw new Error(`アルバムの取得に失敗しました: ${res.error.message}`);
       return res.data.map((row, i) => parseLifeRecord(lifeRowToRecord(row), `lives[${i}]`));
@@ -265,6 +265,8 @@ export function startNewCycleArgs(next: GameState, life: LifeRecord) {
     p_stars: life.stars,
     p_total: life.total,
     p_peer_rank: life.peerRank,
+    // ヒロインは第 8 週のステップ 6 で選べるようにする。それまではみんな今の女の子（brown）
+    p_heroine: 'brown',
   };
 }
 
@@ -278,6 +280,7 @@ export function lifeRowToRecord(row: unknown): unknown {
     weak: r.weak,
     title: r.title,
     stars: r.stars,
+    starScale: r.star_scale,
     total: r.total,
     peerRank: r.peer_rank,
     finishedAt: r.finished_at,

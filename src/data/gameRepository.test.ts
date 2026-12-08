@@ -179,11 +179,13 @@ describe('アルバム（Supabase に渡す引数と行の変換）', () => {
       p_stars: life.stars,
       p_total: life.total,
       p_peer_rank: life.peerRank,
+      p_heroine: 'brown',
     });
+    expect(life.starScale).toBe(10);
     expect(() => startNewCycleArgs(next, { ...life, cycle: 3 })).toThrow('一致しません');
   });
 
-  it('lives の行（snake_case・bigint は文字列のこともある）を検証して記録にする', () => {
+  it('lives の行（snake_case・bigint は文字列のこともある）を検証して記録にする（第 7 週の人生は ★5 段階・41 億人中）', () => {
     const row = {
       cycle: 2,
       stats: { skincare: 500, hair: 300, makeup: 280, fashion: 260, body: 240, lifestyle: 250 },
@@ -191,16 +193,42 @@ describe('アルバム（Supabase に渡す引数と行の変換）', () => {
       weak: 'body',
       title: 'みんなの憧れお姉さん',
       stars: 3,
+      star_scale: 5,
       total: 1830,
       peer_rank: '3123456789',
       finished_at: '2026-12-24T10:00:00+00:00',
     };
     const life: LifeRecord = parseLifeRecord(lifeRowToRecord(row));
     expect(life.peerRank).toBe(3_123_456_789);
+    expect(life.starScale).toBe(5);
     expect(life.finishedAt).toBe('2026-12-24T10:00:00+00:00');
     expect(() => parseLifeRecord(lifeRowToRecord({ ...row, peer_rank: '5000000000' }))).toThrow('peerRank');
     expect(() => parseLifeRecord(lifeRowToRecord({ ...row, stars: 6 }))).toThrow('stars');
     expect(() => parseLifeRecord(lifeRowToRecord({ ...row, finished_at: 'きのう' }))).toThrow('日時');
+  });
+
+  it('★10 段階の人生は ★1〜10・順位は 100 万位まで。段階は 5 か 10 だけ', () => {
+    const row = {
+      cycle: 3,
+      stats: { skincare: 520, hair: 400, makeup: 380, fashion: 360, body: 320, lifestyle: 300 },
+      strong: 'skincare',
+      weak: 'body',
+      title: '頂点に立つ伝説の垢抜け女神',
+      stars: 10,
+      star_scale: 10,
+      total: 2280,
+      peer_rank: '1',
+      finished_at: null,
+    };
+    const life = parseLifeRecord(lifeRowToRecord(row));
+    expect(life.stars).toBe(10);
+    expect(life.starScale).toBe(10);
+    expect(parseLifeRecord(lifeRowToRecord({ ...row, peer_rank: '1000000' })).peerRank).toBe(1_000_000);
+    expect(() => parseLifeRecord(lifeRowToRecord({ ...row, peer_rank: '1000001' }))).toThrow('peerRank');
+    expect(() => parseLifeRecord(lifeRowToRecord({ ...row, stars: 11 }))).toThrow('stars');
+    expect(() => parseLifeRecord(lifeRowToRecord({ ...row, star_scale: 7 }))).toThrow('starScale');
+    // 段階のない記録（第 7 週に端末内に残したもの）は 5 段階として読む
+    expect(parseLifeRecord(lifeRowToRecord({ ...row, star_scale: undefined, stars: 4, peer_rank: 2_000_000 })).starScale).toBe(5);
   });
 
   it('spins の行も同じ形で読める（ミッションの結果は snake_case）', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_CATEGORIES } from '../data/sampleData';
 import { peerDistribution } from './ranking';
-import { RESULT_TIERS, resultOf, STAT_FAMILY, stageOf, VOICE_LINES } from './result';
+import { RESULT_TIERS, resultOf, STAR_SCALE, starsOf, STAT_FAMILY, stageOf, VOICE_LINES } from './result';
 import { mapStatIds, type GameState, type Stats } from './types';
 
 const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: GameState['weak'] = 'hair'): GameState => ({
@@ -19,30 +19,35 @@ const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: Ga
 const { mean, sd } = peerDistribution(15);
 const even = (total: number) => mapStatIds(() => Math.round(total / 6));
 
-describe('resultOf（最終称号）', () => {
+describe('resultOf（最終称号・★1〜★10）', () => {
   it.each([
-    // 41 億人中：★5 は 1,000 位以内（約 5.0σ）、★4 は 100 万位以内（約 3.5σ）、★3 は 1 億位以内（約 2.0σ）、★2 は 10 億位以内（約 0.7σ）
-    [mean + sd * 5.5, 5, '世紀の垢抜け女神'],
-    [mean + sd * 4, 4, '洗練された大人のヒロイン'],
-    [mean + sd * 2.5, 3, 'みんなの憧れお姉さん'],
-    [mean + sd * 1.2, 2, '自分らしさ輝くおしゃれさん'],
-    [mean - sd * 1, 1, 'これから咲くつぼみ美人'],
-  ])('総合値 %d → ★%i「%s」', (total, stars, title) => {
+    [2400, 10, '頂点に立つ伝説の垢抜け女神'],
+    [2100, 9, '世紀の垢抜け女神'],
+    [1950, 7, '光をまとうカリスマ美人'],
+    [1812, 5, '街で噂の垢抜けヒロイン'],
+    [1700, 3, '笑顔がまぶしいナチュラル美人'],
+    [900, 1, 'これから咲くつぼみ美人'],
+  ])('総合値 %i → ★%i「%s」', (total, stars, title) => {
     const r = resultOf(atGoal(even(total)), SAMPLE_CATEGORIES);
     expect(r.stars).toBe(stars);
     expect(r.title).toBe(title);
   });
 
-  it('称号は 5 段階すべて別で、順位の上限は上から順に大きくなる', () => {
-    expect(new Set(RESULT_TIERS.map((t) => t.title)).size).toBe(5);
+  it('★は 10 段階で、称号はすべて別。しきい値は★が多いほど大きい', () => {
+    expect(STAR_SCALE).toBe(10);
+    expect(RESULT_TIERS.map((t) => t.stars)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(new Set(RESULT_TIERS.map((t) => t.title)).size).toBe(10);
     for (let i = 1; i < RESULT_TIERS.length; i++) {
-      expect(RESULT_TIERS[i]?.maxPeerRank).toBeGreaterThan(RESULT_TIERS[i - 1]?.maxPeerRank ?? Infinity);
+      expect(RESULT_TIERS[i]?.minTotal).toBeLessThan(RESULT_TIERS[i - 1]?.minTotal ?? -Infinity);
     }
   });
 
-  it('S が 3 個以上なら、順位が低くても ★4 以上に引き上げる', () => {
-    const stats = { ...even(mean - sd * 2), skincare: 400, hair: 400, makeup: 400 };
-    expect(resultOf(atGoal({ ...stats, fashion: 0, body: 0, lifestyle: 0 }), SAMPLE_CATEGORIES).stars).toBe(4);
+  it('しきい値ちょうどでその★、1 つ下なら 1 つ下の★', () => {
+    for (const t of RESULT_TIERS) {
+      if (t.minTotal === 0) continue;
+      expect(starsOf(t.minTotal)).toBe(t.stars);
+      expect(starsOf(t.minTotal - 1)).toBe(t.stars - 1);
+    }
   });
 });
 
@@ -54,7 +59,7 @@ describe('resultOf（30 年の振り返り）', () => {
       '0歳で生まれてから30年。',
       '得意のスキンケアをとことん磨き上げ、Sランクまで輝かせた。',
       '苦手だったヘアもBランクまで克服！',
-      `同世代41億人中${r.peerRank.toLocaleString('ja-JP')}位、あなただけの垢抜け人生でした。`,
+      `同世代100万人中${r.peerRank.toLocaleString('ja-JP')}位、あなただけの垢抜け人生でした。`,
     ]);
   });
 
@@ -69,10 +74,13 @@ describe('resultOf（30 年の振り返り）', () => {
 describe('resultOf（背景と決め台詞）', () => {
   it.each([
     [1, 'day'],
-    [2, 'day'],
-    [3, 'sunset'],
-    [4, 'starry'],
-    [5, 'rainbow'],
+    [3, 'day'],
+    [4, 'sunset'],
+    [6, 'sunset'],
+    [7, 'starry'],
+    [8, 'starry'],
+    [9, 'rainbow'],
+    [10, 'rainbow'],
   ] as const)('★%i の背景は %s', (stars, stage) => {
     expect(stageOf(stars)).toBe(stage);
   });
@@ -90,8 +98,8 @@ describe('resultOf（背景と決め台詞）', () => {
   });
 
   it('★と、いちばん高いステータスの系統で決まる（乱数は使わない）', () => {
-    const top = resultOf(atGoal({ ...even(mean + sd * 3.5), fashion: 900 }), SAMPLE_CATEGORIES);
-    expect(top.stars).toBe(5);
+    const top = resultOf(atGoal({ ...even(2100), fashion: 900 }), SAMPLE_CATEGORIES);
+    expect(top.stars).toBe(10);
     expect(top.stage).toBe('rainbow');
     expect(top.voice).toBe(VOICE_LINES.rainbow.style);
 

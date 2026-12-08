@@ -1,5 +1,5 @@
 import type { Art } from '../domain/art';
-import type { LifeResult, ResultStage } from '../domain/result';
+import { STAR_SCALE, starsLabel, type LifeResult, type ResultStage } from '../domain/result';
 import type { Category } from '../domain/types';
 import { ArtImage } from './ArtImage';
 
@@ -16,7 +16,7 @@ interface Props {
   /** 「📤 結果を共有 / コピー」 */
   onShareOther: () => void;
   copyStatus: CopyStatus;
-  /** 30 歳のわたしの絵（★5 は最高ランクのイラスト。なければ 👩） */
+  /** 30 歳のわたしの絵（★7 以上は最高ランクのイラスト。なければ 👩） */
   art: Art;
 }
 
@@ -112,12 +112,17 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
           >
             『{result.title}』
           </h2>
-          <p data-testid="stars" aria-label={`評価 ★${result.stars}`} className="mt-1 text-xl tracking-wider">
-            {[1, 2, 3, 4, 5].map((i) => (
+          {/* ★は 5 個ずつ 2 段。★10 だけは七色に光る。2 段目は空の背景から白い面にかかるので、空の★は明暗どちらでも見えるグレー */}
+          <p
+            data-testid="stars"
+            aria-label={starsLabel(result.stars)}
+            className={`mx-auto mt-1 grid w-max grid-cols-5 text-xl leading-6 tracking-wider ${result.stars >= STAR_SCALE ? 'animate-rainbow' : ''}`}
+          >
+            {Array.from({ length: STAR_SCALE }, (_, i) => i + 1).map((i) => (
               <span
                 key={i}
                 aria-hidden="true"
-                className={i <= result.stars ? 'text-amber-400' : scene.dark ? 'text-white/30' : 'text-zinc-200'}
+                className={i > result.stars ? 'text-zinc-400/45' : result.stars >= STAR_SCALE ? 'text-pink-400' : 'text-amber-400'}
               >
                 ★
               </span>

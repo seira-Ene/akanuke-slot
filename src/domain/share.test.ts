@@ -22,8 +22,8 @@ describe('resultShareText（30 歳のリザルト）', () => {
     const text = resultShareText(result, skincare);
     expect(text.split('\n')).toEqual([
       '30歳の最終称号は『みんなの憧れお姉さん』でした！',
-      '評価 ★★★☆☆（★3）',
-      '総合垢抜け値 1,813／同世代41億人中 1,289位',
+      '評価 ★★★☆☆☆☆☆☆☆（★3/10）',
+      '総合垢抜け値 1,813／同世代100万人中 1,289位',
       `いちばん育ったのは ${skincare?.emoji ?? ''}スキンケア（Sランク）`,
       '#垢抜け人生スロット',
       'https://akanuke-slot.vercel.app',

@@ -13,7 +13,7 @@ interface Props {
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
 
-/** 順位の桁が多いとき（41 億人中なので最大 13 文字）は、欄からはみ出さないよう文字を小さくする */
+/** 順位の桁が多いとき（100 万人中なので最大 9 文字。「1,000,000」）は、欄からはみ出さないよう文字を小さくする */
 function rankSize(text: string): string {
   if (text.length <= 7) return 'text-2xl';
   if (text.length <= 10) return 'text-xl';

@@ -39,25 +39,13 @@ describe('バランス（1 回で 2 歳、15 回で 30 歳ゴール）', () => {
     expect(spins.filter((n) => n > 0).length / spins.length).toBeGreaterThanOrEqual(0.8);
   });
 
-  it('30 歳の順位（41 億人中）：中央値は数百万〜数千万位、上位 10% は 1 万位以内、上位 1% は 100 位以内、1 位は 0.1〜1% の人だけ', () => {
-    const ranks = runs.map((r) => r.finalPeerRank);
-    const m = median(ranks);
-    expect(m).toBeGreaterThanOrEqual(1_000_000);
-    expect(m).toBeLessThanOrEqual(99_999_999);
-    expect(quantile(ranks, 0.1)).toBeLessThanOrEqual(10_000);
-    expect(quantile(ranks, 0.01)).toBeLessThanOrEqual(100);
-    const first = ranks.filter((r) => r === 1).length / PLAYERS;
-    expect(first).toBeGreaterThanOrEqual(0.001);
-    expect(first).toBeLessThanOrEqual(0.01);
-  });
-
-  it('0 歳は真ん中（約 20 億 5,000 万位）から始まり、年代の節目（6・12・18・22・30 歳）ごとに順位が上がる', () => {
-    expect(peerRank(60, 0)).toBeGreaterThanOrEqual(2_049_000_000);
-    expect(peerRank(60, 0)).toBeLessThanOrEqual(2_051_000_000);
+  it('0 歳は真ん中（約 50 万位）から始まり、年代の節目（6・12・18・22・30 歳）ごとに順位が上がる', () => {
+    expect(peerRank(60, 0)).toBeGreaterThanOrEqual(499_000);
+    expect(peerRank(60, 0)).toBeLessThanOrEqual(501_000);
     const atMilestones = MILESTONE_AGES.filter((a) => a > 0).map((age) =>
       median(runs.map((r) => r.peerRanksBySpin[age / YEARS_PER_SPIN - 1] ?? 0)),
     );
-    expect(atMilestones[0]).toBeLessThan(2_050_000_000);
+    expect(atMilestones[0]).toBeLessThan(500_000);
     for (let i = 1; i < atMilestones.length; i++) {
       expect(atMilestones[i]).toBeLessThan(atMilestones[i - 1] ?? Infinity);
     }
@@ -80,11 +68,42 @@ describe('バランス（1 回で 2 歳、15 回で 30 歳ゴール）', () => {
     expect(rate).toBeGreaterThanOrEqual(0.4);
     expect(rate).toBeLessThanOrEqual(0.6);
   });
+});
 
-  it('最終称号の★は中央値で ★3、★5 は 1〜10% のごほうび', () => {
-    expect(median(runs.map((r) => r.stars ?? 0))).toBe(3);
-    const top = runs.filter((r) => r.stars === 5).length / PLAYERS;
-    expect(top).toBeGreaterThanOrEqual(0.01);
-    expect(top).toBeLessThanOrEqual(0.1);
+/** ★10 や 1 位のような珍しい結果は、人数を増やして確かめる */
+const MANY = 20_000;
+const manyRng = seededRng(2);
+const many = Array.from({ length: MANY }, () => simulatePlayer(manyRng));
+const share = (f: (r: (typeof many)[number]) => boolean) => many.filter(f).length / MANY;
+
+describe('バランス（30 歳の順位は同世代 100 万人中・★1〜★10 のピラミッド）', () => {
+  it('30 歳の順位：中央値は数万〜十数万位、上位 10% は数千位以内、上位 0.5% は数十位以内', () => {
+    const ranks = many.map((r) => r.finalPeerRank);
+    const m = median(ranks);
+    expect(m).toBeGreaterThanOrEqual(10_000);
+    expect(m).toBeLessThanOrEqual(199_999);
+    expect(quantile(ranks, 0.1)).toBeLessThanOrEqual(9_999);
+    expect(quantile(ranks, 0.005)).toBeLessThanOrEqual(99);
+  });
+
+  it('1 位になれるのは 0.1〜0.5% の人だけ', () => {
+    const first = share((r) => r.finalPeerRank === 1);
+    expect(first).toBeGreaterThanOrEqual(0.001);
+    expect(first).toBeLessThanOrEqual(0.005);
+  });
+
+  it('★はピラミッド：★1〜3 が約 6 割、★4〜6 が約 3 割、★7〜8 が 6〜10%、★9 が 1〜2%、★10 は 0.15% 以下', () => {
+    const stars = (lo: number, hi: number) => share((r) => (r.stars ?? 0) >= lo && (r.stars ?? 0) <= hi);
+    expect(stars(1, 3)).toBeGreaterThanOrEqual(0.55);
+    expect(stars(1, 3)).toBeLessThanOrEqual(0.65);
+    expect(stars(4, 6)).toBeGreaterThanOrEqual(0.25);
+    expect(stars(4, 6)).toBeLessThanOrEqual(0.35);
+    expect(stars(7, 8)).toBeGreaterThanOrEqual(0.06);
+    expect(stars(7, 8)).toBeLessThanOrEqual(0.1);
+    expect(stars(9, 9)).toBeGreaterThanOrEqual(0.01);
+    expect(stars(9, 9)).toBeLessThanOrEqual(0.02);
+    expect(stars(10, 10)).toBeGreaterThan(0);
+    expect(stars(10, 10)).toBeLessThanOrEqual(0.0015);
+    expect(median(many.map((r) => r.stars ?? 0))).toBe(3);
   });
 });
