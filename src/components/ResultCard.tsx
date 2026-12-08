@@ -1,5 +1,7 @@
+import type { Art } from '../domain/art';
 import type { LifeResult, ResultStage } from '../domain/result';
 import type { Category } from '../domain/types';
+import { ArtImage } from './ArtImage';
 
 /** コピーの結果の表示（idle：なし／copied：コピーしました！／failed：コピーできませんでした） */
 export type CopyStatus = 'idle' | 'copied' | 'failed';
@@ -14,6 +16,8 @@ interface Props {
   /** 「📤 結果を共有 / コピー」 */
   onShareOther: () => void;
   copyStatus: CopyStatus;
+  /** 30 歳のわたしの絵（★5 は最高ランクのイラスト。なければ 👩） */
+  art: Art;
 }
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
@@ -80,7 +84,7 @@ function SceneDecor({ stage }: { stage: ResultStage }) {
 }
 
 /** 30 歳のゴール時のリザルト（最終称号・★・背景・決め台詞・30 年の振り返り・シェア） */
-export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareOther, copyStatus }: Props) {
+export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareOther, copyStatus, art }: Props) {
   const top = categories.find((c) => c.id === result.top.statId);
   const scene = SCENE[result.stage];
   return (
@@ -121,12 +125,11 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
           </p>
 
           <figure data-testid="voice" className="mt-3 flex items-end gap-2 text-left">
-            <span
-              aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-pink-100 to-amber-100 text-2xl ring-2 ring-white"
-            >
-              👩
-            </span>
+            <ArtImage
+              art={art}
+              imageClassName="h-32 w-24 shrink-0 object-contain object-bottom drop-shadow-[0_3px_8px_rgba(74,47,61,0.35)]"
+              emojiClassName="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-pink-100 to-amber-100 text-2xl ring-2 ring-white"
+            />
             <blockquote className="relative flex-1 rounded-2xl rounded-bl-sm bg-white px-3 py-2 text-[13px] leading-snug font-extrabold text-pink-600 shadow-[0_3px_12px_rgba(244,114,182,0.25)] ring-1 ring-pink-100">
               <p>「{result.voice}」</p>
               <figcaption className="mt-0.5 text-right text-[10px] text-plum-500">― 30歳の私</figcaption>

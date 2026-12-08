@@ -1,7 +1,11 @@
+import type { Art } from '../domain/art';
 import type { CutIn, CutInKind } from '../domain/effects';
+import { ArtImage } from './ArtImage';
 
 interface Props {
   cutIn: CutIn;
+  /** カットインの画像（なければ文字だけのカットイン） */
+  art: Art;
   /** タップで閉じる（演出スキップ） */
   onSkip: () => void;
 }
@@ -14,7 +18,7 @@ const BAND: Record<CutInKind, string> = {
 };
 
 /** 画面中央のカットイン：白いフラッシュ → 集中線 → 斜めの帯とキメ台詞（約 1.2 秒） */
-export function CutInOverlay({ cutIn, onSkip }: Props) {
+export function CutInOverlay({ cutIn, art, onSkip }: Props) {
   return (
     <button
       type="button"
@@ -27,6 +31,12 @@ export function CutInOverlay({ cutIn, onSkip }: Props) {
       <span aria-hidden="true" className="absolute inset-0 bg-plum-900/35" />
       <span aria-hidden="true" className="cutin-lines absolute -inset-1/2 animate-cutin-lines motion-reduce:animate-none" />
       <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
+      <ArtImage
+        art={art}
+        decorative
+        imageClassName="absolute inset-x-0 bottom-[46%] mx-auto h-[42vh] max-h-96 w-auto animate-cutin-chara object-contain drop-shadow-[0_0_20px_rgba(255,255,255,0.8)] motion-reduce:animate-none"
+        emojiClassName={null}
+      />
       <span
         aria-hidden="true"
         className={`absolute top-1/2 -right-[10%] -left-[10%] animate-cutin-band py-9 shadow-[0_0_40px_rgba(255,255,255,0.85)] motion-reduce:animate-none ${BAND[cutIn.kind]}`}

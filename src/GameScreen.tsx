@@ -3,6 +3,7 @@ import { revealDelay, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AudioToggle } from './components/AudioToggle';
+import { charaArt, cutInArt, NO_ART, resultArt, type ArtCatalog } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
@@ -66,6 +67,8 @@ interface Props {
   effectRng?: Rng;
   /** 結果のシェア（𝕏・共有シート・コピー）。省略時は何もしない（本番はブラウザ版） */
   sharer?: Sharer;
+  /** 女の子のイラスト（src/assets/art/ に置かれた画像）。省略時は画像なし（絵文字） */
+  art?: ArtCatalog;
 }
 
 /** 「コピーしました！」を出している長さ（ミリ秒） */
@@ -239,6 +242,7 @@ export function GameScreen({
   animation = 'full',
   effectRng = Math.random,
   sharer = noopSharer,
+  art = NO_ART,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
   const [game, setGame] = useState<GameState | null>(null);
@@ -733,6 +737,11 @@ export function GameScreen({
   const missionState = show !== null && !show.missionSettled ? show.before : current;
   const activeMission = missionState.mission;
   const stage = show ? show.stage : lifeStageIdOf(current.turn);
+  // 年齢の帯の立ち絵：光のカーテンで新しいステージに切り替わるまでは、前の年代のまま（ネタばらししない）
+  const charaTurn =
+    show && animation === 'full' && show.curtain !== null && show.stage !== show.curtain && !show.auraVisible
+      ? show.before.turn
+      : current.turn;
   const lastSpin = current.lastSpin;
 
   return (
@@ -757,11 +766,16 @@ export function GameScreen({
               categories={categories}
               gains={lastSpin.gains}
               finish={developFinish(show.develop, lastSpin.gains, lastSpin.missionResult, lastSpin.bonus)}
+              art={cutInArt(art, show.develop === 'premium' ? 'premium' : 'jackpot')}
               onSkip={skipShow}
             />
           )}
-          {show?.curtain && show.curtainVisible && <CurtainTransition stage={show.curtain} onSkip={skipShow} />}
-          {show?.cutIn && show.cutInVisible && <CutInOverlay cutIn={show.cutIn} onSkip={skipShow} />}
+          {show?.curtain && show.curtainVisible && (
+            <CurtainTransition stage={show.curtain} art={charaArt(art, current.turn)} onSkip={skipShow} />
+          )}
+          {show?.cutIn && show.cutInVisible && (
+            <CutInOverlay cutIn={show.cutIn} art={cutInArt(art, show.cutIn.kind === 'goal' ? 'goal' : 'jackpot')} onSkip={skipShow} />
+          )}
           {show?.mission && show.missionVisible && (
             <MissionBanner
               result={show.mission.result}
@@ -773,7 +787,7 @@ export function GameScreen({
         </>
       }
     >
-      <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} />
+      <PeriodHeader turn={current.turn} cycle={current.cycle} flash={show?.barFlash ?? false} art={charaArt(art, charaTurn)} />
       <StageLabel stage={stage} />
 
       {phase.notice && (
@@ -827,6 +841,7 @@ export function GameScreen({
           onShareX={() => shareOnX(resultText)}
           onShareOther={() => void shareOrCopy(resultText)}
           copyStatus={copyStatus}
+          art={resultArt(art, result.stars)}
         />
       ) : (
         <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />

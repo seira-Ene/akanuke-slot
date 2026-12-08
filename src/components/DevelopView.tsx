@@ -1,4 +1,6 @@
+import type { Art } from '../domain/art';
 import { DEVELOP_TITLES, type DevelopKind } from '../domain/stage';
+import { ArtImage } from './ArtImage';
 import type { Category, Rarity, SpinGains } from '../domain/types';
 
 /** ビューの段階。open：暗転とフラッシュ／tease：見出しの煽り／reveal：6 マスが「ドン！」／finish：決めの文字 */
@@ -11,6 +13,8 @@ interface Props {
   gains: SpinGains;
   /** 決めの文字（確定!!／虹×3!!／達成!! など） */
   finish: string;
+  /** 煽りに出す女の子のカットイン画像（なければ 👩） */
+  art: Art;
   /** タップで残りの演出を飛ばす */
   onSkip: () => void;
 }
@@ -35,7 +39,7 @@ const RARITY_LABEL: Record<Rarity, string> = { normal: 'ノーマル', gold: '�
  * 全画面の発展ビュー（激アツ発展・確定ステージ・ミッション決着）。
  * 見出しと女の子の煽り → 6 マスの結果が「ドン！」と同時に出る → 決めの文字。タップで残りを飛ばす
  */
-export function DevelopView({ kind, phase, categories, gains, finish, onSkip }: Props) {
+export function DevelopView({ kind, phase, categories, gains, finish, art, onSkip }: Props) {
   const revealed = phase === 'reveal' || phase === 'finish';
   return (
     <button
@@ -55,8 +59,15 @@ export function DevelopView({ kind, phase, categories, gains, finish, onSkip }: 
       <span className="relative animate-pop text-[30px] leading-tight font-extrabold tracking-wider text-white [text-shadow:0_3px_0_#be185d,0_0_18px_rgba(255,255,255,0.9)] motion-reduce:animate-none">
         {DEVELOP_TITLES[kind]}
       </span>
-      <span aria-hidden="true" className={`relative text-7xl ${phase === 'tease' ? 'animate-sparkle' : ''} motion-reduce:animate-none`}>
-        👩
+      <span
+        className={`relative flex h-40 items-end justify-center ${phase === 'tease' ? 'animate-sparkle' : ''} motion-reduce:animate-none`}
+      >
+        <ArtImage
+          art={art}
+          decorative
+          imageClassName="h-40 w-auto animate-cutin-chara object-contain drop-shadow-[0_0_18px_rgba(255,255,255,0.75)] motion-reduce:animate-none"
+          emojiClassName="text-7xl"
+        />
       </span>
 
       <ul aria-label="この回の結果" className="relative grid w-full max-w-sm grid-cols-3 gap-2">

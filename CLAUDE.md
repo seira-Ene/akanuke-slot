@@ -42,6 +42,7 @@
 - 第 7 週（変更計画書: [docs/plans/week07-stage-art-album.md](docs/plans/week07-stage-art-album.md)）：ステージ移行と発展ビュー、立ち絵・カットイン画像（フォールバックつき）、成長アルバム、41 億人ランキングを 4 ステップで入れる。
   - ステップ 1 は実装・公開済み：同世代の順位を「41 億人中」にした（モデルと★のしきい値を合わせ直し。DB の変更はなし）。
   - ステップ 2 も実装済み：画面全体のステージ（年代 6 つ＋チャンス。背景とステージ名の札）、チャンスゾーンのシャッター、節目（6・12・16・18・22 歳）の光のカーテン、全画面の発展ビュー（確定ステージ ＞ 激アツ発展（×3）＞ ミッション決着。6 マスが「ドン！」と同時に止まる）。DB の変更はなし。
+  - ステップ 3 も実装済み：女の子のイラストの組み込み。`src/assets/art/` に決まった名前の画像（立ち絵 6・カットイン・★5 のリザルト・任意 2）を置くと、年齢の帯の横・光のカーテン・カットイン・発展ビュー・30 歳のリザルトに出る。ない画像・壊れた画像は絵文字。仕様は `src/assets/art/README.md`。DB の変更はなし。
 
 マイグレーションは `20261223000000_chance_and_mission.sql` まで Supabase で実行済み。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
@@ -76,6 +77,7 @@ src/
     stage.ts     画面のステージ（stageOf・年代のステージ）、光のカーテンを出す回（curtainOf）、発展ビューの種類（developOf：PREMIUM ＞ ×3 ＞ ミッションの成否）と決めの文字
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（最終称号 5 段階・★・振り返りのメッセージ・背景・決め台詞。resultOf）
+    art.ts       イラストのファイル名（ART_KEYS）、年代 → 立ち絵、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからカタログ（catalogFromFiles）
     share.ts     シェアの文面（resultShareText / luckyShareText）と 𝕏 の投稿画面の URL（tweetUrlOf）
     ranking.ts   同世代 41 億人中の順位（正規分布モデル。上側確率は erfc の近似で、1 位の近くでも精度が落ちない）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
@@ -95,10 +97,12 @@ src/
     bgm.ts          ループ BGM の楽譜（Note[] を返す純粋関数。音量は効果音より小さく）
     soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版（効果音の間は BGM を下げる）、テスト用の無音版
     soundSetting.ts 効果音・BGM の ON / OFF の保存（localStorage）
+  art/         artCatalog.ts：src/assets/art/ の画像を import.meta.glob で集める（ない画像を取りにいく通信は起きない）
+  assets/art/  利用者のイラストの置き場所（README.md に名前・縦横比・大きさ）。表にない名前のファイルがあると artCatalog.test.ts が失敗する
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・光のカーテンの時刻も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・カーテン）・DevelopView は演出用
-  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer を props で受け取る
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・カーテン）・DevelopView は演出用。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に）
+  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
   migrations/  スキーマ変更 SQL（追記のみ。適用済みのファイルは書き換えない）

@@ -5,6 +5,7 @@ import type { SoundPlayer } from './audio/soundPlayer';
 import { BGM_SETTING_KEY, SOUND_SETTING_KEY } from './audio/soundSetting';
 import { createLocalBackend, type Backend } from './data/backend';
 import { createLocalGameRepository, LOCAL_GAME_KEY, type KeyValueStorage } from './data/gameRepository';
+import { ART_KEYS, type ArtCatalog } from './domain/art';
 import { peerRank } from './domain/ranking';
 import { VOICE_LINES } from './domain/result';
 import type { Sharer } from './share/sharer';
@@ -80,6 +81,7 @@ async function setup(
     animation?: AnimationMode;
     effectRng?: Rng;
     sharer?: Sharer;
+    art?: ArtCatalog;
   } = {},
 ) {
   const user = userEvent.setup();
@@ -1382,5 +1384,104 @@ describe('BGM', () => {
     expect(calls).toContain('startBgm');
     expect(calls.at(-1)).toBe('startBgm');
     expect(storage.data.get(BGM_SETTING_KEY)).toBe('on');
+  });
+});
+
+/** 10 枚すべての画像がある（URL は仮） */
+const ALL_ART: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/art/${k}.webp`]));
+
+describe('女の子のイラスト（画像あり／なし・壊れた画像。第 7 週 ステップ 3 の受入基準）', () => {
+  const chara = () => screen.getByTestId('period-chara');
+
+  it('画像がないときは、年齢の帯の横に年代の絵文字（読み上げは「0〜5歳のわたし」）', async () => {
+    await setup();
+    expect(within(chara()).getByRole('img', { name: '0〜5歳のわたし' })).toHaveTextContent('👶');
+    expect(screen.queryByTestId('art-image')).not.toBeInTheDocument();
+  });
+
+  it('画像があれば年代の立ち絵を出し、6 歳で小学生の立ち絵に変わる', async () => {
+    const { user } = await setup(fakeSupabase(), { art: ALL_ART, rng: () => 0.3 });
+    const img = () => within(chara()).getByRole('img');
+    expect(img()).toHaveAttribute('src', '/art/chara-1-baby.webp');
+    expect(img()).toHaveAccessibleName('0〜5歳のわたし');
+    await spinTimes(user, 3);
+    expect(img()).toHaveAttribute('src', '/art/chara-2-elementary.webp');
+    expect(img()).toHaveAccessibleName('6〜11歳のわたし');
+  });
+
+  it('読み込めない画像（壊れたファイルなど）は、その場で絵文字に切り替わる', async () => {
+    await setup(fakeSupabase(), { art: ALL_ART });
+    fireEvent.error(within(chara()).getByTestId('art-image'));
+    expect(within(chara()).queryByTestId('art-image')).not.toBeInTheDocument();
+    expect(within(chara()).getByRole('img', { name: '0〜5歳のわたし' })).toHaveTextContent('👶');
+  });
+
+  it('カットインには大当たりの画像が横から入る（画像がなければ文字だけのカットイン）', async () => {
+    const withArt = await setup(fakeSupabase(), { art: ALL_ART });
+    await withArt.user.click(spinButton());
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
+    withArt.unmount();
+
+    const without = await setup();
+    await without.user.click(spinButton());
+    expect(within(screen.getByTestId('cut-in')).queryByTestId('art-image')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('cut-in')).queryByTestId('art-emoji')).not.toBeInTheDocument();
+  });
+
+  it('30 歳のリザルト：★5 は最高ランクのイラスト、★1〜4 は社会人の立ち絵', async () => {
+    const { user } = await setup(fakeSupabase(), { art: ALL_ART });
+    await spinTimes(user, 15);
+    const stars = screen.getByTestId('stars').getAttribute('aria-label');
+    const img = within(screen.getByTestId('voice')).getByTestId('art-image');
+    expect(img).toHaveAttribute('data-art', stars === '評価 ★5' ? 'result-best' : 'chara-6-adult');
+    expect(img).toHaveAccessibleName(stars === '評価 ★5' ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
+  }, 30_000);
+});
+
+describe('女の子のイラスト（full：発展ビューと光のカーテン）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function setupFull(effect: EffectRolls) {
+    render(
+      <GameScreen
+        backend={fakeSupabase()}
+        fallback={createLocalBackend(memoryStorage())}
+        rng={zero}
+        animation="full"
+        effectRng={effectRngOf(effect)}
+        art={ALL_ART}
+      />,
+    );
+    await screen.findByRole('list', { name: 'ステータス' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+  }
+  async function click(el: HTMLElement) {
+    fireEvent.click(el);
+    await act(async () => {});
+  }
+  const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  it('激アツ発展のビューの煽りに、大当たりの画像が出る', async () => {
+    await setupFull({ pseudo: 0.5 });
+    await click(spinButton());
+    advance(1860);
+    expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
+  });
+
+  it('光のカーテンに新しい年代の立ち絵が大きく出る。年齢の帯の立ち絵は、ステージが切り替わるまで前の年代のまま', async () => {
+    await setupFull({});
+    for (let i = 0; i < 2; i++) {
+      await click(spinButton());
+      advance(6000);
+    }
+    await click(spinButton());
+    const headerChara = () => within(screen.getByTestId('period-chara')).getByTestId('art-image');
+    advance(2900); // 光のカーテン
+    expect(within(screen.getByTestId('curtain')).getByRole('img')).toHaveAccessibleName('6〜11歳のわたし');
+    expect(headerChara()).toHaveAttribute('data-art', 'chara-1-baby');
+    advance(500); // ステージが切り替わる
+    expect(headerChara()).toHaveAttribute('data-art', 'chara-2-elementary');
   });
 });
