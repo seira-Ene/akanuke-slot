@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { SAMPLE_CATEGORIES } from '../data/sampleData';
+import { peerDistribution } from './ranking';
+import { RESULT_TIERS, resultOf } from './result';
+import { mapStatIds, type GameState, type Stats } from './types';
+
+const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: GameState['weak'] = 'hair'): GameState => ({
+  cycle: 0,
+  turn: 15,
+  stats,
+  strong,
+  weak,
+  lastSpin: { turn: 14, gains: mapStatIds(() => ({ delta: 15, rarity: 'normal' as const })) },
+});
+
+/** 30 歳の同世代の平均（総合値）に近い 6 ステータス */
+const { mean, sd } = peerDistribution(15);
+const even = (total: number) => mapStatIds(() => Math.round(total / 6));
+
+describe('resultOf（最終称号）', () => {
+  it.each([
+    [mean + sd * 3.5, 5, '世紀の垢抜け女神'],
+    [mean + sd * 1.8, 4, '洗練された大人のヒロイン'],
+    [mean + sd * 1.1, 3, 'みんなの憧れお姉さん'],
+    [mean + sd * 0.6, 2, '自分らしさ輝くおしゃれさん'],
+    [mean - sd * 1, 1, 'これから咲くつぼみ美人'],
+  ])('総合値 %d → ★%i「%s」', (total, stars, title) => {
+    const r = resultOf(atGoal(even(total)), SAMPLE_CATEGORIES);
+    expect(r.stars).toBe(stars);
+    expect(r.title).toBe(title);
+  });
+
+  it('称号は 5 段階すべて別で、順位の上限は上から順に大きくなる', () => {
+    expect(new Set(RESULT_TIERS.map((t) => t.title)).size).toBe(5);
+    for (let i = 1; i < RESULT_TIERS.length; i++) {
+      expect(RESULT_TIERS[i]?.maxPeerRank).toBeGreaterThan(RESULT_TIERS[i - 1]?.maxPeerRank ?? Infinity);
+    }
+  });
+
+  it('S が 3 個以上なら、順位が低くても ★4 以上に引き上げる', () => {
+    const stats = { ...even(mean - sd * 2), skincare: 400, hair: 400, makeup: 400 };
+    expect(resultOf(atGoal({ ...stats, fashion: 0, body: 0, lifestyle: 0 }), SAMPLE_CATEGORIES).stars).toBe(4);
+  });
+});
+
+describe('resultOf（30 年の振り返り）', () => {
+  it('得意がいちばん伸びたとき・苦手を B 以上まで克服したとき', () => {
+    const r = resultOf(atGoal({ ...even(1800), skincare: 450, hair: 240 }), SAMPLE_CATEGORIES);
+    expect(r.top).toEqual({ statId: 'skincare', rank: 'S' });
+    expect(r.message).toEqual([
+      '0歳で生まれてから30年。',
+      '得意のスキンケアをとことん磨き上げ、Sランクまで輝かせた。',
+      '苦手だったヘアもBランクまで克服！',
+      `同世代10,000人中${r.peerRank.toLocaleString('ja-JP')}位、あなただけの垢抜け人生でした。`,
+    ]);
+  });
+
+  it('得意以外がいちばん伸びたとき・苦手が B 未満のとき', () => {
+    const r = resultOf(atGoal({ ...even(1800), body: 460, hair: 150 }, 'makeup', 'hair'), SAMPLE_CATEGORIES);
+    expect(r.message[1]).toBe('得意のメイクを武器に、いちばん輝いたのはボディ（Sランク）。');
+    expect(r.message[2]).toBe('苦手だったヘアも、少しずつ自分のものにしてきた。');
+    expect(r.countS).toBe(1);
+  });
+});

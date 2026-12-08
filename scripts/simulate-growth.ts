@@ -28,3 +28,9 @@ console.log(`A以上の数の分布: ${[0, 1, 2, 3, 4, 5, 6].map((n) => `${n}個
 const rankUps = runs.flatMap((r) => r.rankUpsBySpin);
 console.log(`ランクアップのあるスピンの割合: ${((rankUps.filter((n) => n > 0).length / rankUps.length) * 100).toFixed(1)}%`);
 console.log(`全部 S でゴールした人: ${runs.filter((r) => r.countAtLeast('S') === 6).length} 人`);
+const cutInCounts = runs.map((r) => r.cutIns.filter((k) => k !== null && k !== 'goal').length);
+console.log(`カットイン（ゴール以外）の回数/周: 中央値 ${median(cutInCounts)} / 上位10% ${quantile(cutInCounts, 0.9)} / 0回の人 ${cutInCounts.filter((n) => n === 0).length} 人`);
+for (const kind of ['rankS', 'rainbow', 'bigGain'] as const) {
+  console.log(`  ${kind}: 1周あたり平均 ${(runs.reduce((n, r) => n + r.cutIns.filter((k) => k === kind).length, 0) / players).toFixed(2)} 回`);
+}
+console.log(`★の分布: ${[5, 4, 3, 2, 1].map((s) => `★${s} ${runs.filter((r) => r.stars === s).length}`).join(' / ')}（中央値 ★${median(runs.map((r) => r.stars ?? 0))}）`);

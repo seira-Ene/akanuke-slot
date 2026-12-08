@@ -10,7 +10,8 @@ export interface Note {
   readonly freq: number;
   /** 長さ（秒） */
   readonly dur: number;
-  readonly type: OscillatorType;
+  /** 音色。noise は爆発音などのためのノイズ（freq はローパスフィルターの周波数） */
+  readonly type: OscillatorType | 'noise';
   /** 音量（0〜1） */
   readonly gain: number;
   /** 指定すると、dur の間にこの周波数まで滑らせる */
@@ -91,6 +92,18 @@ export function revealNotes(rarities: readonly Rarity[], rankUp: boolean, delay:
   const stops = rarities.flatMap((r, i) => stopNotes(r, i, stopTime(i, delay)));
   if (!rankUp) return stops;
   return [...stops, ...fanfareNotes(stopTime(rarities.length - 1, delay) + 0.3)];
+}
+
+/** カットインの音：ノイズの爆発音（ドーン）と、キラキラ上がるチャイム、最後に鐘の和音 */
+export function cutInNotes(): Note[] {
+  const c6 = 1046.5;
+  return [
+    { at: 0, freq: 4000, dur: 0.7, type: 'noise', gain: 0.09, slideTo: 150 },
+    { at: 0, freq: 120, dur: 0.5, type: 'sine', gain: 0.09, slideTo: 38 },
+    ...[0, 4, 7, 12, 16, 19].map((n, k): Note => ({ at: 0.12 + k * 0.05, freq: semitone(c6, n), dur: 0.16, type: 'triangle', gain: 0.05 })),
+    ...[0, 4, 7].map((n): Note => ({ at: 0.5, freq: semitone(c6, n), dur: 0.8, type: 'sine', gain: 0.045 })),
+    { at: 0.5, freq: semitone(c6, 24), dur: 0.6, type: 'sine', gain: 0.03 },
+  ];
 }
 
 /** 効果音を ON にしたときの確認音 */

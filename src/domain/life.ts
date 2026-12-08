@@ -58,3 +58,27 @@ export function toPeriod(turn: number): Period {
     progress: Math.min(1, turn / GOAL_TURN),
   };
 }
+
+/** デビューイベント（新しいライフステージに入ったときのお祝い）。文章はオリジナル */
+export const DEBUTS: Readonly<Record<Exclude<LifeStageName, '乳幼児'>, { title: string; message: string }>> = {
+  小学生: { title: '🎒 小学校デビュー！', message: 'ピカピカのランドセル姿で、入学式の主役になった！' },
+  中学生: { title: '📚 中学デビュー大成功！', message: '制服姿が大人っぽいと、先輩たちの間でも評判に！' },
+  高校生: { title: '🏫 高校デビュー大成功！', message: '入学初日から、クラスの注目の的になった！' },
+  大学生: { title: '🎓 大学デビュー＆成人！', message: '成人式で一番の注目を集めた！' },
+  社会人: { title: '💼 社会人デビュー！', message: 'スーツ姿も洗練されて、職場でも一目置かれる存在に！' },
+};
+
+export interface Debut {
+  readonly stage: Exclude<LifeStageName, '乳幼児'>;
+  readonly title: string;
+  readonly message: string;
+}
+
+/** スピンの前後（turn）で新しいライフステージに入ったら、そのデビューイベント。30 歳のゴールでは出さない */
+export function debutOf(beforeTurn: number, afterTurn: number): Debut | null {
+  if (afterTurn >= GOAL_TURN) return null;
+  const before = lifeStageOf(ageOf(beforeTurn)).name;
+  const after = lifeStageOf(ageOf(afterTurn)).name;
+  if (before === after || after === '乳幼児') return null;
+  return { stage: after, ...DEBUTS[after] };
+}

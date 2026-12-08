@@ -1,7 +1,9 @@
+import { cutInKindOf, type CutInKind } from './effects';
 import { GOAL_TURN } from './life';
 import { newGame, spin, totalOf } from './game';
 import { RANK_MIN, toRank, type Rank } from './rank';
 import { peerRank } from './ranking';
+import { resultOf } from './result';
 import { STAT_IDS, type GameState, type Rng } from './types';
 
 /** バランス確認用のシミュレーション（npm run sim と balance.test.ts で使う）。0 歳から 30 歳まで回し続ける */
@@ -16,6 +18,10 @@ export interface SimulationResult {
   readonly peerRanksBySpin: readonly number[];
   /** 各スピンでランクが上がったステータスの数 */
   readonly rankUpsBySpin: readonly number[];
+  /** 各スピンのカットイン（なしは null） */
+  readonly cutIns: readonly (CutInKind | null)[];
+  /** 30 歳のリザルトの★（ゴールまで回したときだけ） */
+  readonly stars: number | null;
 }
 
 export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationResult {
@@ -23,9 +29,11 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
   const totalsBySpin: number[] = [];
   const peerRanksBySpin: number[] = [];
   const rankUpsBySpin: number[] = [];
+  const cutIns: (CutInKind | null)[] = [];
   for (let i = 0; i < turns; i++) {
     const before = state;
     state = spin(state, rng);
+    cutIns.push(cutInKindOf(before, state)?.kind ?? null);
     rankUpsBySpin.push(STAT_IDS.filter((id) => toRank(state.stats[id]) !== toRank(before.stats[id])).length);
     const total = totalOf(state.stats);
     totalsBySpin.push(total);
@@ -41,6 +49,8 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
     totalsBySpin,
     peerRanksBySpin,
     rankUpsBySpin,
+    cutIns,
+    stars: final.turn >= GOAL_TURN ? resultOf(final, []).stars : null,
   };
 }
 

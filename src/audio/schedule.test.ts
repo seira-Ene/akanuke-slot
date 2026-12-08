@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rarity } from '../domain/types';
 import {
+  cutInNotes,
   fanfareNotes,
   revealDelay,
   revealNotes,
@@ -73,6 +74,7 @@ describe('音の安全性', () => {
     ['停止（レインボー）', stopNotes('rainbow', 5, 0)],
     ['ファンファーレ', fanfareNotes(0)],
     ['ON', toggleOnNotes()],
+    ['カットイン', cutInNotes()],
   ])('%s：周波数は可聴域、長さは正、音量は小さめ（耳にやさしい）', (_label, notes) => {
     for (const n of notes) {
       expect(n.freq).toBeGreaterThanOrEqual(20);
@@ -82,5 +84,17 @@ describe('音の安全性', () => {
       expect(n.gain).toBeGreaterThan(0);
       expect(n.gain).toBeLessThanOrEqual(0.1);
     }
+  });
+});
+
+describe('カットインの音', () => {
+  it('はじめにノイズの爆発音（高い音から低く下がる）、続いて音程が上がるチャイム、最後に鐘の和音', () => {
+    const notes = cutInNotes();
+    const boom = notes.find((n) => n.type === 'noise');
+    expect(boom?.at).toBe(0);
+    expect(boom?.slideTo).toBeLessThan(boom?.freq ?? 0);
+    const chime = notes.filter((n) => n.type === 'triangle').map((n) => n.freq);
+    expect(chime).toEqual([...chime].sort((a, b) => a - b));
+    expect(Math.max(...notes.map((n) => n.at + n.dur))).toBeLessThanOrEqual(1.4);
   });
 });

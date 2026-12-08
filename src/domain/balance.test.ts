@@ -59,4 +59,18 @@ describe('バランス（1 回で 2 歳、15 回で 30 歳ゴール）', () => {
       expect(atMilestones[i]).toBeLessThan(atMilestones[i - 1] ?? Infinity);
     }
   });
+
+  it('カットイン（ゴール以外）は 1 周で中央値 1〜4 回（多すぎず、少なすぎない）', () => {
+    const counts = runs.map((r) => r.cutIns.filter((k) => k !== null && k !== 'goal').length);
+    const m = median(counts);
+    expect(m).toBeGreaterThanOrEqual(1);
+    expect(m).toBeLessThanOrEqual(4);
+  });
+
+  it('最終称号の★は中央値で ★3、★5 は 1〜10% のごほうび', () => {
+    expect(median(runs.map((r) => r.stars ?? 0))).toBe(3);
+    const top = runs.filter((r) => r.stars === 5).length / PLAYERS;
+    expect(top).toBeGreaterThanOrEqual(0.01);
+    expect(top).toBeLessThanOrEqual(0.1);
+  });
 });

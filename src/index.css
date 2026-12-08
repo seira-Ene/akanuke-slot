@@ -5,6 +5,24 @@
   --color-plum-500: #8a6a7a;
   --color-plum-900: #4a2f3d;
   --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  /* リールの数字が回る */
+  --animate-reel: reel 0.14s linear infinite;
+  /* ゴールドのマスの輝き */
+  --animate-glow-gold: glow-gold 1.4s ease-in-out infinite;
+  /* レインボーのマスの七色の枠 */
+  --animate-rainbow: rainbow 1.8s linear infinite;
+  /* 画面の軽いシェイク */
+  --animate-shake: shake 0.45s ease-in-out both;
+  /* ランクアップの跳ねる文字とバッジ */
+  --animate-rank-up: rank-up 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  --animate-sparkle: sparkle 1.2s ease-in-out infinite;
+  /* カットイン（全体で約 1.2 秒） */
+  --animate-cutin-band: cutin-band 1.2s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-cutin-lines: cutin-lines 1.2s ease-out both;
+  --animate-cutin-flash: cutin-flash 0.35s ease-out both;
+  --animate-cutin-text: cutin-text 1.2s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  /* デビューで進行バーが光る */
+  --animate-milestone: milestone 0.8s ease-in-out 3;
 
   @keyframes pop {
     from {
@@ -16,6 +34,161 @@
       transform: scale(1);
     }
   }
+  @keyframes reel {
+    0% {
+      transform: translateY(-45%);
+      opacity: 0.4;
+    }
+    50% {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(45%);
+      opacity: 0.4;
+    }
+  }
+  @keyframes glow-gold {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 2px #fcd34d,
+        0 0 10px 2px rgba(251, 191, 36, 0.45);
+    }
+    50% {
+      box-shadow:
+        0 0 0 2px #fbbf24,
+        0 0 22px 6px rgba(251, 191, 36, 0.8);
+    }
+  }
+  @keyframes rainbow {
+    to {
+      filter: hue-rotate(360deg);
+    }
+  }
+  @keyframes shake {
+    0%,
+    100% {
+      transform: translate(0, 0);
+    }
+    20% {
+      transform: translate(-6px, 2px);
+    }
+    40% {
+      transform: translate(5px, -3px);
+    }
+    60% {
+      transform: translate(-4px, 2px);
+    }
+    80% {
+      transform: translate(3px, -1px);
+    }
+  }
+  @keyframes rank-up {
+    0% {
+      transform: scale(0.4) translateY(8px);
+    }
+    45% {
+      transform: scale(1.55) translateY(-10px);
+    }
+    70% {
+      transform: scale(0.9) translateY(0);
+    }
+    100% {
+      transform: scale(1) translateY(0);
+    }
+  }
+  @keyframes sparkle {
+    0%,
+    100% {
+      transform: scale(1) rotate(-6deg);
+      filter: brightness(1);
+    }
+    50% {
+      transform: scale(1.12) rotate(4deg);
+      filter: brightness(1.25);
+    }
+  }
+  @keyframes cutin-band {
+    0% {
+      transform: translate(-120%, -50%) rotate(-8deg) skewX(-12deg);
+    }
+    18% {
+      transform: translate(0, -50%) rotate(-8deg) skewX(-12deg);
+    }
+    82% {
+      transform: translate(0, -50%) rotate(-8deg) skewX(-12deg);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(120%, -50%) rotate(-8deg) skewX(-12deg);
+      opacity: 0;
+    }
+  }
+  @keyframes cutin-lines {
+    0% {
+      opacity: 0;
+      transform: scale(1.4) rotate(0deg);
+    }
+    15% {
+      opacity: 1;
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1) rotate(12deg);
+    }
+  }
+  @keyframes cutin-flash {
+    from {
+      opacity: 0.95;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes cutin-text {
+    0%,
+    12% {
+      transform: scale(2.2);
+      opacity: 0;
+    }
+    28% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    85% {
+      transform: scale(1.05);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1.1);
+      opacity: 0;
+    }
+  }
+  @keyframes milestone {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(244, 114, 182, 0);
+    }
+    50% {
+      box-shadow:
+        0 0 0 3px rgba(244, 114, 182, 0.5),
+        0 0 18px 4px rgba(167, 139, 250, 0.7);
+    }
+  }
+}
+
+/* 紙吹雪が落ちる（距離と回転は 1 枚ごとに --drift・--rot で渡すので、@theme の外に置く） */
+@keyframes confetti-fall {
+  from {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(var(--drift, 0px), 108vh, 0) rotate(var(--rot, 360deg));
+  }
 }
 
 body {
@@ -25,4 +198,41 @@ body {
     radial-gradient(circle at 100% 35%, #eee0ff 0, transparent 45%),
     linear-gradient(#fff6fa, #f5edff);
   background-attachment: fixed;
+}
+
+/* レインボーのマスの枠（マスの後ろに置き、七色を回す） */
+.rainbow-ring {
+  background: conic-gradient(#ff6b9a, #ffb800, #4ade80, #38bdf8, #a78bfa, #ff6b9a);
+}
+
+/* カットインの集中線（中央は空ける） */
+.cutin-lines {
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.9) 0deg 1.4deg, transparent 1.4deg 9deg);
+  mask-image: radial-gradient(circle, transparent 18%, black 58%);
+}
+
+/* 紙吹雪の 1 枚（位置・速さ・色は style で渡す） */
+.confetti-piece {
+  position: absolute;
+  top: 0;
+  border-radius: 2px;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.3, 0.6, 0.6, 1);
+  animation-fill-mode: both;
+}
+
+/* 金枠のリザルトカード */
+.gold-frame {
+  background: linear-gradient(135deg, #fde68a, #c9921c 25%, #fff3c4 50%, #b7801a 75%, #fde68a);
+}
+.gold-text {
+  background: linear-gradient(180deg, #f5c542, #b7801a);
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti-piece {
+    display: none;
+  }
 }

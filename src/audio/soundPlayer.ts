@@ -1,6 +1,6 @@
 import type { Rarity } from '../domain/types';
 import { BGM_LOOP_DURATION, bgmLoopNotes } from './bgm';
-import { revealDelay, revealNotes, spinStartNotes, toggleOnNotes, type Note } from './schedule';
+import { cutInNotes, revealDelay, revealNotes, spinStartNotes, toggleOnNotes, type Note } from './schedule';
 
 /** 画面から効果音・BGM を鳴らす窓口。テストでは呼ばれた内容を記録する偽物に差し替える */
 export interface SoundPlayer {
@@ -10,6 +10,8 @@ export interface SoundPlayer {
   startSpin(): void;
   /** 結果を出すとき：6 マスの停止音（表示順のレアリティ）と、ランクアップならファンファーレ */
   revealSpin(rarities: readonly Rarity[], rankUp: boolean): void;
+  /** カットインが出たとき：爆発音とチャイム */
+  cutIn(): void;
   /** 効果音を ON にしたとき */
   toggledOn(): void;
   /** BGM を流し始める（流れていれば何もしない）。unlock のあとに呼ぶ */
@@ -22,6 +24,7 @@ export const silentSoundPlayer: SoundPlayer = {
   unlock() {},
   startSpin() {},
   revealSpin() {},
+  cutIn() {},
   toggledOn() {},
   startBgm() {},
   stopBgm() {},
@@ -40,6 +43,7 @@ export function createWebAudioPlayer(): SoundPlayer {
   let master: GainNode | null = null;
   let bgmBus: GainNode | null = null;
   let spinStartedAt = -Infinity;
+  let noiseBuffer: AudioBuffer | null = null;
 
   let bgmPlaying = false;
   let bgmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,8 +75,27 @@ export function createWebAudioPlayer(): SoundPlayer {
     for (const n of notes) {
       const start = t0 + n.at;
       const end = start + n.dur;
-      const osc = ctx.createOscillator();
       const env = ctx.createGain();
+      if (n.type === 'noise') {
+        // ノイズをローパスフィルターに通し、周波数を下げていく（ドーン）
+        noiseBuffer ??= makeNoise(ctx);
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(n.freq, start);
+        if (n.slideTo !== undefined) filter.frequency.exponentialRampToValueAtTime(n.slideTo, end);
+        env.gain.setValueAtTime(0.0001, start);
+        env.gain.exponentialRampToValueAtTime(n.gain, start + 0.01);
+        env.gain.exponentialRampToValueAtTime(0.0001, end);
+        src.connect(filter);
+        filter.connect(env);
+        env.connect(dest);
+        src.start(start);
+        src.stop(end + 0.02);
+        continue;
+      }
+      const osc = ctx.createOscillator();
       osc.type = n.type;
       osc.frequency.setValueAtTime(n.freq, start);
       if (n.slideTo !== undefined) osc.frequency.exponentialRampToValueAtTime(n.slideTo, end);
@@ -132,6 +155,11 @@ export function createWebAudioPlayer(): SoundPlayer {
       duck(rankUp ? 2.2 : 1.2);
       playSe(revealNotes(rarities, rankUp, revealDelay(ctx.currentTime - spinStartedAt)));
     },
+    cutIn() {
+      if (ctx === null) return;
+      duck(1.8);
+      playSe(cutInNotes());
+    },
     toggledOn() {
       playSe(toggleOnNotes());
     },
@@ -155,4 +183,12 @@ export function createWebAudioPlayer(): SoundPlayer {
       bgmSources.clear();
     },
   };
+}
+
+/** 1 秒ぶんのホワイトノイズ */
+function makeNoise(ctx: AudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buffer;
 }

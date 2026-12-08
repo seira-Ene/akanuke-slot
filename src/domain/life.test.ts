@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOf, GOAL_AGE, GOAL_TURN, lifeStageOf, toPeriod } from './life';
+import { ageOf, debutOf, GOAL_AGE, GOAL_TURN, lifeStageOf, toPeriod } from './life';
 
 describe('年齢の進み方（1 回で 2 歳）', () => {
   it('15 回で 0 歳から 30 歳になる', () => {
@@ -41,5 +41,29 @@ describe('年齢の進み方（1 回で 2 歳）', () => {
 
   it.each([-1, 1.5, Number.NaN])('不正な turn（%s）はエラー', (turn) => {
     expect(() => toPeriod(turn)).toThrow('turn');
+  });
+});
+
+describe('debutOf（デビューイベント）', () => {
+  it.each([
+    [2, 3, '小学生', '🎒 小学校デビュー！'],
+    [5, 6, '中学生', '📚 中学デビュー大成功！'],
+    [7, 8, '高校生', '🏫 高校デビュー大成功！'],
+    [8, 9, '大学生', '🎓 大学デビュー＆成人！'],
+    [10, 11, '社会人', '💼 社会人デビュー！'],
+  ])('turn %i → %i（新しいライフステージ：%s）でデビュー', (before, after, stage, title) => {
+    expect(debutOf(before, after)).toMatchObject({ stage, title });
+  });
+
+  it('同じライフステージの中・0 歳→2 歳・30 歳のゴールではデビューなし', () => {
+    expect(debutOf(0, 1)).toBeNull();
+    expect(debutOf(3, 4)).toBeNull();
+    expect(debutOf(12, 13)).toBeNull();
+    expect(debutOf(14, 15)).toBeNull();
+  });
+
+  it('15 回の人生で、デビューはちょうど 5 回', () => {
+    const debuts = Array.from({ length: 15 }, (_, i) => debutOf(i, i + 1)).filter((d) => d !== null);
+    expect(debuts.map((d) => d.stage)).toEqual(['小学生', '中学生', '高校生', '大学生', '社会人']);
   });
 });

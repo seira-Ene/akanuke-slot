@@ -1,19 +1,26 @@
 import type { Rank } from '../domain/rank';
 import type { Category, Rarity, StatGain } from '../domain/types';
+import { Reel } from './Reel';
 
 export type Affinity = 'strong' | 'weak' | null;
 
+/** マスの表示状態。rolling：リール回転中／stopped：結果を表示中 */
+export type PanelMode = 'rolling' | 'stopped';
+
 interface Props {
   category: Category;
+  /** 0〜5 の並び順（リールの数字をずらすため） */
+  index: number;
   value: number;
   rank: Rank;
   /** 直近のスピンでの成長（まだ回していなければ undefined） */
   gain: StatGain | undefined;
   affinity: Affinity;
-  /** 回した直後なら true（成長値をアニメーション表示する） */
+  mode: PanelMode;
+  /** 回した直後に止まったマスなら true（成長値をポップさせ、ゴールド・レインボーを光らせる） */
   fresh: boolean;
-  /** 回した直後に成長値を出すまでの遅れ（ミリ秒）。停止音のタイミングに合わせる */
-  revealDelayMs: number;
+  /** この回でランクが上がったら true（ランク文字が跳ね、「RANK UP!」のバッジが出る） */
+  rankUp: boolean;
 }
 
 const RANK_STYLE: Record<Rank, string> = {
@@ -36,50 +43,85 @@ const RARITY_STYLE: Record<Rarity, string> = {
 };
 
 /** ステータス 1 マス */
-export function StatPanel({ category, value, rank, gain, affinity, fresh, revealDelayMs }: Props) {
+export function StatPanel({ category, index, value, rank, gain, affinity, mode, fresh, rankUp }: Props) {
+  const rolling = mode === 'rolling';
+  const glow = !rolling && fresh && gain ? gain.rarity : 'normal';
+
   return (
     <li
       aria-label={`${category.name}のステータス`}
-      className="relative flex flex-col items-center rounded-2xl bg-white/90 px-1.5 pt-3.5 pb-2.5 shadow-[0_6px_18px_rgba(181,140,255,0.18)] ring-1 ring-pink-100"
+      data-state={mode}
+      data-rarity={rolling || !gain ? undefined : gain.rarity}
+      data-glow={glow === 'normal' ? undefined : glow}
+      className={`relative rounded-2xl ${glow === 'gold' ? 'animate-glow-gold motion-reduce:animate-none motion-reduce:ring-2 motion-reduce:ring-amber-300' : ''}`}
     >
-      <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-plum-500">
-        <span aria-hidden="true">{category.emoji}</span>
-        <span className="truncate">{category.name}</span>
-      </div>
-
-      {affinity && (
+      {glow === 'rainbow' && (
         <span
-          className={`absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] leading-none font-extrabold text-white ${
-            affinity === 'strong' ? 'bg-pink-500' : 'bg-slate-400'
-          }`}
-        >
-          {affinity === 'strong' ? '得意' : '苦手'}
-        </span>
+          aria-hidden="true"
+          className="rainbow-ring absolute -inset-[3px] animate-rainbow rounded-[19px] shadow-[0_0_18px_4px_rgba(255,140,200,0.55)] blur-[0.5px] motion-reduce:animate-none"
+        />
       )}
+      <div
+        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 shadow-[0_6px_18px_rgba(181,140,255,0.18)] ring-1 ring-pink-100 ${
+          glow === 'gold' ? 'bg-gradient-to-b from-amber-50 to-white' : 'bg-white/95'
+        }`}
+      >
+        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-plum-500">
+          <span aria-hidden="true">{category.emoji}</span>
+          <span className="truncate">{category.name}</span>
+        </div>
 
-      <div className="mt-1 flex items-baseline gap-1.5">
-        <span data-testid="rank" aria-label={`ランク${rank}`} className={`text-3xl leading-none font-extrabold ${RANK_STYLE[rank]}`}>
-          {rank}
-        </span>
-        <span data-testid="value" className="text-lg font-extrabold text-plum-900 tabular-nums">
-          {value}
-        </span>
-      </div>
-
-      <div className="mt-1.5 h-6">
-        {gain && (
+        {affinity && (
           <span
-            key={fresh ? 'fresh' : 'stale'}
-            data-testid="gain"
-            style={fresh ? { animationDelay: `${revealDelayMs}ms` } : undefined}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${RARITY_STYLE[gain.rarity]} ${
-              fresh ? 'animate-pop' : 'opacity-70'
+            className={`absolute -top-2 left-1.5 rounded-full px-2 py-0.5 text-[10px] leading-none font-extrabold text-white ${
+              affinity === 'strong' ? 'bg-pink-500' : 'bg-slate-400'
             }`}
           >
-            +{gain.delta}
-            <span className="text-[9px] tracking-wider">{RARITY_LABEL[gain.rarity]}</span>
+            {affinity === 'strong' ? '得意' : '苦手'}
           </span>
         )}
+
+        {rankUp && (
+          <span
+            data-testid="rank-up"
+            className="absolute -top-2.5 -right-1.5 z-10 animate-sparkle rounded-full bg-gradient-to-r from-amber-300 to-pink-400 px-1.5 py-0.5 text-[9px] leading-none font-extrabold text-white shadow-[0_0_10px_rgba(251,191,36,0.8)] motion-reduce:animate-none"
+          >
+            ✨RANK UP!
+          </span>
+        )}
+
+        <div className="mt-1 flex items-baseline gap-1.5">
+          <span
+            key={rankUp ? `up-${rank}` : rank}
+            data-testid="rank"
+            aria-label={`ランク${rank}`}
+            className={`inline-block text-3xl leading-none font-extrabold ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
+          >
+            {rank}
+          </span>
+          <span data-testid="value" className="text-lg font-extrabold text-plum-900 tabular-nums">
+            {value}
+          </span>
+        </div>
+
+        <div className="mt-1.5 flex h-6 items-center">
+          {rolling ? (
+            <Reel seed={index + 1} />
+          ) : (
+            gain && (
+              <span
+                key={fresh ? 'fresh' : 'stale'}
+                data-testid="gain"
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${RARITY_STYLE[gain.rarity]} ${
+                  fresh ? 'animate-pop' : 'opacity-70'
+                }`}
+              >
+                +{gain.delta}
+                <span className="text-[9px] tracking-wider">{RARITY_LABEL[gain.rarity]}</span>
+              </span>
+            )
+          )}
+        </div>
       </div>
     </li>
   );
