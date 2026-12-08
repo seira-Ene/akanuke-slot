@@ -25,3 +25,8 @@ export function toRank(value: number): Rank {
   }
   return result;
 }
+
+/** 値が before から after になってランクが上がったか（BAD のマスで下がったときは false） */
+export function isRankUp(before: number, after: number): boolean {
+  return RANKS.indexOf(toRank(after)) > RANKS.indexOf(toRank(before));
+}

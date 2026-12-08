@@ -25,12 +25,12 @@ export const CHANCE_LEVEL_TABLE: readonly (readonly [ChanceLevel, number])[] = [
   [4, 0.1],
 ];
 
-/** チャンスゾーンでのレアリティの確率（ふだんは RARITY_ODDS） */
+/** チャンスゾーンでのレアリティの確率（ふだんは RARITY_ODDS）。BAD はふだんの半分 */
 export const CHANCE_ODDS: Readonly<Record<ChanceLevel, RarityOdds>> = {
-  1: { rainbow: 0.12, gold: 0.26 },
-  2: { rainbow: 0.16, gold: 0.28 },
-  3: { rainbow: 0.22, gold: 0.3 },
-  4: { rainbow: 0.3, gold: 0.32 },
+  1: { rainbow: 0.12, gold: 0.26, bad: 0.03 },
+  2: { rainbow: 0.16, gold: 0.28, bad: 0.03 },
+  3: { rainbow: 0.22, gold: 0.3, bad: 0.03 },
+  4: { rainbow: 0.3, gold: 0.32, bad: 0.03 },
 };
 
 /** オーラの名前と文字 */

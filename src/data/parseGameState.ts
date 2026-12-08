@@ -1,4 +1,4 @@
-import { STAT_MAX } from '../domain/growth';
+import { RARITY_RANGE, STAT_MAX } from '../domain/growth';
 import { ageOf } from '../domain/life';
 import {
   isStatId,
@@ -17,7 +17,7 @@ import {
 import { isRecord, requireInt } from './validate';
 
 const MAX_TURN = 1_000_000;
-const RARITIES: readonly Rarity[] = ['normal', 'gold', 'rainbow'];
+const RARITIES: readonly Rarity[] = ['bad', 'normal', 'gold', 'rainbow'];
 
 const CHANCE_LEVELS: readonly ChanceLevel[] = [1, 2, 3, 4];
 const MISSION_KINDS: readonly MissionKind[] = ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'];
@@ -97,7 +97,10 @@ export function parseGains(raw: unknown, where: string): SpinGains {
     if (!isRecord(g)) throw new Error(`${w} がオブジェクトではありません`);
     const rarity = g.rarity;
     if (!isRarity(rarity)) throw new Error(`${w}.rarity が不正です`);
-    return { delta: requireInt(g.delta, `${w}.delta`, 1, STAT_MAX), rarity };
+    // BAD のマスは負の数（−15 まで）。それ以外は 1 以上
+    const min = rarity === 'bad' ? -RARITY_RANGE.bad.max : 1;
+    const max = rarity === 'bad' ? -1 : STAT_MAX;
+    return { delta: requireInt(g.delta, `${w}.delta`, min, max), rarity };
   });
 }
 

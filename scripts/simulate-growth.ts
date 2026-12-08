@@ -73,7 +73,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
 // スロットの期待度演出：出現率と信頼度（虹 2 マス以上だった割合）
 {
   const lives = players;
-  const samples: { p: Presentation; rainbows: number; zone: ChanceLevel | null }[] = [];
+  const samples: { p: Presentation; rainbows: number; bads: number; zone: ChanceLevel | null }[] = [];
   for (let n = 0; n < lives; n++) {
     let state = newGame(Math.random);
     while (state.turn < GOAL_TURN) {
@@ -82,6 +82,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
       samples.push({
         p: presentationOf(state, next, Math.random),
         rainbows: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'rainbow').length : 0,
+        bads: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'bad').length : 0,
         zone: state.chance,
       });
       state = next;
@@ -122,5 +123,8 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
     )}`,
   );
   console.log(`  1 人生あたり: プレミアム ${(of((s) => s.p.premium).length / lives).toFixed(3)} 回`);
+  console.log(
+    `  BAD のマス: どこかに出るスピン ${pct(of((s) => s.bads > 0).length / samples.length)} / 1 人生あたり ${(sum(samples.map((s) => s.bads)) / lives).toFixed(2)} マス`,
+  );
   console.log(`  画面全体が切り替わる回（シャッター・発展ビュー）: ${pct(of((s) => fullScreenOf(s.zone, s.p)).length / samples.length)}`);
 }

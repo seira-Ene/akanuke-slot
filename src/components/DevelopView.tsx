@@ -1,4 +1,5 @@
 import type { Art } from '../domain/art';
+import { formatDelta } from '../domain/growth';
 import { DEVELOP_TITLES, type DevelopKind } from '../domain/stage';
 import { ArtImage } from './ArtImage';
 import type { Category, Rarity, SpinGains } from '../domain/types';
@@ -26,12 +27,13 @@ const BACKGROUND: Record<DevelopKind, string> = {
 };
 
 const TILE: Record<Rarity, string> = {
+  bad: 'bg-gradient-to-b from-violet-950 to-black text-violet-200 ring-2 ring-violet-500',
   normal: 'bg-night-800 text-ink ring-1 ring-white/20',
   gold: 'bg-gradient-to-b from-amber-300 to-amber-500 text-plum-900 ring-2 ring-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.8)]',
   rainbow: 'rainbow-ring animate-rainbow text-white ring-2 ring-white shadow-[0_0_22px_rgba(255,255,255,0.9)] motion-reduce:animate-none',
 };
 
-const RARITY_LABEL: Record<Rarity, string> = { normal: 'ノーマル', gold: 'ゴールド', rainbow: 'レインボー' };
+const RARITY_LABEL: Record<Rarity, string> = { bad: 'BAD', normal: 'ノーマル', gold: 'ゴールド', rainbow: 'レインボー' };
 
 /**
  * 全画面の発展ビュー（激アツ発展・確定ステージ・ミッション決着）。
@@ -75,7 +77,7 @@ export function DevelopView({ kind, phase, categories, gains, finish, art, onSki
             <li
               key={c.id}
               data-rarity={revealed ? g.rarity : undefined}
-              aria-label={revealed ? `${c.name}：${RARITY_LABEL[g.rarity]} +${g.delta}` : `${c.name}：？`}
+              aria-label={revealed ? `${c.name}：${RARITY_LABEL[g.rarity]} ${formatDelta(g.delta)}` : `${c.name}：？`}
               className={`flex h-20 flex-col items-center justify-center rounded-xl text-center font-extrabold ${
                 revealed ? `${TILE[g.rarity]} animate-promote motion-reduce:animate-none` : 'bg-white/10 text-white/70 ring-1 ring-white/25'
               }`}
@@ -84,7 +86,7 @@ export function DevelopView({ kind, phase, categories, gains, finish, art, onSki
                 {c.emoji}
               </span>
               <span className="mt-0.5 text-[11px] leading-tight">{c.name}</span>
-              <span className="text-xl leading-tight">{revealed ? `+${g.delta}` : '？'}</span>
+              <span className="text-xl leading-tight">{revealed ? formatDelta(g.delta) : '？'}</span>
             </li>
           );
         })}

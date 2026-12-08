@@ -1,7 +1,7 @@
 import { totalOf } from './game';
 import { ageOf, GOAL_TURN } from './life';
 import type { LifeResult } from './result';
-import { lifeStory } from './story';
+import { accidentStory, lifeStory } from './story';
 import {
   mapStatIds,
   STAT_IDS,
@@ -62,6 +62,8 @@ export interface LifeStep {
   readonly gains: SpinGains;
   /** その 2 年の成長ストーリー */
   readonly story: string;
+  /** BAD のマスがあった回のアクシデント（なければ null） */
+  readonly accident: string | null;
   readonly chance: ChanceLevel | null;
   readonly missionResult: MissionResult | null;
   readonly bonus: number;
@@ -77,7 +79,7 @@ export interface LifeTrack {
 /**
  * 30 歳のステータスから、スピンの記録を新しい順に逆にたどって、各年齢の総合値を出す。
  * 記録は 30 歳（最後の回）から切れ目なく続いている分だけ使う（途中が欠けていたら、そこより前は出さない）。
- * ステータスは上限（999）で止まるので、上限に届いたステータスがあると、それより前の値は少し小さめに出る（ふつうは届かない）
+ * ステータスは上限（999）・下限（0）で止まるので、そこに届いたステータスがあると、それより前の値は少しずれる（ふつうは届かない）
  */
 export function lifeTrack(finalStats: Stats, spins: readonly SpinRecord[], categoryOrder: readonly StatId[]): LifeTrack {
   const byTurn = new Map(spins.map((s) => [s.turn, s]));
@@ -95,6 +97,7 @@ export function lifeTrack(finalStats: Stats, spins: readonly SpinRecord[], categ
       gain: totalOf(after) - totalOf(before),
       gains: s.gains,
       story: lifeStory(s.gains, categoryOrder, age).line,
+      accident: accidentStory(s.gains, categoryOrder, age)?.line ?? null,
       chance: s.chance,
       missionResult: s.missionResult,
       bonus: s.bonus,

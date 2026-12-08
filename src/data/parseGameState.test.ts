@@ -14,14 +14,26 @@ const fresh: GameState = {
   chance: null,
   mission: null,
 };
-const spun = applySpin(fresh, mapStatIds(() => ({ delta: 60, rarity: 'gold' as const })));
+const spun = applySpin(
+  fresh,
+  mapStatIds(() => ({ delta: 60, rarity: 'gold' as const })),
+);
+const badSpun = applySpin(
+  fresh,
+  mapStatIds((id) => (id === 'hair' ? { delta: -15, rarity: 'bad' as const } : { delta: 12, rarity: 'normal' as const })),
+);
+const withHair = (g: unknown) => ({ ...spun, lastSpin: { ...spun.lastSpin, gains: { ...spun.lastSpin?.gains, hair: g } } });
 
 describe('parseGameState', () => {
   it.each([
     ['未スピン', fresh],
     ['スピン済み', spun],
     ['2 周目', { ...spun, cycle: 1 }],
-    ['前兆・ミッションつき', { ...spun, chance: 4, mission: { kind: 'totalGain', issuedTurn: 1, deadlineTurn: 3, base: 300, progress: 0 } }],
+    [
+      '前兆・ミッションつき',
+      { ...spun, chance: 4, mission: { kind: 'totalGain', issuedTurn: 1, deadlineTurn: 3, base: 300, progress: 0 } },
+    ],
+    ['BAD のマス（負の数）つき', badSpun],
   ])('JSON にして戻すと同じ状態になる（%s）', (_label, state) => {
     expect(parseGameState(JSON.parse(JSON.stringify(state)))).toEqual(state);
   });
@@ -42,11 +54,22 @@ describe('parseGameState', () => {
       'rarity',
     ],
     ['lastSpin.turn が turn - 1 でない', { ...spun, turn: 3 }, 'lastSpin.turn'],
+    ['BAD が −15 より大きく下がる', withHair({ delta: -16, rarity: 'bad' }), 'hair.delta'],
+    ['BAD なのに正の数', withHair({ delta: 5, rarity: 'bad' }), 'hair.delta'],
+    ['BAD でないのに負の数', withHair({ delta: -5, rarity: 'normal' }), 'hair.delta'],
     ['DB の年齢が turn と合わない', { ...spun, age: 4 }, 'state.age'],
     ['DB の年齢が整数でない', { ...spun, age: 'two' }, 'state.age'],
     ['前兆のオーラが範囲外', { ...spun, chance: 5 }, 'state.chance'],
-    ['ミッションの種類が未知', { ...spun, mission: { kind: 'fly', issuedTurn: 1, deadlineTurn: 3, base: 0, progress: 0 } }, 'state.mission.kind'],
-    ['ミッションの期限が過ぎている', { ...spun, mission: { kind: 'newS', issuedTurn: 0, deadlineTurn: 1, base: 0, progress: 0 } }, 'state.mission'],
+    [
+      'ミッションの種類が未知',
+      { ...spun, mission: { kind: 'fly', issuedTurn: 1, deadlineTurn: 3, base: 0, progress: 0 } },
+      'state.mission.kind',
+    ],
+    [
+      'ミッションの期限が過ぎている',
+      { ...spun, mission: { kind: 'newS', issuedTurn: 0, deadlineTurn: 1, base: 0, progress: 0 } },
+      'state.mission',
+    ],
     ['ミッションの結果が未知', { ...spun, lastSpin: { ...spun.lastSpin, missionResult: 'maybe' } }, 'missionResult'],
   ])('%s ならエラー', (_label, input, message) => {
     expect(() => parseGameState(input)).toThrow(message);
@@ -61,7 +84,13 @@ describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
 
   it('第 3 週までの行（アクションの列つき）も読める', () => {
     const old = { turn: 0, age: 2, gains: spun.lastSpin?.gains, boosted: true, action_item_id: 7, action_status: 'done' };
-    expect(spinRowToRecord(old)).toEqual({ turn: 0, gains: spun.lastSpin?.gains, chance: undefined, bonus: undefined, missionResult: undefined });
+    expect(spinRowToRecord(old)).toEqual({
+      turn: 0,
+      gains: spun.lastSpin?.gains,
+      chance: undefined,
+      bonus: undefined,
+      missionResult: undefined,
+    });
   });
 
   it('前兆・ミッションの列がない前の版の行（players・spins）も読め、「ゾーンなし・ミッションなし・ボーナスなし」になる', () => {

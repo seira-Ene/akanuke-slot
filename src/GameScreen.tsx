@@ -32,7 +32,7 @@ import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game'
 import { ageOf, debutOf } from './domain/life';
 import { missionProgressText, missionText, missionTurnsLeft } from './domain/mission';
 import { requireGameCategories } from './domain/menu';
-import { toRank } from './domain/rank';
+import { isRankUp, toRank } from './domain/rank';
 import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presentation, type Pseudo } from './domain/presentation';
 import { peerRank } from './domain/ranking';
 import { resultOf } from './domain/result';
@@ -49,7 +49,7 @@ import {
   type DevelopKind,
   type StageId,
 } from './domain/stage';
-import { lifeStory } from './domain/story';
+import { accidentStory, lifeStory } from './domain/story';
 import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
 import { holdOf, revealTimeline, type AnimationMode } from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
@@ -527,7 +527,7 @@ export function GameScreen({
         setShow(null);
         return;
       }
-      const rankUps = STAT_IDS.filter((id) => toRank(next.stats[id]) !== toRank(current.stats[id]));
+      const rankUps = STAT_IDS.filter((id) => isRankUp(current.stats[id], next.stats[id]));
       const rarities = categories.map((c) => last.gains[c.id].rarity);
       const cutIn = cutInOf(current, next, categories);
       const debut = debutOf(current.turn, next.turn);
@@ -586,6 +586,15 @@ export function GameScreen({
         text: story.text,
         rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
       });
+      // BAD のマスがあれば、いちばん下がったマスのアクシデントを続けて出す
+      const accident = accidentStory(
+        last.gains,
+        categories.map((c) => c.id),
+        ageOf(next.turn),
+      );
+      if (accident) {
+        entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-accident`, tone: 'accident', text: accident.text });
+      }
       if (debut) {
         entries.push({
           kind: 'debut',

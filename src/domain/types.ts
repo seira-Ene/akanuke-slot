@@ -27,12 +27,14 @@ export interface Category {
   readonly items: readonly MenuItem[];
 }
 
-export type Rarity = 'normal' | 'gold' | 'rainbow';
+/** マスのレアリティ。bad はマイナス成長（アクシデント）のマス */
+export type Rarity = 'bad' | 'normal' | 'gold' | 'rainbow';
 
 export type Stats = Readonly<Record<StatId, number>>;
 
 /** 1 マスぶんの成長 */
 export interface StatGain {
+  /** 伸びた値。BAD のマスは負の数（ステータスは 0 で止まる） */
   readonly delta: number;
   readonly rarity: Rarity;
 }

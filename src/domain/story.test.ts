@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL_AGE, YEARS_PER_SPIN } from './life';
-import { lifeStory, STORIES, STORY_ERAS, storyEraOf, topGainStat } from './story';
+import { accidentStory, ACCIDENTS, lifeStory, STORIES, STORY_ERAS, storyEraOf, topGainStat } from './story';
 import { mapStatIds, STAT_IDS, type SpinGains, type StatId } from './types';
 
 const gainsWith = (deltas: Partial<Record<string, number>>): SpinGains =>
@@ -72,5 +72,34 @@ describe('lifeStory', () => {
 
   it.each([0, 3, 32, 1.5])('年齢が範囲外・奇数（%s）ならエラー', (age) => {
     expect(() => lifeStory(top('hair'), STAT_IDS, age)).toThrow('age');
+  });
+});
+
+describe('accidentStory（BAD のマスのアクシデント）', () => {
+  const order = [...STAT_IDS];
+  const gainsWith = (bad: Partial<Record<StatId, number>>): SpinGains =>
+    mapStatIds((id) => {
+      const d = bad[id];
+      return d === undefined ? { delta: 12, rarity: 'normal' } : { delta: d, rarity: 'bad' };
+    });
+
+  it('BAD のマスがなければ null', () => {
+    expect(accidentStory(gainsWith({}), order, 14)).toBeNull();
+  });
+
+  it('いちばん下がったマスの、年代に合った文（例：中高生 × 生活習慣は夜ふかし）', () => {
+    const story = accidentStory(gainsWith({ hair: -6, lifestyle: -13 }), order, 14);
+    expect(story?.statId).toBe('lifestyle');
+    expect(story?.text).toBe('⚡ 夜ふかしで動画を見つづけ、寝不足の毎日に…');
+  });
+
+  it('同じ量なら表示順で先のマス', () => {
+    expect(accidentStory(gainsWith({ makeup: -9, hair: -9 }), order, 24)?.statId).toBe('hair');
+  });
+
+  it('年代 × ステータスの文はすべてあり、すべて違う', () => {
+    const lines = Object.values(ACCIDENTS).flatMap((byStat) => STAT_IDS.map((id) => byStat[id]));
+    expect(lines).toHaveLength(30);
+    expect(new Set(lines).size).toBe(30);
   });
 });

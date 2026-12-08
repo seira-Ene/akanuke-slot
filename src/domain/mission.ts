@@ -1,4 +1,4 @@
-import { STAT_MAX } from './growth';
+import { addStat } from './growth';
 import { debutOf, type LifeStageName } from './life';
 import { RANKS, toRank } from './rank';
 import { mapStatIds, STAT_IDS, totalOf, type GameState, type Mission, type MissionKind, type MissionResult, type Stats } from './types';
@@ -96,7 +96,7 @@ export function settleMission(after: GameState, beforeTurn: number): MissionStep
     if (missionAchieved(progressed, after)) {
       result = 'success';
       bonus = MISSION_RULES.bonus;
-      state = { ...state, mission: null, stats: mapStatIds((id) => Math.min(STAT_MAX, after.stats[id] + bonus)) };
+      state = { ...state, mission: null, stats: mapStatIds((id) => addStat(after.stats[id], bonus)) };
     } else if (after.turn >= m.deadlineTurn) {
       result = 'failure';
       state = { ...state, mission: null };

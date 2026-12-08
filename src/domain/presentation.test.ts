@@ -90,9 +90,25 @@ describe('プレミアムの条件', () => {
 
 describe('演出の抽選（決まった乱数での例）', () => {
   /** 23 個の乱数を並べる：プレミアム・先告知・後告知・化け（12 個）・予告・擬似連・ナビ（6 個） */
-  function rolls(r: { premium?: number; lamp?: number; promote?: number; disguise?: number[]; flash?: number; pseudo?: number; navi?: number }) {
+  function rolls(r: {
+    premium?: number;
+    lamp?: number;
+    promote?: number;
+    disguise?: number[];
+    flash?: number;
+    pseudo?: number;
+    navi?: number;
+  }) {
     const disguise = r.disguise ?? Array<number>(12).fill(0.99);
-    return sequenceRng([r.premium ?? 0.99, r.lamp ?? 0.99, r.promote ?? 0.99, ...disguise, r.flash ?? 0, r.pseudo ?? 0, ...Array<number>(6).fill(r.navi ?? 0)]);
+    return sequenceRng([
+      r.premium ?? 0.99,
+      r.lamp ?? 0.99,
+      r.promote ?? 0.99,
+      ...disguise,
+      r.flash ?? 0,
+      r.pseudo ?? 0,
+      ...Array<number>(6).fill(r.navi ?? 0),
+    ]);
   }
 
   it('乱数は結果によらず 23 個使う', () => {
@@ -127,7 +143,11 @@ describe('演出の抽選（決まった乱数での例）', () => {
   it('後告知では、虹のマスを止まった時点でゴールドかノーマルに見せ、予告は見せかけの結果で選ぶ', () => {
     // 虹 2 マス（スキンケア・ヘア）。スキンケアはゴールドに、ヘアはノーマルに化ける
     const { before, after } = spinWith([R, R, N, N, N, N]);
-    const p = presentationOf(before, after, rolls({ promote: 0, disguise: [0, 0, 0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9], flash: 0.99 }));
+    const p = presentationOf(
+      before,
+      after,
+      rolls({ promote: 0, disguise: [0, 0, 0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9], flash: 0.99 }),
+    );
     expect(hasPromotion(p)).toBe(true);
     const gains = after.lastSpin?.gains ?? gainsOf([]);
     expect(STAT_IDS.map((id) => shownRarity(p, gains, id))).toEqual([G, N, N, N, N, N]);
@@ -247,6 +267,8 @@ describe('確定演出はうそをつかない（10 万回の抽選で確かめ�
     const hot = navis.filter((n) => n.navi === 'hot');
     const focus = navis.filter((n) => n.navi === 'focus');
     expect(hot.filter((n) => n.rarity === 'rainbow').length / hot.length).toBeGreaterThanOrEqual(0.75);
-    expect(focus.filter((n) => n.rarity !== 'normal').length / focus.length).toBeGreaterThanOrEqual(0.7);
+    expect(focus.filter((n) => n.rarity !== 'normal' && n.rarity !== 'bad').length / focus.length).toBeGreaterThanOrEqual(0.7);
+    // BAD のマスに「激アツ！」は出ない（「注目！」のガセはまれにある）
+    expect(hot.filter((n) => n.rarity === 'bad')).toHaveLength(0);
   });
 });

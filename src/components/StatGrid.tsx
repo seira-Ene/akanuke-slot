@@ -1,5 +1,5 @@
 import type { Presentation } from '../domain/presentation';
-import { toRank } from '../domain/rank';
+import { isRankUp, toRank } from '../domain/rank';
 import type { Category, GameState, StatId } from '../domain/types';
 import { StatPanel } from './StatPanel';
 
@@ -57,7 +57,7 @@ export function StatGrid({ categories, game, show }: Props) {
             affinity={game.strong === c.id ? 'strong' : game.weak === c.id ? 'weak' : null}
             mode={rolling ? 'rolling' : 'stopped'}
             fresh={show !== null}
-            rankUp={show !== null && show.celebrated && show.rankUps.includes(c.id) && toRank(value) !== toRank(show.before.stats[c.id])}
+            rankUp={show !== null && show.celebrated && show.rankUps.includes(c.id) && isRankUp(show.before.stats[c.id], value)}
             navi={show?.presentation.navi[c.id] ?? null}
             hidden={hidden}
             promoted={show !== null && show.promoted && show.presentation.disguise[c.id] !== null}

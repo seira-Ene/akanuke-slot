@@ -22,7 +22,7 @@ export type LogEntry =
       readonly kind: 'event';
       /** 例：「0-3-mission」 */
       readonly id: string;
-      readonly tone: 'zone' | 'issued' | 'success' | 'failure';
+      readonly tone: 'zone' | 'issued' | 'success' | 'failure' | 'accident';
       readonly text: string;
     }
   | {
@@ -61,6 +61,7 @@ const EVENT_STYLE = {
   issued: 'bg-violet-500/15 text-violet-200',
   success: 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/40',
   failure: 'bg-white/5 text-slate-400',
+  accident: 'bg-black/50 text-violet-200 ring-1 ring-violet-500/50',
 } as const;
 
 function Entry({ entry }: { entry: LogEntry }) {
@@ -96,7 +97,10 @@ function Entry({ entry }: { entry: LogEntry }) {
       );
     case 'event':
       return (
-        <p data-testid={`log-${entry.tone}`} className={`rounded-xl px-3 py-1.5 text-sm leading-snug font-extrabold ${EVENT_STYLE[entry.tone]}`}>
+        <p
+          data-testid={`log-${entry.tone}`}
+          className={`rounded-xl px-3 py-1.5 text-sm leading-snug font-extrabold ${EVENT_STYLE[entry.tone]}`}
+        >
           {entry.text}
         </p>
       );

@@ -100,10 +100,15 @@ export function LifeDetail({ life, categories, track, art }: Props) {
                     {s.age}歳（{lifeStageOf(s.age).name}）
                   </span>
                   <span className="text-ink-soft">
-                    総合 {fmt(s.total)} <span className="text-emerald-300">+{fmt(s.gain)}</span>
+                    総合 {fmt(s.total)}{' '}
+                    <span className={s.gain >= 0 ? 'text-emerald-300' : 'text-violet-300'}>
+                      {s.gain >= 0 ? '+' : '−'}
+                      {fmt(Math.abs(s.gain))}
+                    </span>
                   </span>
                 </p>
                 <p className="mt-0.5 text-[13px] leading-snug text-ink">{s.story}</p>
+                {s.accident && <p className="mt-0.5 text-[12px] leading-snug font-bold text-violet-200">⚡ {s.accident}</p>}
                 {(s.chance !== null || s.missionResult !== null) && (
                   <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">
                     {s.chance !== null && (

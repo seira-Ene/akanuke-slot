@@ -1,7 +1,7 @@
 import { cutInKindOf, type CutInKind } from './effects';
 import { GOAL_TURN } from './life';
 import { newGame, spin, totalOf } from './game';
-import { RANK_MIN, toRank, type Rank } from './rank';
+import { isRankUp, RANK_MIN, type Rank } from './rank';
 import { peerRank } from './ranking';
 import { resultOf } from './result';
 import { STAT_IDS, type GameState, type MissionKind, type Rng } from './types';
@@ -50,7 +50,7 @@ export function simulatePlayer(rng: Rng, turns: number = GOAL_TURN): SimulationR
     const result = state.lastSpin?.missionResult;
     if (before.mission && result) missionResults.push({ kind: before.mission.kind, success: result === 'success' });
     cutIns.push(cutInKindOf(before, state)?.kind ?? null);
-    rankUpsBySpin.push(STAT_IDS.filter((id) => toRank(state.stats[id]) !== toRank(before.stats[id])).length);
+    rankUpsBySpin.push(STAT_IDS.filter((id) => isRankUp(before.stats[id], state.stats[id])).length);
     const total = totalOf(state.stats);
     totalsBySpin.push(total);
     peerRanksBySpin.push(peerRank(total, state.turn));

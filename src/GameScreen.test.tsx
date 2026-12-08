@@ -956,6 +956,40 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
   }, 30_000);
 });
 
+describe('マイナス成長（BAD のマス。第 8 週 ステップ 3 の受入基準）', () => {
+  /** 新しい人生は 0（全ステータス 5）。1 回目だけスキンケアが BAD の最大（−15）、ほかは 0（虹） */
+  function badFirstRng(): Rng {
+    const draws = [...Array<number>(8).fill(0), 0.99, 0.9999];
+    let i = 0;
+    return () => draws[i++] ?? 0;
+  }
+
+  it('BAD のマスは黒×紫の枠で「−15 BAD」と出て、ステータスは 0 で止まる。成長ログにアクシデントの行が出る', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: badFirstRng() });
+    await user.click(spinButton());
+    const skin = panel('スキンケア');
+    expect(skin).toHaveAttribute('data-rarity', 'bad');
+    expect(within(skin).getByTestId('gain')).toHaveTextContent('−15BAD');
+    // 5 − 15 → 0（下限）。ランクアップの印は出ない
+    expect(within(skin).getByTestId('value')).toHaveTextContent('0');
+    expect(within(skin).getByTestId('rank')).toHaveTextContent('G');
+    expect(within(skin).queryByTestId('rank-up')).not.toBeInTheDocument();
+    // ほかのマスはいつもどおり伸びる
+    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('38');
+    expect(screen.getByTestId('log-accident')).toHaveTextContent('⚡ おでかけで日焼け止めを塗り忘れ、ほっぺが真っ赤に…');
+  });
+
+  it('再読み込みしても、BAD のマス（負の数）の記録をそのまま読み込める', async () => {
+    const storage = memoryStorage();
+    const first = await setup(fakeSupabase(storage), { rng: badFirstRng() });
+    await first.user.click(spinButton());
+    first.unmount();
+    await setup(fakeSupabase(storage));
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('0');
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('−15');
+  });
+});
+
 describe('ステージ移行と発展ビュー（instant：待ちなしでも、ステージ名の札としるしで分かる。第 7 週 ステップ 2 の受入基準）', () => {
   const label = () => screen.getByTestId('stage-label');
 

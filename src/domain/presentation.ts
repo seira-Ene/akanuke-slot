@@ -78,6 +78,11 @@ export const PSEUDO_TABLE: Readonly<Record<Grade, Table<Pseudo>>> = {
 
 /** ターゲットナビ（そのマスのレアリティごと） */
 export const NAVI_TABLE: Readonly<Record<Rarity, Table<Navi | null>>> = {
+  // BAD のマスには「激アツ！」を出さない（「注目！」のガセはまれにある）
+  bad: [
+    [null, 0.98],
+    ['focus', 0.02],
+  ],
   normal: [
     [null, 0.97],
     ['focus', 0.03],

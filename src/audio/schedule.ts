@@ -60,6 +60,13 @@ export function stopNotes(rarity: Rarity, i: number, at: number): Note[] {
   const base = semitone(392, i * 2); // ソから全音ずつ上がる「タタン、タタン…」
   const thunk: Note = { at, freq: 180, dur: 0.06, type: 'square', gain: 0.05, slideTo: 90 };
   switch (rarity) {
+    case 'bad':
+      // BAD：低く沈む「ズーン」（主な音より小さく）
+      return [
+        thunk,
+        { at, freq: 150, dur: 0.28, type: 'sawtooth', gain: 0.035, slideTo: 70 },
+        { at: at + 0.02, freq: 110, dur: 0.3, type: 'sine', gain: 0.05, slideTo: 55 },
+      ];
     case 'normal':
       return [thunk, { at, freq: base, dur: 0.09, type: 'triangle', gain: 0.06 }];
     case 'gold':

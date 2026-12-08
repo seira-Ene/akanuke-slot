@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng, sequenceRng } from '../test/helpers';
-import { applyAffinity, RARITY_ODDS, RARITY_RANGE, rollGains, rollRarity } from './growth';
+import { addStat, applyAffinity, RARITY_ODDS, RARITY_RANGE, rollGains, rollRarity, STAT_MAX } from './growth';
 import { STAT_IDS, type Rarity } from './types';
 
 const plain = { strong: 'skincare', weak: 'hair' } as const;
@@ -12,16 +12,25 @@ describe('rollRarity', () => {
     expect(rollRarity(() => 0.08)).toBe('gold');
     expect(rollRarity(() => 0.2999)).toBe('gold');
     expect(rollRarity(() => 0.3)).toBe('normal');
+    expect(rollRarity(() => 0.9399)).toBe('normal');
+    // 1 に近い端の 6% が BAD
+    expect(rollRarity(() => 0.94)).toBe('bad');
+    expect(rollRarity(() => 0.9999)).toBe('bad');
+  });
+
+  it('BAD の確率が 0 なら BAD は出ない（確変中）', () => {
+    expect(rollRarity(() => 0.9999, { rainbow: 0.2, gold: 0.4, bad: 0 })).toBe('normal');
   });
 
   it('10 万回の出現率が設定値 ±1%', () => {
     const rng = seededRng(42);
-    const counts: Record<Rarity, number> = { normal: 0, gold: 0, rainbow: 0 };
+    const counts: Record<Rarity, number> = { bad: 0, normal: 0, gold: 0, rainbow: 0 };
     const n = 100_000;
     for (let i = 0; i < n; i++) counts[rollRarity(rng)]++;
     expect(Math.abs(counts.rainbow / n - RARITY_ODDS.rainbow)).toBeLessThan(0.01);
     expect(Math.abs(counts.gold / n - RARITY_ODDS.gold)).toBeLessThan(0.01);
-    expect(Math.abs(counts.normal / n - (1 - RARITY_ODDS.rainbow - RARITY_ODDS.gold))).toBeLessThan(0.01);
+    expect(Math.abs(counts.bad / n - RARITY_ODDS.bad)).toBeLessThan(0.01);
+    expect(Math.abs(counts.normal / n - (1 - RARITY_ODDS.rainbow - RARITY_ODDS.gold - RARITY_ODDS.bad))).toBeLessThan(0.01);
   });
 });
 
@@ -47,7 +56,7 @@ describe('rollGains', () => {
 
   it('確率を渡すと、その確率でレアリティを決める（チャンスゾーン）', () => {
     // ふだんなら 0.1 はゴールドだが、虹 0.3 のゾーンではレインボー
-    expect(rollGains(plain, sequenceRng([0.1, 0]), { rainbow: 0.3, gold: 0.32 }).skincare.rarity).toBe('rainbow');
+    expect(rollGains(plain, sequenceRng([0.1, 0]), { rainbow: 0.3, gold: 0.32, bad: 0.03 }).skincare.rarity).toBe('rainbow');
     expect(rollGains(plain, sequenceRng([0.1, 0])).skincare.rarity).toBe('gold');
   });
 
@@ -58,10 +67,33 @@ describe('rollGains', () => {
       for (const id of STAT_IDS) {
         const { delta, rarity } = gains[id];
         const { min, max } = RARITY_RANGE[rarity];
+        if (rarity === 'bad') {
+          // BAD は倍率なしで −5〜−15
+          expect(delta).toBeGreaterThanOrEqual(-max);
+          expect(delta).toBeLessThanOrEqual(-min);
+          continue;
+        }
         expect(delta).toBeGreaterThanOrEqual(applyAffinity(min, id, plain.strong, plain.weak));
         expect(delta).toBeLessThanOrEqual(applyAffinity(max, id, plain.strong, plain.weak));
       }
     }
+  });
+
+  it('BAD のマスは、得意でも苦手でも同じだけ下がる（倍率なし）', () => {
+    // skincare（得意）：BAD・値は最大 → −15 / hair（苦手）：BAD・最小 → −5
+    const gains = rollGains(plain, sequenceRng([0.99, 0.9999, 0.99, 0]));
+    expect(gains.skincare).toEqual({ rarity: 'bad', delta: -15 });
+    expect(gains.hair).toEqual({ rarity: 'bad', delta: -5 });
+  });
+
+  it('BAD の量は −5〜−15', () => {
+    expect(RARITY_RANGE.bad).toEqual({ min: 5, max: 15 });
+  });
+
+  it('ステータスは 0 で止まり、999 で止まる', () => {
+    expect(addStat(8, -15)).toBe(0);
+    expect(addStat(20, -15)).toBe(5);
+    expect(addStat(990, 30)).toBe(STAT_MAX);
   });
 
   it('レアリティが上がるほど成長値が大きい（範囲が重ならない）', () => {

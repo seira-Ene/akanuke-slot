@@ -1,3 +1,4 @@
+import { formatDelta } from '../domain/growth';
 import type { Navi } from '../domain/presentation';
 import type { Rank } from '../domain/rank';
 import type { Category, Rarity, StatGain } from '../domain/types';
@@ -47,16 +48,30 @@ const RANK_STYLE: Record<Rank, string> = {
   S: 'bg-gradient-to-b from-amber-200 to-pink-400 bg-clip-text text-transparent',
 };
 
-export const RARITY_LABEL: Record<Rarity, string> = { normal: 'NORMAL', gold: 'GOLD', rainbow: 'RAINBOW' };
+export const RARITY_LABEL: Record<Rarity, string> = { bad: 'BAD', normal: 'NORMAL', gold: 'GOLD', rainbow: 'RAINBOW' };
 
 const RARITY_STYLE: Record<Rarity, string> = {
+  bad: 'bg-black/70 text-violet-200 ring-1 ring-violet-400/80 shadow-[0_0_10px_rgba(139,92,246,0.6)]',
   normal: 'bg-sky-400/20 text-sky-200',
   gold: 'bg-amber-400/25 text-amber-200 ring-1 ring-amber-300/70',
   rainbow: 'bg-[linear-gradient(90deg,#ff6b9a,#ffb800,#4ade80,#38bdf8,#a78bfa)] text-white shadow',
 };
 
 /** ステータス 1 マス */
-export function StatPanel({ category, index, value, rank, gain, affinity, mode, fresh, rankUp, navi = null, hidden = false, promoted = false }: Props) {
+export function StatPanel({
+  category,
+  index,
+  value,
+  rank,
+  gain,
+  affinity,
+  mode,
+  fresh,
+  rankUp,
+  navi = null,
+  hidden = false,
+  promoted = false,
+}: Props) {
   const rolling = mode === 'rolling';
   const glow = !rolling && fresh && gain ? gain.rarity : 'normal';
 
@@ -68,7 +83,7 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
       data-glow={glow === 'normal' ? undefined : glow}
       data-hidden={hidden ? 'true' : undefined}
       data-promoted={promoted ? 'true' : undefined}
-      className={`relative rounded-2xl ${promoted ? 'animate-promote motion-reduce:animate-none' : ''} ${glow === 'gold' ? 'animate-glow-gold motion-reduce:animate-none motion-reduce:ring-2 motion-reduce:ring-amber-300' : ''}`}
+      className={`relative rounded-2xl ${promoted ? 'animate-promote motion-reduce:animate-none' : ''} ${glow === 'gold' ? 'animate-glow-gold motion-reduce:animate-none motion-reduce:ring-2 motion-reduce:ring-amber-300' : ''} ${glow === 'bad' ? 'ring-2 ring-violet-500/80 shadow-[0_0_14px_rgba(124,58,237,0.6)]' : ''}`}
     >
       {glow === 'rainbow' && (
         <span
@@ -78,7 +93,11 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
       )}
       <div
         className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
-          glow === 'gold' ? 'bg-gradient-to-b from-amber-400/30 to-night-900' : 'bg-night-900'
+          glow === 'gold'
+            ? 'bg-gradient-to-b from-amber-400/30 to-night-900'
+            : glow === 'bad'
+              ? 'bg-gradient-to-b from-violet-950 via-black to-night-900'
+              : 'bg-night-900'
         }`}
       >
         <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-ink-soft">
@@ -140,7 +159,7 @@ export function StatPanel({ category, index, value, rank, gain, affinity, mode, 
                   fresh ? 'animate-pop' : 'opacity-70'
                 }`}
               >
-                {hidden ? '+??' : `+${gain.delta}`}
+                {hidden ? '+??' : formatDelta(gain.delta)}
                 <span className="text-[9px] tracking-wider">{RARITY_LABEL[gain.rarity]}</span>
               </span>
             )

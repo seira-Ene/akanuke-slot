@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANKS, RANK_MIN, toRank } from './rank';
+import { isRankUp, RANKS, RANK_MIN, toRank } from './rank';
 
 describe('toRank', () => {
   it.each([
@@ -27,5 +27,13 @@ describe('toRank', () => {
     const mins = RANKS.map((r) => RANK_MIN[r]);
     expect(mins).toEqual([...mins].sort((a, b) => a - b));
     expect(new Set(mins).size).toBe(RANKS.length);
+  });
+});
+
+describe('isRankUp', () => {
+  it('ランクが上がったときだけ true（同じランク・下がったときは false）', () => {
+    expect(isRankUp(30, 40)).toBe(true);
+    expect(isRankUp(40, 50)).toBe(false);
+    expect(isRankUp(80, 70)).toBe(false);
   });
 });

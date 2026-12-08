@@ -1,6 +1,6 @@
 import { rarityOddsOf, rollChance } from './chance';
 import { GOAL_TURN } from './life';
-import { rollGains, STAT_MAX } from './growth';
+import { addStat, rollGains } from './growth';
 import { settleMission } from './mission';
 import { pickOne, randomInt } from './random';
 import { STAT_IDS, type GameState, type Rng, type SpinGains, mapStatIds } from './types';
@@ -40,7 +40,7 @@ export function applySpin(state: GameState, gains: SpinGains): GameState {
   return {
     ...state,
     turn: state.turn + 1,
-    stats: mapStatIds((id) => Math.min(STAT_MAX, state.stats[id] + gains[id].delta)),
+    stats: mapStatIds((id) => addStat(state.stats[id], gains[id].delta)),
     lastSpin: { turn: state.turn, gains, chance: state.chance, bonus: 0, missionResult: null },
     chance: null,
   };

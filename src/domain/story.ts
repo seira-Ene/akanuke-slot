@@ -163,3 +163,69 @@ export function lifeStory(gains: SpinGains, order: readonly StatId[], age: numbe
   // line：ストーリーの本文（アルバムのように年齢を別に出す所で使う）／text：「6歳：」をつけた成長ログの文
   return { statId, line, text: `${age}歳：${line}` };
 }
+
+/**
+ * アクシデント（BAD のマス）の文。年代 × ステータスごとに 1 つ（すべてオリジナル）。
+ * 成長ログでは、いちばん伸びたステータスのストーリーのあとに「⚡ …」の行で出す
+ */
+export const ACCIDENTS: Readonly<Record<StoryEra, Readonly<Record<StatId, string>>>> = {
+  baby: {
+    skincare: 'おでかけで日焼け止めを塗り忘れ、ほっぺが真っ赤に…',
+    hair: '寝ぐせが大爆発して、朝からライオンみたいな髪に…',
+    makeup: 'ママの口紅で落書きして、顔じゅう真っ赤に…',
+    fashion: '泥んこ遊びで、お気に入りのワンピースが台なしに…',
+    body: 'お菓子を食べすぎて、おなかがぽんぽこりんに…',
+    lifestyle: '夜ふかしして、朝から大ぐずり…',
+  },
+  child: {
+    skincare: 'プールのあとの保湿を忘れて、肌がカサカサに…',
+    hair: '自分で前髪を切ってみたら、ぱっつんに大失敗…',
+    makeup: 'お姉ちゃんのメイク道具をこっそり使って、大目玉…',
+    fashion: '服を裏返しのまま登校して、みんなに笑われた…',
+    body: '給食のおかわりを続けて、体が重くなった…',
+    lifestyle: 'ゲームで夜ふかしして、授業中に居眠り…',
+  },
+  teen: {
+    skincare: '部活で日焼け止めを塗り忘れ、真っ赤に日焼け…',
+    hair: '寝ぐせのまま登校して、一日じゅう気になった…',
+    makeup: '眉を描きすぎて、友だちに二度見された…',
+    fashion: '流行を追いかけすぎて、似合わない服を買ってしまった…',
+    body: 'テスト前のお菓子の食べすぎで、体が重い…',
+    lifestyle: '夜ふかしで動画を見つづけ、寝不足の毎日に…',
+  },
+  college: {
+    skincare: 'メイクを落とさずに寝てしまい、肌荒れが…',
+    hair: 'セルフカラーに失敗して、まだらな髪に…',
+    makeup: 'つけまつげが片方取れたまま、一日を過ごしてしまった…',
+    fashion: 'セールで買いすぎて、着回せない服が山積みに…',
+    body: '飲み会つづきで、むくみが取れない…',
+    lifestyle: 'レポートで徹夜つづき、生活リズムがぼろぼろに…',
+  },
+  adult: {
+    skincare: '残業つづきで、肌のくすみが目立ってきた…',
+    hair: '忙しくてサロンに行けず、根元の色の差が目立つ…',
+    makeup: '寝坊して、すっぴんにマスクで出社…',
+    fashion: '着回しに迷って、同じ服の日が続いてしまった…',
+    body: 'デスクワークで運動不足、肩こりと猫背に…',
+    lifestyle: 'ついスマホで夜ふかし、寝不足の毎日に…',
+  },
+};
+
+/**
+ * そのスピンのアクシデント（BAD のマスがなければ null）。いちばん下がったマス（同じなら表示順で先）の文。
+ * age はスピンのあとの年齢
+ */
+export function accidentStory(
+  gains: SpinGains,
+  order: readonly StatId[],
+  age: number,
+): { statId: StatId; line: string; text: string } | null {
+  let worst: StatId | null = null;
+  for (const id of order) {
+    if (gains[id].rarity !== 'bad') continue;
+    if (worst === null || gains[id].delta < gains[worst].delta) worst = id;
+  }
+  if (worst === null) return null;
+  const line = ACCIDENTS[storyEraOf(age).id][worst];
+  return { statId: worst, line, text: `⚡ ${line}` };
+}
