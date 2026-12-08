@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 export type LogEntry =
   | {
       readonly kind: 'story';
@@ -38,13 +40,23 @@ interface Props {
 
 /** 成長ログ：その 2 年でいちばん伸びたステータスと年代のストーリー、デビューイベント、チャンスゾーン・ミッション、ゴール（古い順） */
 export function StoryLog({ logs }: Props) {
+  // PC（lg 以上）はログの枠の中だけスクロールするので、増えたら最新（いちばん下）まで送る（スマホは枠がのびるので何も起きない）
+  const list = useRef<HTMLOListElement>(null);
+  const last = logs.at(-1)?.id;
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [last]);
   return (
-    <section aria-label="成長ログ" className="rounded-2xl p-4 bg-night-900/85 ring-1 ring-white/10 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+    <section
+      aria-label="成長ログ"
+      className="rounded-2xl p-4 bg-night-900/85 ring-1 ring-white/10 shadow-[0_6px_18px_rgba(0,0,0,0.35)] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:p-3.5"
+    >
       <h2 className="text-xs font-extrabold tracking-wider text-pink-300">成長ログ</h2>
       {logs.length === 0 ? (
         <p className="mt-2 text-sm text-ink-soft">回すと 2 歳ずつ成長し、いちばん伸びたことがストーリーになってここに残ります。</p>
       ) : (
-        <ol aria-label="ログ" className="mt-2 space-y-2.5">
+        <ol ref={list} aria-label="ログ" className="mt-2 space-y-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           {logs.map((l) => (
             <li key={l.id} className="animate-pop">
               <Entry entry={l} />

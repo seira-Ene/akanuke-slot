@@ -97,105 +97,114 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
         aria-hidden="true"
         className={`absolute inset-0 rounded-3xl ${result.stage === 'rainbow' ? 'rainbow-ring animate-rainbow motion-reduce:animate-none' : 'gold-frame'}`}
       />
-      <div className="relative overflow-hidden rounded-[21px] border border-amber-200 bg-white px-4 pt-4 pb-5 text-center">
-        <div aria-hidden="true" data-testid="result-scene" className={`absolute inset-x-0 top-0 h-40 ${scene.sky}`}>
+      <div className="relative overflow-hidden rounded-[21px] border border-amber-200 bg-white px-4 pt-4 pb-5 text-center lg-short:pt-3 lg-short:pb-3">
+        <div
+          aria-hidden="true"
+          data-testid="result-scene"
+          className={`absolute inset-x-0 top-0 h-40 lg:right-1/2 lg:bottom-0 lg:h-auto ${scene.sky}`}
+        >
           <SceneDecor stage={result.stage} />
         </div>
         <p className="sr-only">背景：{scene.label}</p>
 
-        <div className="relative">
-          <p className={`text-[10px] font-extrabold tracking-[0.3em] ${scene.dark ? 'text-amber-200' : 'text-amber-600'}`}>RESULT</p>
-          <p className={`mt-1 text-xs font-extrabold ${scene.dark ? 'text-white' : 'text-plum-500'}`}>30歳の最終称号</p>
-          <h2
-            data-testid="final-title"
-            className={`gold-text mt-1 text-[26px] leading-tight font-extrabold ${scene.dark ? '[filter:drop-shadow(0_0_6px_rgba(253,230,138,0.6))]' : '[filter:drop-shadow(0_0_3px_rgba(255,255,255,0.95))_drop-shadow(0_0_1px_#fff)]'}`}
-          >
-            『{result.title}』
-          </h2>
-          {/* ★は 5 個ずつ 2 段。★10 だけは七色に光る。2 段目は空の背景から白い面にかかるので、空の★は明暗どちらでも見えるグレー */}
-          <p
-            data-testid="stars"
-            aria-label={starsLabel(result.stars)}
-            className={`mx-auto mt-1 grid w-max grid-cols-5 text-xl leading-6 tracking-wider ${result.stars >= STAR_SCALE ? 'animate-rainbow' : ''}`}
-          >
-            {Array.from({ length: STAR_SCALE }, (_, i) => i + 1).map((i) => (
-              <span
-                key={i}
-                aria-hidden="true"
-                className={i > result.stars ? 'text-zinc-400/45' : result.stars >= STAR_SCALE ? 'text-pink-400' : 'text-amber-400'}
+        {/* PC（lg 以上）は横 2 列：左に称号・★・イラストと決め台詞（背景の空の上）、右に振り返り・数字・シェア・もう一度 */}
+        <div className="relative lg:grid lg:grid-cols-2 lg:items-center lg:gap-6">
+          <div>
+            <p className={`text-[10px] font-extrabold tracking-[0.3em] ${scene.dark ? 'text-amber-200' : 'text-amber-600'}`}>RESULT</p>
+            <p className={`mt-1 text-xs font-extrabold ${scene.dark ? 'text-white' : 'text-plum-500'}`}>30歳の最終称号</p>
+            <h2
+              data-testid="final-title"
+              className={`gold-text mt-1 text-[26px] leading-tight font-extrabold lg-short:text-[22px] ${scene.dark ? '[filter:drop-shadow(0_0_6px_rgba(253,230,138,0.6))]' : '[filter:drop-shadow(0_0_3px_rgba(255,255,255,0.95))_drop-shadow(0_0_1px_#fff)]'}`}
+            >
+              『{result.title}』
+            </h2>
+            {/* ★は 5 個ずつ 2 段。★10 だけは七色に光る。2 段目は空の背景から白い面にかかるので、空の★は明暗どちらでも見えるグレー */}
+            <p
+              data-testid="stars"
+              aria-label={starsLabel(result.stars)}
+              className={`mx-auto mt-1 grid w-max grid-cols-5 text-xl leading-6 tracking-wider ${result.stars >= STAR_SCALE ? 'animate-rainbow' : ''}`}
+            >
+              {Array.from({ length: STAR_SCALE }, (_, i) => i + 1).map((i) => (
+                <span
+                  key={i}
+                  aria-hidden="true"
+                  className={i > result.stars ? 'text-zinc-400/45' : result.stars >= STAR_SCALE ? 'text-pink-400' : 'text-amber-400'}
+                >
+                  ★
+                </span>
+              ))}
+            </p>
+
+            <figure data-testid="voice" className="mt-3 flex items-end gap-2 text-left">
+              <ArtImage
+                art={art}
+                imageClassName="h-32 w-24 shrink-0 lg:h-40 lg:w-28 lg-short:h-32 lg-short:w-24 object-contain object-bottom drop-shadow-[0_3px_8px_rgba(74,47,61,0.35)]"
+                emojiClassName="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-pink-100 to-amber-100 text-2xl ring-2 ring-white"
+              />
+              <blockquote className="relative flex-1 rounded-2xl rounded-bl-sm bg-white px-3 py-2 text-[13px] leading-snug font-extrabold text-pink-600 shadow-[0_3px_12px_rgba(244,114,182,0.25)] ring-1 ring-pink-100">
+                <p>「{result.voice}」</p>
+                <figcaption className="mt-0.5 text-right text-[10px] text-plum-500">― 30歳の私</figcaption>
+              </blockquote>
+            </figure>
+          </div>
+
+          <div className="lg:flex lg:flex-col">
+            <div data-testid="life-message" className="mt-3 lg:mt-0 space-y-0.5 text-[13px] leading-relaxed font-bold text-plum-900">
+              {result.message.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+
+            <dl data-testid="result-summary" className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
+              <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+                <dt className="text-plum-500">総合垢抜け値</dt>
+                <dd className="text-base text-plum-900 tabular-nums">{fmt(result.total)}</dd>
+              </div>
+              <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+                <dt className="text-plum-500">同世代順位</dt>
+                <dd className="text-base text-plum-900 tabular-nums">{fmt(result.peerRank)}位</dd>
+              </div>
+              <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+                <dt className="text-plum-500">S ／ A 以上</dt>
+                <dd className="text-base text-plum-900 tabular-nums">
+                  {result.countS} ／ {result.countA}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-xs font-bold text-plum-500">
+              いちばん輝いたのは {top ? `${top.emoji} ${top.name}` : ''}（{result.top.rank}ランク）
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onShareX}
+                className="rounded-full bg-zinc-900 px-2 py-2 text-xs font-extrabold text-white shadow-[0_3px_0_#000] active:translate-y-0.5"
               >
-                ★
-              </span>
-            ))}
-          </p>
-
-          <figure data-testid="voice" className="mt-3 flex items-end gap-2 text-left">
-            <ArtImage
-              art={art}
-              imageClassName="h-32 w-24 shrink-0 object-contain object-bottom drop-shadow-[0_3px_8px_rgba(74,47,61,0.35)]"
-              emojiClassName="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-pink-100 to-amber-100 text-2xl ring-2 ring-white"
-            />
-            <blockquote className="relative flex-1 rounded-2xl rounded-bl-sm bg-white px-3 py-2 text-[13px] leading-snug font-extrabold text-pink-600 shadow-[0_3px_12px_rgba(244,114,182,0.25)] ring-1 ring-pink-100">
-              <p>「{result.voice}」</p>
-              <figcaption className="mt-0.5 text-right text-[10px] text-plum-500">― 30歳の私</figcaption>
-            </blockquote>
-          </figure>
-
-          <div data-testid="life-message" className="mt-3 space-y-0.5 text-[13px] leading-relaxed font-bold text-plum-900">
-            {result.message.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-
-          <dl data-testid="result-summary" className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
-            <div className="rounded-xl bg-amber-50 px-1 py-1.5">
-              <dt className="text-plum-500">総合垢抜け値</dt>
-              <dd className="text-base text-plum-900 tabular-nums">{fmt(result.total)}</dd>
+                𝕏 で結果をシェア
+              </button>
+              <button
+                type="button"
+                onClick={onShareOther}
+                className="rounded-full bg-white px-2 py-2 text-xs font-extrabold text-plum-900 shadow-[0_3px_0_#e9d5ff] ring-1 ring-violet-200 active:translate-y-0.5"
+              >
+                📤 結果を共有 / コピー
+              </button>
             </div>
-            <div className="rounded-xl bg-amber-50 px-1 py-1.5">
-              <dt className="text-plum-500">同世代順位</dt>
-              <dd className="text-base text-plum-900 tabular-nums">{fmt(result.peerRank)}位</dd>
-            </div>
-            <div className="rounded-xl bg-amber-50 px-1 py-1.5">
-              <dt className="text-plum-500">S ／ A 以上</dt>
-              <dd className="text-base text-plum-900 tabular-nums">
-                {result.countS} ／ {result.countA}
-              </dd>
-            </div>
-          </dl>
-          <p className="mt-2 text-xs font-bold text-plum-500">
-            いちばん輝いたのは {top ? `${top.emoji} ${top.name}` : ''}（{result.top.rank}ランク）
-          </p>
+            <p role="status" className="mt-1 h-4 text-[11px] font-extrabold text-pink-500">
+              {copyStatus === 'copied' && 'コピーしました！'}
+              {copyStatus === 'failed' && <span className="text-red-600">コピーできませんでした</span>}
+            </p>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={onShareX}
-              className="rounded-full bg-zinc-900 px-2 py-2 text-xs font-extrabold text-white shadow-[0_3px_0_#000] active:translate-y-0.5"
+              onClick={onRestart}
+              disabled={busy}
+              className="mt-2 rounded-full bg-pink-500 px-6 py-2.5 lg:self-center text-sm font-extrabold text-white shadow-[0_3px_0_#be185d] active:translate-y-0.5 disabled:opacity-50"
             >
-              𝕏 で結果をシェア
-            </button>
-            <button
-              type="button"
-              onClick={onShareOther}
-              className="rounded-full bg-white px-2 py-2 text-xs font-extrabold text-plum-900 shadow-[0_3px_0_#e9d5ff] ring-1 ring-violet-200 active:translate-y-0.5"
-            >
-              📤 結果を共有 / コピー
+              👶 もう一度人生を始める
             </button>
           </div>
-          <p role="status" className="mt-1 h-4 text-[11px] font-extrabold text-pink-500">
-            {copyStatus === 'copied' && 'コピーしました！'}
-            {copyStatus === 'failed' && <span className="text-red-600">コピーできませんでした</span>}
-          </p>
-
-          <button
-            type="button"
-            onClick={onRestart}
-            disabled={busy}
-            className="mt-2 rounded-full bg-pink-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#be185d] active:translate-y-0.5 disabled:opacity-50"
-          >
-            👶 もう一度人生を始める
-          </button>
         </div>
       </div>
     </section>

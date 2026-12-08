@@ -1243,6 +1243,7 @@ export function GameScreen({
 
   return (
     <Shell
+      columns
       stage={stage}
       toggle={
         <>
@@ -1336,101 +1337,106 @@ export function GameScreen({
         </>
       }
     >
-      <PeriodHeader
-        turn={current.turn}
-        cycle={current.cycle}
-        flash={show?.barFlash ?? false}
-        art={charaArt(heroineArt, charaTurn, current.heroine)}
-      />
-      <StageLabel stage={stage} route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null} />
-      {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
+      {/* 左の列（PC）：年齢・ステージ・6 マス・回す。スマホは contents で今までどおり縦 1 列 */}
+      <div className="contents lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:justify-center-safe lg:gap-3 lg-short:gap-2">
+        <PeriodHeader
+          turn={current.turn}
+          cycle={current.cycle}
+          flash={show?.barFlash ?? false}
+          art={charaArt(heroineArt, charaTurn, current.heroine)}
+        />
+        <StageLabel stage={stage} route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null} />
+        {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
 
-      <div className="relative">
-        <StatGrid categories={categories} game={current} show={show} />
-        {show?.buildup && show.buildupVisible && (show.buildup.kind === 'kore' || show.buildup.kind === 'stepup') && (
-          <BuildupBand buildup={show.buildup} stepLevel={show.stepLevel} />
+        <div className="relative">
+          <StatGrid categories={categories} game={current} show={show} />
+          {show?.buildup && show.buildupVisible && (show.buildup.kind === 'kore' || show.buildup.kind === 'stepup') && (
+            <BuildupBand buildup={show.buildup} stepLevel={show.stepLevel} />
+          )}
+        </div>
+        <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
+          {show && (
+            <SpinMarks
+              flash={show.presentation.flash}
+              lamp={show.presentation.lamp}
+              premium={show.presentation.premium}
+              pseudo={show.pseudoReached}
+              promoted={show.promoted && hasPromotion(show.presentation)}
+              zone={show.zone}
+              develop={show.celebrated ? show.develop : null}
+            />
+          )}
+          {lucky && (
+            <button
+              type="button"
+              aria-label="この神引きを𝕏でシェア"
+              onClick={() => shareOnX(luckyShareText(lucky, ageOf(current.turn), total))}
+              className="rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ring-1 ring-white/30"
+            >
+              𝕏 シェア
+            </button>
+          )}
+        </div>
+
+        {result ? (
+          <ResultCard
+            result={result}
+            categories={categories}
+            busy={busy}
+            onRestart={() => void handleRestart()}
+            onShareX={() => shareOnX(resultText)}
+            onShareOther={() => void shareOrCopy(resultText)}
+            copyStatus={copyStatus}
+            art={resultArt(heroineArt, result.stars, STAR_SCALE, current.heroine)}
+          />
+        ) : (
+          <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />
         )}
+        <div className="-mt-2 flex h-7 justify-center">
+          {playing && (
+            <button
+              type="button"
+              onClick={skipShow}
+              className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft shadow-sm ring-1 ring-white/15"
+            >
+              演出スキップ ▶▶
+            </button>
+          )}
+        </div>
       </div>
-      <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
-        {show && (
-          <SpinMarks
-            flash={show.presentation.flash}
-            lamp={show.presentation.lamp}
-            premium={show.presentation.premium}
-            pseudo={show.pseudoReached}
-            promoted={show.promoted && hasPromotion(show.presentation)}
-            zone={show.zone}
-            develop={show.celebrated ? show.develop : null}
+
+      {/* 右の列（PC）：ミッション・総合値と順位・成長ログ。スマホは「回す」をスクロールなしで押せるよう、ミッションのカードと前兆の案内は「回す」の下に置く */}
+      <div className="contents lg:col-start-2 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:gap-3">
+        {activeMission && (
+          <MissionCard
+            text={missionText(activeMission, nameOf(missionState.weak))}
+            turnsLeft={missionTurnsLeft(activeMission, missionState.turn)}
+            progress={missionProgressText(activeMission, missionState)}
           />
         )}
-        {lucky && (
-          <button
-            type="button"
-            aria-label="この神引きを𝕏でシェア"
-            onClick={() => shareOnX(luckyShareText(lucky, ageOf(current.turn), total))}
-            className="rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ring-1 ring-white/30"
-          >
-            𝕏 シェア
-          </button>
+        {aura !== null && !goal && (
+          <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-300">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
         )}
-      </div>
 
-      {result ? (
-        <ResultCard
-          result={result}
-          categories={categories}
-          busy={busy}
-          onRestart={() => void handleRestart()}
-          onShareX={() => shareOnX(resultText)}
-          onShareOther={() => void shareOrCopy(resultText)}
-          copyStatus={copyStatus}
-          art={resultArt(heroineArt, result.stars, STAR_SCALE, current.heroine)}
+        <SummaryBar
+          total={shownSummary.total}
+          peerRank={shownSummary.peerRank}
+          previous={shownSummary.previous}
+          popKey={held || show === null || animation === 'instant' ? null : `${current.cycle}-${current.turn}`}
         />
-      ) : (
-        <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />
-      )}
-      <div className="-mt-2 flex h-7 justify-center">
-        {playing && (
-          <button
-            type="button"
-            onClick={skipShow}
-            className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft shadow-sm ring-1 ring-white/15"
-          >
-            演出スキップ ▶▶
-          </button>
+
+        {opError && (
+          <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
+            {opError}
+          </p>
         )}
+
+        <StoryLog logs={shownLogs} />
+
+        <footer className="mt-auto text-center text-[10px] text-zinc-500">
+          データ：<span data-testid="data-source">{active.source === 'supabase' ? 'Supabase' : '端末保存'}</span>
+        </footer>
       </div>
-
-      {/* 「回す」をスクロールなしで押せるよう、ミッションのカードと前兆の案内は「回す」の下に置く */}
-      {activeMission && (
-        <MissionCard
-          text={missionText(activeMission, nameOf(missionState.weak))}
-          turnsLeft={missionTurnsLeft(activeMission, missionState.turn)}
-          progress={missionProgressText(activeMission, missionState)}
-        />
-      )}
-      {aura !== null && !goal && (
-        <p className="-my-2 text-center text-xs font-extrabold text-fuchsia-300">🔮 前兆発生中…次の1回はチャンスゾーン！</p>
-      )}
-
-      <SummaryBar
-        total={shownSummary.total}
-        peerRank={shownSummary.peerRank}
-        previous={shownSummary.previous}
-        popKey={held || show === null || animation === 'instant' ? null : `${current.cycle}-${current.turn}`}
-      />
-
-      {opError && (
-        <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
-          {opError}
-        </p>
-      )}
-
-      <StoryLog logs={shownLogs} />
-
-      <footer className="mt-auto text-center text-[10px] text-zinc-500">
-        データ：<span data-testid="data-source">{active.source === 'supabase' ? 'Supabase' : '端末保存'}</span>
-      </footer>
     </Shell>
   );
 }
@@ -1447,30 +1453,48 @@ interface ShellProps {
   overlay?: React.ReactNode;
   /** フリーズ演出：背景も画面もアニメーションを止める */
   frozen?: boolean;
+  /** PC（lg 以上）で 2 列にする（children は左の列と右の列の 2 つ）。false なら全幅 */
+  columns?: boolean;
 }
 
-function Shell({ children, stage = 'cradle', toggle, shake = false, lamp = false, overlay = null, frozen = false }: ShellProps) {
+function Shell({
+  children,
+  stage = 'cradle',
+  toggle,
+  shake = false,
+  lamp = false,
+  overlay = null,
+  frozen = false,
+  columns = false,
+}: ShellProps) {
   return (
     <>
       <div data-frozen={frozen ? 'true' : undefined} className={frozen ? 'freeze-all' : undefined}>
         <StageBackdrop stage={stage} />
         <main
           data-shake={shake ? 'true' : undefined}
-          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 short:gap-2.5 short:pt-2 md:my-8 md:min-h-0 md:max-w-[30rem] md:px-7 md:pt-7 md:pb-8 cabinet ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
+          className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 short:gap-2.5 short:pt-2 md:my-3 md:min-h-0 md:gap-3 md:max-w-[30rem] md:px-7 md:pt-7 md:pb-8 lg:my-3 lg:grid lg:h-[calc(100dvh-1.5rem)] lg:max-w-[78rem] lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-3 lg:overflow-hidden lg:px-10 lg:pt-6 lg:pb-5 lg-short:gap-y-2 lg-short:pt-5 lg-short:pb-4 cabinet ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
         >
-          <div className="flex justify-end gap-2">{toggle}</div>
-          <header className="-mt-2 text-center">
-            <p className="text-xs font-extrabold tracking-wider text-pink-300 short:text-[10px]">
+          {/* PC（lg 以上）は 1 画面に収める横広の筐体：上の段にタイトル（左）とボタン（右）、下の段は 2 列（columns）か全幅 */}
+          <div className="flex justify-end gap-2 lg:col-start-2 lg:row-start-1 lg:items-center">{toggle}</div>
+          <header className="-mt-2 text-center lg:col-start-1 lg:row-start-1 lg:mt-0 lg:flex lg:items-center lg:gap-4 lg:text-left">
+            <p className="text-xs font-extrabold tracking-wider text-pink-300 short:text-[10px] lg:order-2">
               0歳から30歳まで、垢抜け人生シミュレーション
             </p>
-            <div className="flex items-center justify-center gap-2">
-              <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent short:text-2xl md:text-4xl">
+            <div className="flex items-center justify-center gap-2 lg:order-1">
+              <h1 className="bg-gradient-to-r from-pink-400 via-fuchsia-300 to-violet-300 bg-clip-text text-3xl font-extrabold text-transparent short:text-2xl md:text-4xl lg-short:text-3xl">
                 垢抜けスロット
               </h1>
               <HeartLamp lit={lamp} />
             </div>
           </header>
-          {children}
+          {columns ? (
+            children
+          ) : (
+            <div className="contents lg:col-span-2 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:pr-1">
+              {children}
+            </div>
+          )}
         </main>
       </div>
       {overlay}

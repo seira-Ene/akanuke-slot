@@ -33,7 +33,7 @@ export function AlbumView({ lives, categories, art, onOpen }: Props) {
     );
   }
   return (
-    <ul aria-label="アルバム" className="flex flex-col gap-3">
+    <ul aria-label="アルバム" className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:content-start">
       {lives.map((life) => {
         const best = bestStatOf(life.stats);
         const bestName = categories.find((c) => c.id === best)?.name ?? best;

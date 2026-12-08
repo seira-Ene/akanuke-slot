@@ -92,7 +92,7 @@ export function StatPanel({
         />
       )}
       <div
-        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 short:pt-2.5 short:pb-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
+        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 short:pt-2.5 short:pb-1.5 lg:pt-6 lg:pb-5 lg-short:pt-4 lg-short:pb-3 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
           glow === 'gold'
             ? 'bg-gradient-to-b from-amber-400/30 to-night-900'
             : glow === 'bad'
@@ -100,7 +100,7 @@ export function StatPanel({
               : 'bg-night-900'
         }`}
       >
-        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-ink-soft">
+        <div className="flex w-full items-center justify-center gap-1 text-[11px] font-extrabold text-ink-soft lg:text-xs">
           <span aria-hidden="true">{category.emoji}</span>
           <span className="truncate">{category.name}</span>
         </div>
@@ -138,16 +138,16 @@ export function StatPanel({
             key={rankUp ? `up-${rank}` : rank}
             data-testid="rank"
             aria-label={`ランク${rank}`}
-            className={`inline-block text-3xl leading-none font-extrabold short:text-2xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
+            className={`inline-block text-3xl leading-none font-extrabold short:text-2xl lg:text-5xl lg-short:text-4xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
           >
             {rank}
           </span>
-          <span data-testid="value" className="text-lg font-extrabold text-ink tabular-nums">
+          <span data-testid="value" className="text-lg font-extrabold text-ink tabular-nums lg:text-2xl">
             {value}
           </span>
         </div>
 
-        <div className="mt-1.5 flex h-6 items-center">
+        <div className="mt-1.5 flex h-6 items-center lg:mt-3 lg-short:mt-2">
           {rolling ? (
             <Reel seed={index + 1} />
           ) : (

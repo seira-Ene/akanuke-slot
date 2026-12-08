@@ -11,7 +11,7 @@ export function SpinButton({ onSpin, disabled }: Props) {
         type="button"
         onClick={onSpin}
         disabled={disabled}
-        className="relative flex size-28 short:size-24 md:size-32 flex-col items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-400 text-2xl font-extrabold tracking-widest text-amber-900 shadow-[0_6px_0_#c98600,0_10px_20px_rgba(0,0,0,0.15)] transition active:translate-y-1 active:shadow-[0_2px_0_#c98600] disabled:opacity-50 disabled:grayscale-[40%]"
+        className="relative flex size-28 short:size-24 md:size-32 lg:size-40 lg:text-3xl flex-col items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-400 text-2xl font-extrabold tracking-widest text-amber-900 shadow-[0_6px_0_#c98600,0_10px_20px_rgba(0,0,0,0.15)] transition active:translate-y-1 active:shadow-[0_2px_0_#c98600] disabled:opacity-50 disabled:grayscale-[40%]"
       >
         回す
       </button>
