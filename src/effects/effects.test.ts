@@ -114,8 +114,10 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect(new Set(t.stops)).toEqual(new Set([t.develop?.reveal]));
     expect(t.promote).toBeNull();
     expect(t.celebrate).toBeCloseTo((t.develop?.end ?? 0) + CELEBRATE_LEAD);
-    // ビューは約 2.2 秒
-    expect((t.develop?.end ?? 0) - start).toBeCloseTo(2.2);
+    // ビューは約 4.4 秒（見出しと絵の煽り・「ドン！」と決めの文字を、それぞれ約 2 秒読める）
+    expect((t.develop?.end ?? 0) - start).toBeCloseTo(4.4);
+    expect(DEVELOP_TEASE).toBeGreaterThanOrEqual(1.8);
+    expect((t.develop?.end ?? 0) - (t.develop?.finish ?? 0)).toBeGreaterThanOrEqual(1.8);
   });
 
   it('節目のデビュー帯：お祝い（カットインがあれば消えてから）に出す。画面は止めないので、ミッションの帯も待たずに出す', () => {
@@ -180,8 +182,11 @@ describe('revealTimeline（演出の時間割り）', () => {
     expect(revealTimeline(6, 0.3, 'instant', { ...base, mission: true, promote: true }).summary).toBe(0);
   });
 
-  it('カットインは約 1.2 秒、シェイクはそれより短く、紙吹雪はそれより長い', () => {
-    expect(CUT_IN_DURATION).toBeCloseTo(1.2);
+  it('画像・ロゴ・文字が読めるように、カットイン・PREMIUM・確変・帯は 1.8〜2.6 秒出す。シェイクはそれより短く、紙吹雪はカットインより長い', () => {
+    for (const d of [CUT_IN_DURATION, PREMIUM_DURATION, KAKUHEN_ENTER, KAKUHEN_RESULT, MISSION_DURATION, DEBUT_DURATION]) {
+      expect(d).toBeGreaterThanOrEqual(1.8);
+      expect(d).toBeLessThanOrEqual(2.6);
+    }
     expect(SHAKE_DURATION).toBeLessThan(CUT_IN_DURATION);
     expect(CONFETTI_DURATION).toBeGreaterThan(CUT_IN_DURATION);
   });

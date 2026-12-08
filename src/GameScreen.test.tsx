@@ -169,15 +169,23 @@ describe('育成スロットの基本（第 2 週から）', () => {
     expect(spinButton()).toBeEnabled();
   });
 
-  it('DB に接続できないときは端末内に保存して遊べ、その旨を表示する', async () => {
+  it('DB に接続できないときは端末内に保存して遊べる。画面にはエラー文を出さず、フッターに「データ：端末保存」とだけ出す', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const broken: Backend = {
       ...fakeSupabase(),
       menu: { fetchCategories: () => Promise.reject(new Error('network down')) },
     };
     const { user } = await setup(broken);
 
-    expect(screen.getByText(/この端末内に保存して遊んでいます（network down）/)).toBeInTheDocument();
-    expect(screen.getByTestId('data-source')).toHaveTextContent('この端末内');
+    expect(screen.queryByText(/network down/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/接続できなかった/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('data-source')).toHaveTextContent('端末保存');
+    // くわしい内容は開発者ツールにだけ残す
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('この端末内に保存して遊んでいます'),
+      expect.objectContaining({ message: 'network down' }),
+    );
+    warn.mockRestore();
     await user.click(spinButton());
     expect(screen.getAllByTestId('gain')).toHaveLength(6);
   });
@@ -445,7 +453,7 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
   const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
   const stoppedCount = () => screen.getAllByTestId('gain').length;
 
-  it('回している間は 6 マスのリールが回り、時間とともに左から 1 マスずつ止まって、最後にカットインが約 1.2 秒出る', async () => {
+  it('回している間は 6 マスのリールが回り、時間とともに左から 1 マスずつ止まって、最後にカットインが約 2.6 秒出る（読める長さ）', async () => {
     await setupFull();
     await click(spinButton());
 
@@ -471,11 +479,11 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     expect(screen.getByTestId('confetti')).toBeInTheDocument();
     expect(within(panel('スキンケア')).getByTestId('rank-up')).toBeInTheDocument();
 
-    advance(1100); // 2.23 秒：まだ出ている
+    advance(2400); // 3.53 秒：まだ出ている（画像・ロゴ・キメ台詞を読める）
     expect(screen.getByTestId('cut-in')).toBeInTheDocument();
-    advance(200); // 2.43 秒：消える
+    advance(300); // 3.83 秒：消える
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
-    advance(1200); // 3.63 秒：紙吹雪も終わり、スキップボタンが消える
+    advance(400); // 4.23 秒：紙吹雪も終わり、スキップボタンが消える
     expect(screen.queryByTestId('confetti')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '演出スキップ ▶▶' })).not.toBeInTheDocument();
   });
@@ -762,18 +770,22 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     advance(400); // 2.26 秒：煽り
     expect(view()).toHaveAttribute('data-phase', 'tease');
     expect(within(view() ?? document.body).getAllByLabelText(/：？$/)).toHaveLength(6);
-    advance(800); // 3.06 秒：ドン！ 6 マスが同時に止まる
+    advance(1000); // 3.26 秒：まだ煽り（見出しと絵を約 2 秒読める）
+    expect(view()).toHaveAttribute('data-phase', 'tease');
+    advance(800); // 4.06 秒：ドン！ 6 マスが同時に止まる
     expect(view()).toHaveAttribute('data-phase', 'reveal');
     expect(stoppedCount()).toBe(6);
     expect(within(view() ?? document.body).getByLabelText('スキンケア：レインボー +49')).toBeInTheDocument();
     expect(calls).toContain('cue:don');
     // 1 マスずつの停止音は鳴らさない
     expect(calls.some((c) => c.startsWith('reveal:'))).toBe(false);
-    advance(300); // 3.36 秒：決めの文字
+    advance(300); // 4.36 秒：決めの文字
     expect(screen.getByTestId('develop-finish')).toHaveTextContent('虹×6!!');
-    advance(700); // 4.06 秒：閉じる
+    advance(1700); // 6.06 秒：まだ決めの文字が出ている
+    expect(screen.getByTestId('develop-finish')).toBeInTheDocument();
+    advance(200); // 6.26 秒：閉じる
     expect(view()).not.toBeInTheDocument();
-    advance(120); // 4.18 秒：お祝い
+    advance(120); // 6.38 秒：お祝い
     expect(screen.getByTestId('cut-in')).toBeInTheDocument();
     expect(screen.getByTestId('spin-marks')).toHaveTextContent('擬似連 ×3');
     expect(screen.getByTestId('spin-marks')).toHaveTextContent('🔥 激アツ発展');
@@ -845,25 +857,25 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     expect(screen.queryByTestId('promote')).not.toBeInTheDocument();
   });
 
-  it('プレミアム：押した瞬間から約 1.5 秒出して、そのあとでリールが止まり始める', async () => {
+  it('プレミアム：押した瞬間から約 2.4 秒出して（ロゴが読める）、そのあとでリールが止まり始める', async () => {
     await setupFull({}, premiumFirst());
     fireEvent.click(spinButton());
     // 保存が終わる前から出ている
     expect(screen.getByTestId('premium')).toBeInTheDocument();
     await act(async () => {});
-    advance(1400);
+    advance(2300);
     expect(screen.getByTestId('premium')).toBeInTheDocument();
     expect(stoppedCount()).toBe(0);
-    advance(100); // 1.50 秒：消える（1.45 秒）
+    advance(100); // 2.40 秒：消える（2.35 秒）
     expect(screen.queryByTestId('premium')).not.toBeInTheDocument();
     expect(stoppedCount()).toBe(0);
-    advance(60); // 1.56 秒：確定ステージ（発展ビュー）に切り替わる（1.5 秒 + STOP_LEAD）
+    advance(60); // 2.46 秒：確定ステージ（発展ビュー）に切り替わる（2.4 秒 + STOP_LEAD）
     expect(screen.getByTestId('develop')).toHaveAttribute('data-kind', 'premium');
     expect(screen.getByTestId('develop')).toHaveTextContent('👑 PREMIUM STAGE');
     expect(stoppedCount()).toBe(0);
-    advance(1200); // 2.76 秒：6 マスが同時に止まる
+    advance(2200); // 4.66 秒：6 マスが同時に止まる
     expect(stoppedCount()).toBe(6);
-    advance(300); // 3.06 秒：確定!!
+    advance(300); // 4.96 秒：確定!!
     expect(screen.getByTestId('develop-finish')).toHaveTextContent('確定!!');
   });
 
@@ -1163,7 +1175,7 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     // 年齢はもう 6 歳。ステージはチャンスステージのまま
     expect(screen.getByTestId('period')).toHaveTextContent('6歳（小学生）');
     expect(stageLabel()).toHaveAttribute('data-stage', 'chance');
-    advance(1300); // 2.43 秒：カットインが消えて、デビュー帯。背景がランドセルステージに変わる
+    advance(2700); // 3.83 秒：カットインが消えて、デビュー帯。背景がランドセルステージに変わる
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
     expect(band()).toHaveAttribute('data-stage', 'school');
     expect(band()).toHaveTextContent('🎒 小学校デビュー！');
@@ -1174,13 +1186,16 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     // 帯は画面を止めない（全画面ではなく、タップは下に通す）
     expect(band()).toHaveClass('pointer-events-none');
     expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
-    advance(100); // 2.53 秒：ミッションの帯とカード（デビュー帯を待たない）
+    advance(100); // 3.93 秒：ミッションの帯とカード（デビュー帯を待たない）
     expect(banner()).toHaveAttribute('data-result', 'issued');
     expect(banner()).toHaveTextContent('✨ 特別ミッション発生！次の2回以内に、苦手のヘアをランクアップさせよ！');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
     expect(calls).toContain('cue:mission-issued');
     expect(aura()).not.toBeInTheDocument();
-    advance(1400); // 3.93 秒：帯が消えて、次の前兆のオーラ
+    advance(1900); // 5.83 秒：帯はまだ出ている（約 2 秒読める）
+    expect(band()).toBeInTheDocument();
+    expect(banner()).toBeInTheDocument();
+    advance(500); // 6.33 秒：帯が消えて、次の前兆のオーラ
     expect(band()).not.toBeInTheDocument();
     expect(banner()).not.toBeInTheDocument();
     expect(aura()).toBeInTheDocument();
@@ -1192,7 +1207,7 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     await setupFull();
     await spinThrough(2);
     await click(spinButton());
-    advance(2500);
+    advance(4000);
     expect(screen.getByTestId('debut-band')).toBeInTheDocument();
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
     expect(screen.queryByTestId('debut-band')).not.toBeInTheDocument();
@@ -1217,7 +1232,7 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('201');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
     expect(screen.getByTestId('total').textContent).toBe(totalBefore);
-    advance(1350); // 2.48 秒：カットインのあとに達成の帯。ごほうびが反映され、カードが消える
+    advance(2800); // 3.93 秒：カットインのあとに達成の帯。ごほうびが反映され、カードが消える
     expect(banner()).toHaveAttribute('data-result', 'success');
     expect(banner()).toHaveTextContent('🎉 ミッション達成!!全ステータス +15');
     expect(calls).toContain('cue:mission-success');
@@ -1385,9 +1400,9 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     try {
       fireEvent.click(spinButton());
       await act(async () => {});
-      act(() => vi.advanceTimersByTime(1500));
+      act(() => vi.advanceTimersByTime(2000));
       expect(screen.queryByRole('button', { name: 'この神引きを𝕏でシェア' })).not.toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(3000));
+      act(() => vi.advanceTimersByTime(5500));
       expect(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -1625,9 +1640,9 @@ describe('女の子のイラスト（full：発展ビューとデビュー帯）
     }
     await click(spinButton());
     const headerChara = () => within(screen.getByTestId('period-chara')).getByTestId('art-image');
-    advance(2000); // カットインの途中：まだ前の年代
+    advance(3500); // カットインの途中：まだ前の年代
     expect(headerChara()).toHaveAttribute('data-art', 'chara-1-baby');
-    advance(500); // 2.5 秒：デビュー帯が出て、背景が切り替わる
+    advance(500); // 4.0 秒：デビュー帯が出て、背景が切り替わる
     expect(within(screen.getByTestId('debut-band')).getByRole('img')).toHaveAccessibleName('6〜11歳のわたし');
     expect(headerChara()).toHaveAttribute('data-art', 'chara-2-elementary');
   });

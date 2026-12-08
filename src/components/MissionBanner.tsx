@@ -26,7 +26,7 @@ export function MissionBanner({ result, bonus, issued, onSkip }: Props) {
       data-result={result ?? 'issued'}
       onClick={onSkip}
       aria-label="特別ミッション（タップで閉じる）"
-      className={`fixed inset-x-0 top-1/2 z-50 animate-pseudo cursor-pointer bg-gradient-to-r px-4 py-3 text-center font-extrabold text-white shadow-[0_0_30px_rgba(255,255,255,0.7)] motion-reduce:animate-none ${tone}`}
+      className={`fixed inset-x-0 top-1/2 z-50 animate-banner cursor-pointer bg-gradient-to-r px-4 py-3 text-center font-extrabold text-white shadow-[0_0_30px_rgba(255,255,255,0.7)] motion-reduce:animate-none ${tone}`}
     >
       {result === 'success' && (
         <span className="block">

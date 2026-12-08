@@ -66,7 +66,6 @@ type Phase =
       status: 'ready';
       backend: Backend;
       categories: Category[];
-      notice: string | null;
     };
 
 interface Props {
@@ -452,7 +451,6 @@ export function GameScreen({
           status: 'ready',
           backend,
           categories: r.categories,
-          notice: null,
         });
       } catch (e) {
         if (backend.source === fallback.source) {
@@ -468,8 +466,9 @@ export function GameScreen({
             status: 'ready',
             backend: fallback,
             categories: r.categories,
-            notice: `データベースに接続できなかったため、この端末内に保存して遊んでいます（${errorMessage(e)}）`,
           });
+          // 画面には出さない（フッターの「データ：端末保存」で分かる）。原因の調査のために、くわしい内容は開発者ツールだけに残す
+          console.warn('データベースに接続できなかったため、この端末内に保存して遊んでいます', e);
         } catch (e2) {
           if (!cancelled) setPhase({ status: 'error', message: errorMessage(e2) });
         }
@@ -1044,12 +1043,6 @@ export function GameScreen({
       <StageLabel stage={stage} route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null} />
       {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
 
-      {phase.notice && (
-        <p role="status" className="rounded-xl bg-amber-400/15 p-3 text-xs font-bold text-amber-200 ring-1 ring-amber-300/30">
-          {phase.notice}
-        </p>
-      )}
-
       <StatGrid categories={categories} game={current} show={show} />
       <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
         {show && (
@@ -1127,11 +1120,8 @@ export function GameScreen({
 
       <StoryLog logs={shownLogs} />
 
-      <footer className="mt-auto text-center text-xs text-ink-soft">
-        データ：
-        <span className="font-bold" data-testid="data-source">
-          {active.source === 'supabase' ? 'Supabase' : 'この端末内'}
-        </span>
+      <footer className="mt-auto text-center text-[10px] text-zinc-500">
+        データ：<span data-testid="data-source">{active.source === 'supabase' ? 'Supabase' : '端末保存'}</span>
       </footer>
     </Shell>
   );

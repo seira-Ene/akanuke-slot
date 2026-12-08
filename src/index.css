@@ -23,19 +23,19 @@
   --animate-rank-up: rank-up 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
   --animate-sparkle: sparkle 1.2s ease-in-out infinite;
   /* カットイン（全体で約 1.2 秒） */
-  --animate-cutin-band: cutin-band 1.2s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-  --animate-cutin-lines: cutin-lines 1.2s ease-out both;
+  --animate-cutin-band: cutin-band 2.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-cutin-lines: cutin-lines 2.6s ease-out both;
   --animate-cutin-flash: cutin-flash 0.35s ease-out both;
-  --animate-cutin-text: cutin-text 1.2s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  --animate-cutin-text: cutin-text 2.6s cubic-bezier(0.2, 1.5, 0.4, 1) both;
   /* カットインの女の子が横から入る */
-  --animate-cutin-chara: cutin-chara 1.2s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-cutin-chara: cutin-chara 2.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
   @keyframes cutin-chara {
     0% {
       transform: translateX(70%);
       opacity: 0;
     }
-    20%,
-    85% {
+    10%,
+    90% {
       transform: translateX(0);
       opacity: 1;
     }
@@ -52,6 +52,26 @@
   --animate-lamp: lamp 0.9s ease-in-out infinite;
   /* 擬似連の帯（×2・×3） */
   --animate-pseudo: pseudo 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  /* ミッションの帯：ぽんと出て約 2 秒止まって読める（timeline.ts の MISSION_DURATION と同じ長さ） */
+  --animate-banner: banner 2.2s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  @keyframes banner {
+    0% {
+      transform: translateY(-50%) scale(2.4);
+      opacity: 0;
+    }
+    10% {
+      transform: translateY(-50%) scale(1);
+      opacity: 1;
+    }
+    92% {
+      transform: translateY(-50%) scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-50%) scale(0.96);
+      opacity: 0;
+    }
+  }
   /* 昇格したマス */
   --animate-promote: promote 0.8s cubic-bezier(0.2, 1.6, 0.4, 1) both;
   /* 前兆のオーラ（ゆっくり明滅）と、ふちに漂う文字 */
@@ -62,7 +82,7 @@
   --animate-shutter-bottom: shutter-bottom 0.8s ease-in-out both;
   --animate-shutter-text: shutter-text 0.8s ease-in-out both;
   /* 節目のデビュー帯（1.4 秒：上から降りて、少し止まって、上へ消える） */
-  --animate-debut-band: debut-band 1.4s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  --animate-debut-band: debut-band 2.4s cubic-bezier(0.2, 1.2, 0.4, 1) both;
   /* チャンスステージで光の粒が流れる */
   --animate-stage-drift: stage-drift 6s linear infinite;
   /* 確変の炎のステージで火の粉が立ちのぼる */
@@ -128,8 +148,8 @@
       opacity: 0;
       transform: translateY(-120%);
     }
-    18%,
-    82% {
+    8%,
+    92% {
       opacity: 1;
       transform: translateY(0);
     }
@@ -351,10 +371,10 @@
     0% {
       transform: translate(-120%, -50%) rotate(-8deg) skewX(-12deg);
     }
-    18% {
+    10% {
       transform: translate(0, -50%) rotate(-8deg) skewX(-12deg);
     }
-    82% {
+    90% {
       transform: translate(0, -50%) rotate(-8deg) skewX(-12deg);
       opacity: 1;
     }
@@ -368,10 +388,10 @@
       opacity: 0;
       transform: scale(1.4) rotate(0deg);
     }
-    15% {
+    8% {
       opacity: 1;
     }
-    85% {
+    92% {
       opacity: 1;
     }
     100% {
@@ -389,15 +409,15 @@
   }
   @keyframes cutin-text {
     0%,
-    12% {
+    5% {
       transform: scale(2.2);
       opacity: 0;
     }
-    28% {
+    13% {
       transform: scale(1);
       opacity: 1;
     }
-    85% {
+    90% {
       transform: scale(1.05);
       opacity: 1;
     }

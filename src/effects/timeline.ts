@@ -16,11 +16,15 @@ export type AnimationMode = 'full' | 'instant';
 /** 最後のマスが止まってから、お祝い（カットイン等）を出すまで */
 export const CELEBRATE_LEAD = 0.12;
 export const SHAKE_DURATION = 0.5;
-export const CUT_IN_DURATION = 1.2;
+/**
+ * カットイン（画像・ロゴ・キメ台詞）を出している長さ。入って出る 0.25 秒ずつを除いて約 2 秒止まって読める
+ * （index.css の cutin-* のアニメーションの長さと同じ）。タップ・「演出スキップ ▶▶」・次の「回す」ですぐ閉じる
+ */
+export const CUT_IN_DURATION = 2.6;
 /** 紙吹雪と進行バーの光 */
-export const CONFETTI_DURATION = 2.4;
-/** 👑 PREMIUM 確定!! を出している長さ（「回す」を押した時点から。この間はリールを止めない） */
-export const PREMIUM_DURATION = 1.5;
+export const CONFETTI_DURATION = 3;
+/** 👑 PREMIUM 確定!! を出している長さ（「回す」を押した時点から。この間はリールを止めない。ロゴが読めるように 2 秒以上） */
+export const PREMIUM_DURATION = 2.4;
 /** 擬似連 1 段ぶんの長さ（×2・×3 の帯を出して回り直す） */
 export const PSEUDO_STEP = 0.7;
 /** 最後のマスが止まってから、後告知の暗転（……）まで */
@@ -31,29 +35,31 @@ export const PROMOTE_DARK = 0.45;
 export const PROMOTE_SHOW = 0.8;
 /** お祝い（カットインがあればその後）から、ミッションの帯（発生・達成・失敗）を出すまで */
 export const MISSION_LEAD = 0.15;
-/** ミッションの帯を出している長さ */
-export const MISSION_DURATION = 1.4;
+/** ミッションの帯を出している長さ（index.css の banner のアニメーションの長さと同じ） */
+export const MISSION_DURATION = 2.2;
 /** シャッター（赤オーラのチャンスゾーンの回。「回す」を押してから閉じて開くまで。開いてから最初のマスが止まる） */
 export const SHUTTER_DURATION = 0.8;
 /** お祝い（カットインがあればその後）から、節目のデビュー帯を出すまで。帯を出すと同時に背景が新しいステージに変わる */
 export const DEBUT_LEAD = 0.1;
-/** デビュー帯を出している長さ（画面は止めないので、この間も次を回せる） */
-export const DEBUT_DURATION = 1.4;
+/** デビュー帯を出している長さ（画面は止めないので、この間も次を回せる。index.css の debut-band と同じ） */
+export const DEBUT_DURATION = 2.4;
 /** 発展ビュー：暗転とフラッシュで切り替え → 見出しの煽り → 6 マスが「ドン！」→（決めの文字）→ 閉じる */
 export const DEVELOP_OPEN = 0.4;
-export const DEVELOP_TEASE = 0.8;
-export const DEVELOP_REVEAL = 0.6;
+/** 見出しと女の子の絵を見せる煽り（読めるように約 2 秒） */
+export const DEVELOP_TEASE = 1.8;
+/** 「ドン！」から閉じ始めるまで（決めの文字を約 2 秒見せる） */
+export const DEVELOP_REVEAL = 1.8;
 /** 「ドン！」から決めの文字が出るまで */
 export const DEVELOP_FINISH_LEAD = 0.3;
 export const DEVELOP_CLOSE = 0.4;
 /** お祝い（ミッションの帯があればその後）から、確変の全画面を出すまで */
 export const KAKUHEN_LEAD = 0.15;
 /** 確変突入!! を出している長さ */
-export const KAKUHEN_ENTER = 1.8;
+export const KAKUHEN_ENTER = 2.4;
 /** 継続の抽選の煽り（「継続抽選…」）の長さ。このあと「継続!!」か「終了」 */
 export const KAKUHEN_TEASE = 1.1;
 /** 継続の抽選の結果を出している長さ */
-export const KAKUHEN_RESULT = 1.5;
+export const KAKUHEN_RESULT = 2.2;
 
 /** その回の演出のうち、時間割りに関わるもの */
 export interface RevealPlan {
