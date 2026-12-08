@@ -92,18 +92,33 @@ describe('バランス（30 歳の順位は同世代 100 万人中・★1〜★1
     expect(first).toBeLessThanOrEqual(0.005);
   });
 
-  it('★はピラミッド：★1〜3 が約 6 割、★4〜6 が約 3 割、★7〜8 が 6〜10%、★9 が 1〜2%、★10 は 0.15% 以下', () => {
-    const stars = (lo: number, hi: number) => share((r) => (r.stars ?? 0) >= lo && (r.stars ?? 0) <= hi);
-    expect(stars(1, 3)).toBeGreaterThanOrEqual(0.55);
-    expect(stars(1, 3)).toBeLessThanOrEqual(0.65);
-    expect(stars(4, 6)).toBeGreaterThanOrEqual(0.25);
-    expect(stars(4, 6)).toBeLessThanOrEqual(0.35);
-    expect(stars(7, 8)).toBeGreaterThanOrEqual(0.06);
-    expect(stars(7, 8)).toBeLessThanOrEqual(0.1);
-    expect(stars(9, 9)).toBeGreaterThanOrEqual(0.01);
-    expect(stars(9, 9)).toBeLessThanOrEqual(0.02);
-    expect(stars(10, 10)).toBeGreaterThan(0);
-    expect(stars(10, 10)).toBeLessThanOrEqual(0.0015);
-    expect(median(many.map((r) => r.stars ?? 0))).toBe(3);
+  it('★は ★5 を頂点にした山なり：★5 がいちばん多く、★4・★6 が次に多く、両端に向かうほどレア', () => {
+    const of = (stars: number) => share((r) => r.stars === stars);
+    const counts = Array.from({ length: 10 }, (_, k) => of(k + 1));
+    const [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10] = [of(1), of(2), of(3), of(4), of(5), of(6), of(7), of(8), of(9), of(10)];
+    // 頂点は ★5（全体の 2〜3 割）
+    expect(Math.max(...counts)).toBe(s5);
+    expect(s5).toBeGreaterThanOrEqual(0.2);
+    expect(s5).toBeLessThanOrEqual(0.3);
+    // ★5 から離れるほど少ない（左右とも）
+    expect(s4).toBeLessThan(s5);
+    expect(s3).toBeLessThan(s4);
+    expect(s2).toBeLessThan(s3);
+    expect(s1).toBeLessThan(s2);
+    expect(s6).toBeLessThan(s5);
+    expect(s7).toBeLessThan(s6);
+    expect(s8).toBeLessThan(s7);
+    expect(s9).toBeLessThan(s8);
+    expect(s10).toBeLessThan(s9);
+    // ★4〜6 で半分以上。★1〜2 と ★8〜10 はどちらも 1 割前後
+    expect(s4 + s5 + s6).toBeGreaterThanOrEqual(0.5);
+    expect(s1 + s2).toBeGreaterThanOrEqual(0.05);
+    expect(s1 + s2).toBeLessThanOrEqual(0.14);
+    expect(s8 + s9 + s10).toBeGreaterThanOrEqual(0.05);
+    expect(s8 + s9 + s10).toBeLessThanOrEqual(0.14);
+    // ★10 はほんのひとにぎり（0.2〜1%）
+    expect(s10).toBeGreaterThanOrEqual(0.002);
+    expect(s10).toBeLessThanOrEqual(0.01);
+    expect(median(many.map((r) => r.stars ?? 0))).toBe(5);
   });
 });

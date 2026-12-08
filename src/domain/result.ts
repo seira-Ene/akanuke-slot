@@ -19,15 +19,15 @@ export function starsLabel(stars: number, scale: number = STAR_SCALE): string {
  * しきい値は npm run sim の分布から決める（目標は balance.test.ts）。称号はすべてオリジナル
  */
 export const RESULT_TIERS = [
-  { stars: 10, minTotal: 2523, title: '頂点に立つ伝説の垢抜け女神' },
-  { stars: 9, minTotal: 2353, title: '世紀の垢抜け女神' },
-  { stars: 8, minTotal: 2245, title: '時代をつくるトップアイコン' },
-  { stars: 7, minTotal: 2141, title: '光をまとうカリスマ美人' },
-  { stars: 6, minTotal: 2024, title: '洗練された大人のヒロイン' },
-  { stars: 5, minTotal: 1920, title: '街で噂の垢抜けヒロイン' },
-  { stars: 4, minTotal: 1830, title: 'みんなの憧れお姉さん' },
-  { stars: 3, minTotal: 1740, title: '笑顔がまぶしいナチュラル美人' },
-  { stars: 2, minTotal: 1633, title: '自分らしさ輝くおしゃれさん' },
+  { stars: 10, minTotal: 2440, title: '頂点に立つ伝説の垢抜け女神' },
+  { stars: 9, minTotal: 2295, title: '世紀の垢抜け女神' },
+  { stars: 8, minTotal: 2150, title: '時代をつくるトップアイコン' },
+  { stars: 7, minTotal: 2000, title: '光をまとうカリスマ美人' },
+  { stars: 6, minTotal: 1840, title: '洗練された大人のヒロイン' },
+  { stars: 5, minTotal: 1705, title: '街で噂の垢抜けヒロイン' },
+  { stars: 4, minTotal: 1605, title: 'みんなの憧れお姉さん' },
+  { stars: 3, minTotal: 1520, title: '笑顔がまぶしいナチュラル美人' },
+  { stars: 2, minTotal: 1435, title: '自分らしさ輝くおしゃれさん' },
   { stars: 1, minTotal: 0, title: 'これから咲くつぼみ美人' },
 ] as const;
 
