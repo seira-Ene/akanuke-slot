@@ -88,6 +88,27 @@ export interface Art {
   readonly alt: string;
 }
 
+/**
+ * 演出で全身の立ち絵を「肩から上」だけ見せるとき、絵の上から何割を見せるか。
+ * 小さい子ほど頭が大きいので多めに見せる
+ */
+const BUST_SHOW: Readonly<Record<(typeof CHARA_KEYS)[number], number>> = {
+  'chara-1-baby': 0.4,
+  'chara-2-elementary': 0.34,
+  'chara-3-junior': 0.32,
+  'chara-4-high': 0.3,
+  'chara-5-college': 0.3,
+  'chara-6-adult': 0.3,
+};
+
+const isCharaKey = (key: ArtKey): key is (typeof CHARA_KEYS)[number] => CHARA_KEYS.some((k) => k === key);
+
+/** 全身の立ち絵なら、肩から上に切り抜くときに見せる割合（0〜1）。カットインのカードなど立ち絵でない絵・絵文字は null */
+export function bustShowOf(art: Art): number | null {
+  if (art.url === null || art.key === null || !isCharaKey(art.key)) return null;
+  return BUST_SHOW[art.key];
+}
+
 /** 候補のキーを順に見て、最初にある画像を使う。どれもなければ絵文字 */
 export function pickArt(catalog: ArtCatalog, keys: readonly ArtKey[], emoji: string, alt: string): Art {
   for (const key of keys) {

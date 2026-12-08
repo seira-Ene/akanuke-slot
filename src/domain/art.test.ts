@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ART_KEYS,
+  bustShowOf,
   catalogFromFiles,
   catalogOf,
   charaArt,
@@ -106,6 +107,29 @@ describe('カットインとリザルトの画像（なければ次の候補 →
       emoji: '👩',
       alt: 'alt',
     });
+  });
+});
+
+describe('演出で肩から上だけ見せる割合（bustShowOf）', () => {
+  const all: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/img/${k}.webp`]));
+
+  it('全身の立ち絵だけ切り抜く。小さい子ほど頭が大きいので多めに見せる', () => {
+    const baby = bustShowOf(charaArt(all, turnOfAge(0)));
+    const adult = bustShowOf(charaArt(all, turnOfAge(22)));
+    expect(baby).not.toBeNull();
+    expect(adult).not.toBeNull();
+    for (let age = 0; age <= 30; age += 2) {
+      const show = bustShowOf(charaArt(all, turnOfAge(age)));
+      expect(show).toBeGreaterThanOrEqual(0.25);
+      expect(show).toBeLessThanOrEqual(0.45);
+    }
+    expect(baby ?? 0).toBeGreaterThan(adult ?? 1);
+  });
+
+  it('カットインのカード・リザルトの絵・絵文字は切り抜かない', () => {
+    expect(bustShowOf(cutInArt(all, 'jackpot', ADULT))).toBeNull();
+    expect(bustShowOf(resultArt(all, 10))).toBeNull();
+    expect(bustShowOf(charaArt(NONE, 0))).toBeNull();
   });
 });
 

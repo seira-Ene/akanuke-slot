@@ -80,6 +80,7 @@ export function BattleOverlay({ buildup, phase, art, logoUrl, onSkip }: Props) {
               <ArtImage
                 art={art}
                 imageClassName="mt-1 h-[34vh] max-h-72 w-auto object-contain"
+                bustClassName="mt-1 h-[min(22vh,9rem)] w-full max-w-[9rem] [mask-image:linear-gradient(to_bottom,black_78%,transparent)]"
                 emojiClassName="mt-1 text-[64px] leading-none"
                 decorative
               />

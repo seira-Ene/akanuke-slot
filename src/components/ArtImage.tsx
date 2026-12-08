@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Art } from '../domain/art';
+import { bustShowOf, type Art } from '../domain/art';
 
 interface Props {
   art: Art;
@@ -9,16 +9,21 @@ interface Props {
   emojiClassName: string | null;
   /** 飾りとして重ねるだけなら true（読み上げない） */
   decorative?: boolean;
+  /**
+   * 演出用：全身の立ち絵を肩から上だけ見せる枠のクラス（置き場所・幅と高さ・アニメーション・裾のぼかし）。
+   * 立ち絵のときだけこの枠で切り抜き、カットインのカードなど立ち絵でない絵は imageClassName のまま出す
+   */
+  bustClassName?: string;
 }
 
 /**
  * 利用者のイラストか、なければ絵文字を出す。画像の読み込みに失敗したら（ファイルが壊れているなど）その場で絵文字に切り替える
  */
-export function ArtImage({ art, imageClassName, emojiClassName, decorative = false }: Props) {
+export function ArtImage({ art, imageClassName, emojiClassName, decorative = false, bustClassName }: Props) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = art.url !== null && art.url !== failedUrl ? art.url : null;
   if (url !== null) {
-    return (
+    const img = (className: string, height?: string) => (
       <img
         src={url}
         alt={decorative ? '' : art.alt}
@@ -26,9 +31,23 @@ export function ArtImage({ art, imageClassName, emojiClassName, decorative = fal
         data-art={art.key ?? undefined}
         draggable={false}
         onError={() => setFailedUrl(url)}
-        className={imageClassName}
+        className={className}
+        style={height === undefined ? undefined : { height }}
       />
     );
+    const show = bustShowOf(art);
+    if (bustClassName !== undefined && show !== null) {
+      // 枠の高さに「見せる割合」だけ入るよう絵を拡大し、上をそろえて下を切る
+      return (
+        <span
+          data-testid="art-bust"
+          className={`flex justify-center overflow-hidden ${bustClassName}`}
+        >
+          {img('w-auto max-w-none shrink-0 self-start object-contain', `${(100 / show).toFixed(1)}%`)}
+        </span>
+      );
+    }
+    return img(imageClassName);
   }
   if (emojiClassName === null) return null;
   return decorative ? (

@@ -37,6 +37,7 @@ export function CutInOverlay({ cutIn, art, logo = null, onSkip }: Props) {
         art={art}
         decorative
         imageClassName="absolute inset-x-0 bottom-[46%] mx-auto h-[42vh] max-h-96 w-auto animate-cutin-chara object-contain drop-shadow-[0_0_20px_rgba(255,255,255,0.8)] motion-reduce:animate-none"
+        bustClassName="absolute inset-x-0 bottom-[46%] mx-auto h-[min(32vh,18rem)] w-[min(32vh,18rem)] [mask-image:linear-gradient(to_bottom,black_78%,transparent)] animate-cutin-chara drop-shadow-[0_0_20px_rgba(255,255,255,0.8)] motion-reduce:animate-none"
         emojiClassName={null}
       />
       <span

@@ -66,6 +66,7 @@ export function DevelopView({ kind, phase, categories, gains, finish, art, onSki
           art={art}
           decorative
           imageClassName="h-40 w-auto animate-cutin-chara object-contain drop-shadow-[0_0_18px_rgba(255,255,255,0.75)] motion-reduce:animate-none"
+          bustClassName="h-40 w-40 [mask-image:linear-gradient(to_bottom,black_78%,transparent)] animate-cutin-chara drop-shadow-[0_0_18px_rgba(255,255,255,0.75)] motion-reduce:animate-none"
           emojiClassName="text-7xl"
         />
       </span>

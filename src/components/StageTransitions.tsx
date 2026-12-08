@@ -50,6 +50,7 @@ export function DebutBanner({ stage, title, art }: { stage: StageId; title: stri
         <ArtImage
           art={art}
           imageClassName="h-16 w-auto object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.6)]"
+          bustClassName="h-14 w-14 shrink-0 rounded-full bg-white/10 ring-2 ring-amber-200/70"
           emojiClassName="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-3xl ring-1 ring-white/50"
         />
         <span className="flex flex-col text-left">

@@ -1615,9 +1615,15 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
     await spinTimes(withArt.user, 7);
     expect(screen.getByTestId('period')).toHaveTextContent('16歳');
     expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-4-high');
+    // 演出の立ち絵は肩から上だけ。年齢の帯の横は全身のまま
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-bust')).toContainElement(
+      within(screen.getByTestId('cut-in')).getByTestId('art-image'),
+    );
+    expect(within(screen.getByTestId('period-chara')).queryByTestId('art-bust')).not.toBeInTheDocument();
     await withArt.user.click(spinButton());
     expect(screen.getByTestId('period')).toHaveTextContent('18歳');
     expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
+    expect(within(screen.getByTestId('cut-in')).queryByTestId('art-bust')).not.toBeInTheDocument();
     withArt.unmount();
 
     const without = await setup();
@@ -1666,6 +1672,7 @@ describe('女の子のイラスト（full：発展ビューとデビュー帯）
     await click(spinButton());
     advance(1860);
     expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-1-baby');
+    expect(within(screen.getByTestId('develop')).getByTestId('art-bust')).toBeInTheDocument();
   });
 
   it('デビュー帯に新しい年代の立ち絵が出る。年齢の帯の立ち絵は、帯が出て背景が切り替わるまで前の年代のまま', async () => {
@@ -1680,6 +1687,7 @@ describe('女の子のイラスト（full：発展ビューとデビュー帯）
     expect(headerChara()).toHaveAttribute('data-art', 'chara-1-baby');
     advance(500); // 4.0 秒：デビュー帯が出て、背景が切り替わる
     expect(within(screen.getByTestId('debut-band')).getByRole('img')).toHaveAccessibleName('6〜11歳のわたし');
+    expect(within(screen.getByTestId('debut-band')).getByTestId('art-bust')).toBeInTheDocument();
     expect(headerChara()).toHaveAttribute('data-art', 'chara-2-elementary');
   });
 });
