@@ -1338,7 +1338,7 @@ export function GameScreen({
       }
     >
       {/* 左の列（PC）：年齢・ステージ・6 マス・回す。スマホは contents で今までどおり縦 1 列 */}
-      <div className="contents lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:justify-center-safe lg:gap-3 lg-short:gap-2">
+      <div className="contents lg:col-start-1 lg:row-start-2 lg:-mx-2 lg:flex lg:min-h-0 lg:flex-col lg:justify-center-safe lg:gap-3 lg:overflow-y-auto lg:px-2 lg:py-2 lg-short:gap-2">
         <PeriodHeader
           turn={current.turn}
           cycle={current.cycle}
@@ -1354,29 +1354,32 @@ export function GameScreen({
             <BuildupBand buildup={show.buildup} stepLevel={show.stepLevel} />
           )}
         </div>
-        <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
-          {show && (
-            <SpinMarks
-              flash={show.presentation.flash}
-              lamp={show.presentation.lamp}
-              premium={show.presentation.premium}
-              pseudo={show.pseudoReached}
-              promoted={show.promoted && hasPromotion(show.presentation)}
-              zone={show.zone}
-              develop={show.celebrated ? show.develop : null}
-            />
-          )}
-          {lucky && (
-            <button
-              type="button"
-              aria-label="この神引きを𝕏でシェア"
-              onClick={() => shareOnX(luckyShareText(lucky, ageOf(current.turn), total))}
-              className="rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ring-1 ring-white/30"
-            >
-              𝕏 シェア
-            </button>
-          )}
-        </div>
+        {/* 予告・ナビなどのしるしと神引きのシェア。30 歳のリザルトを出したら片づける（リザルトに自分のシェアがある） */}
+        {!result && (
+          <div className="-my-1 flex min-h-6 flex-wrap items-center justify-center gap-1.5">
+            {show && (
+              <SpinMarks
+                flash={show.presentation.flash}
+                lamp={show.presentation.lamp}
+                premium={show.presentation.premium}
+                pseudo={show.pseudoReached}
+                promoted={show.promoted && hasPromotion(show.presentation)}
+                zone={show.zone}
+                develop={show.celebrated ? show.develop : null}
+              />
+            )}
+            {lucky && (
+              <button
+                type="button"
+                aria-label="この神引きを𝕏でシェア"
+                onClick={() => shareOnX(luckyShareText(lucky, ageOf(current.turn), total))}
+                className="rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ring-1 ring-white/30"
+              >
+                𝕏 シェア
+              </button>
+            )}
+          </div>
+        )}
 
         {result ? (
           <ResultCard
@@ -1392,17 +1395,19 @@ export function GameScreen({
         ) : (
           <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />
         )}
-        <div className="-mt-2 flex h-7 justify-center">
-          {playing && (
-            <button
-              type="button"
-              onClick={skipShow}
-              className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft shadow-sm ring-1 ring-white/15"
-            >
-              演出スキップ ▶▶
-            </button>
-          )}
-        </div>
+        {!result && (
+          <div className="-mt-2 flex h-7 justify-center">
+            {playing && (
+              <button
+                type="button"
+                onClick={skipShow}
+                className="rounded-full bg-night-800/90 px-3 py-1 text-xs font-extrabold text-ink-soft shadow-sm ring-1 ring-white/15"
+              >
+                演出スキップ ▶▶
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 右の列（PC）：ミッション・総合値と順位・成長ログ。スマホは「回す」をスクロールなしで押せるよう、ミッションのカードと前兆の案内は「回す」の下に置く */}

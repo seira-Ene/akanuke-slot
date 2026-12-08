@@ -19,7 +19,7 @@ export function PeriodHeader({ turn, cycle, flash = false, art }: Props) {
   return (
     <section
       aria-label="年齢"
-      className="flex items-end gap-3 rounded-2xl bg-night-900/85 py-2.5 short:py-1.5 pr-4 pl-3 shadow-[0_6px_18px_rgba(0,0,0,0.35)] ring-1 ring-white/10"
+      className="flex items-end gap-3 rounded-2xl bg-night-900/85 py-2.5 short:py-1.5 lg-short:py-1.5 pr-4 pl-3 shadow-[0_6px_18px_rgba(0,0,0,0.35)] ring-1 ring-white/10"
     >
       <div data-testid="period-chara" className="flex h-16 w-12 shrink-0 items-end justify-center">
         <ArtImage

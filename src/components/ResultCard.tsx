@@ -97,7 +97,7 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
         aria-hidden="true"
         className={`absolute inset-0 rounded-3xl ${result.stage === 'rainbow' ? 'rainbow-ring animate-rainbow motion-reduce:animate-none' : 'gold-frame'}`}
       />
-      <div className="relative overflow-hidden rounded-[21px] border border-amber-200 bg-white px-4 pt-4 pb-5 text-center lg-short:pt-3 lg-short:pb-3">
+      <div className="relative overflow-hidden rounded-[21px] border border-amber-200 bg-white px-4 pt-4 pb-5 text-center lg-short:pt-3 lg-short:pb-3 lg-tiny:pt-2 lg-tiny:pb-2.5">
         <div
           aria-hidden="true"
           data-testid="result-scene"
@@ -135,10 +135,10 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
               ))}
             </p>
 
-            <figure data-testid="voice" className="mt-3 flex items-end gap-2 text-left">
+            <figure data-testid="voice" className="mt-3 flex items-end gap-2 text-left lg-tiny:mt-1.5">
               <ArtImage
                 art={art}
-                imageClassName="h-32 w-24 shrink-0 lg:h-40 lg:w-28 lg-short:h-32 lg-short:w-24 object-contain object-bottom drop-shadow-[0_3px_8px_rgba(74,47,61,0.35)]"
+                imageClassName="h-32 w-24 shrink-0 lg:h-40 lg:w-28 lg-short:h-32 lg-short:w-24 lg-tiny:h-24 lg-tiny:w-20 object-contain object-bottom drop-shadow-[0_3px_8px_rgba(74,47,61,0.35)]"
                 emojiClassName="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-pink-100 to-amber-100 text-2xl ring-2 ring-white"
               />
               <blockquote className="relative flex-1 rounded-2xl rounded-bl-sm bg-white px-3 py-2 text-[13px] leading-snug font-extrabold text-pink-600 shadow-[0_3px_12px_rgba(244,114,182,0.25)] ring-1 ring-pink-100">
@@ -149,33 +149,36 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
           </div>
 
           <div className="lg:flex lg:flex-col">
-            <div data-testid="life-message" className="mt-3 lg:mt-0 space-y-0.5 text-[13px] leading-relaxed font-bold text-plum-900">
+            <div
+              data-testid="life-message"
+              className="mt-3 lg:mt-0 space-y-0.5 text-[13px] leading-relaxed font-bold text-plum-900 lg-short:space-y-0 lg-short:leading-snug lg-tiny:text-xs"
+            >
               {result.message.map((line) => (
                 <p key={line}>{line}</p>
               ))}
             </div>
 
-            <dl data-testid="result-summary" className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
-              <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+            <dl data-testid="result-summary" className="mt-3 grid grid-cols-3 gap-1.5 text-[11px] font-extrabold lg-short:mt-2">
+              <div className="rounded-xl bg-amber-50 px-1 py-1.5 lg-tiny:py-1">
                 <dt className="text-plum-500">総合垢抜け値</dt>
                 <dd className="text-base text-plum-900 tabular-nums">{fmt(result.total)}</dd>
               </div>
-              <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+              <div className="rounded-xl bg-amber-50 px-1 py-1.5 lg-tiny:py-1">
                 <dt className="text-plum-500">同世代順位</dt>
                 <dd className="text-base text-plum-900 tabular-nums">{fmt(result.peerRank)}位</dd>
               </div>
-              <div className="rounded-xl bg-amber-50 px-1 py-1.5">
+              <div className="rounded-xl bg-amber-50 px-1 py-1.5 lg-tiny:py-1">
                 <dt className="text-plum-500">S ／ A 以上</dt>
                 <dd className="text-base text-plum-900 tabular-nums">
                   {result.countS} ／ {result.countA}
                 </dd>
               </div>
             </dl>
-            <p className="mt-2 text-xs font-bold text-plum-500">
+            <p className="mt-2 text-xs font-bold text-plum-500 lg-short:mt-1">
               いちばん輝いたのは {top ? `${top.emoji} ${top.name}` : ''}（{result.top.rank}ランク）
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2 lg-short:mt-2">
               <button
                 type="button"
                 onClick={onShareX}
@@ -200,7 +203,7 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
               type="button"
               onClick={onRestart}
               disabled={busy}
-              className="mt-2 rounded-full bg-pink-500 px-6 py-2.5 lg:self-center text-sm font-extrabold text-white shadow-[0_3px_0_#be185d] active:translate-y-0.5 disabled:opacity-50"
+              className="mt-2 mb-1 rounded-full bg-pink-500 px-6 py-2.5 lg:self-center lg-short:mt-0.5 lg-short:py-2 text-sm font-extrabold text-white shadow-[0_3px_0_#be185d] active:translate-y-0.5 disabled:opacity-50"
             >
               👶 もう一度人生を始める
             </button>

@@ -4,6 +4,8 @@
 @custom-variant short (@media (max-width: 767px) and (max-height: 760px));
 /* PC（lg 以上）で縦が短い画面（1366×768・1280×720 など）：1 画面に収めるため、余白と大きさを詰める */
 @custom-variant lg-short (@media (min-width: 1024px) and (max-height: 820px));
+/* PC でさらに縦が短い画面（ツールバーを引いた表示領域が 600〜700px 程度）：6 マスとリザルトをもう一段詰める */
+@custom-variant lg-tiny (@media (min-width: 1024px) and (max-height: 700px));
 
 @theme {
   --font-sans: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;

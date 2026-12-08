@@ -1317,6 +1317,17 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     expect(voice).toHaveTextContent('― 30歳の私');
   }, 30_000);
 
+  it('リザルトを出したら、予告・ナビなどのしるしと演出スキップは片づける（14 回目までは出ている）', async () => {
+    const { user } = await setup();
+    await spinTimes(user, 14);
+    expect(screen.getByTestId('spin-marks')).toBeInTheDocument();
+    await user.click(spinButton());
+    expect(result()).toBeInTheDocument();
+    expect(screen.queryByTestId('spin-marks')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '演出スキップ ▶▶' })).not.toBeInTheDocument();
+    expect(within(result()).getByRole('button', { name: /もう一度人生を始める/ })).toBeEnabled();
+  }, 30_000);
+
   it('「𝕏 で結果をシェア」で、最終称号・★・総合値・順位・いちばん育ったステータス・ハッシュタグ・URL 入りの投稿画面を開く', async () => {
     const { sharer, calls } = recordingSharer();
     const { user } = await setup(fakeSupabase(), { sharer });

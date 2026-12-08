@@ -92,7 +92,7 @@ export function StatPanel({
         />
       )}
       <div
-        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 short:pt-2.5 short:pb-1.5 lg:pt-6 lg:pb-5 lg-short:pt-4 lg-short:pb-3 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
+        className={`relative flex h-full flex-col items-center rounded-2xl px-1.5 pt-3.5 pb-2.5 short:pt-2.5 short:pb-1.5 lg:pt-6 lg:pb-5 lg-short:pt-4 lg-short:pb-3 lg-tiny:pt-2.5 lg-tiny:pb-2 shadow-[0_6px_18px_rgba(0,0,0,0.4)] ring-1 ring-white/10 ${
           glow === 'gold'
             ? 'bg-gradient-to-b from-amber-400/30 to-night-900'
             : glow === 'bad'
@@ -134,7 +134,7 @@ export function StatPanel({
         )}
 
         {/* 主役：この回に増えた値（いちばん大きく）。回転中はリール */}
-        <div className="mt-1.5 flex h-12 items-center justify-center short:mt-1 short:h-10 lg:mt-2 lg:h-20 lg-short:h-16">
+        <div className="mt-1.5 flex h-12 items-center justify-center short:mt-1 short:h-10 lg:mt-2 lg:h-20 lg-short:h-16 lg-tiny:mt-1 lg-tiny:h-12">
           {rolling ? (
             <Reel seed={index + 1} />
           ) : gain ? (
@@ -145,7 +145,7 @@ export function StatPanel({
                 fresh ? 'animate-pop' : 'opacity-70'
               }`}
             >
-              <span className="text-[26px] tabular-nums short:text-[22px] lg:text-[40px] lg-short:text-4xl">
+              <span className="text-[26px] tabular-nums short:text-[22px] lg:text-[40px] lg-short:text-4xl lg-tiny:text-[28px]">
                 {hidden ? '+??' : formatDelta(gain.delta)}
               </span>
               <span className="mt-0.5 text-[9px] tracking-wider lg:text-[10px]">{RARITY_LABEL[gain.rarity]}</span>
@@ -158,12 +158,12 @@ export function StatPanel({
         </div>
 
         {/* 控えめなサブ表示：ランクと累計値 */}
-        <div className="mt-1 flex items-baseline gap-1 short:mt-0.5 lg:mt-2 lg-short:mt-1">
+        <div className="mt-1 flex items-baseline gap-1 short:mt-0.5 lg:mt-2 lg-short:mt-1 lg-tiny:mt-0.5">
           <span
             key={rankUp ? `up-${rank}` : rank}
             data-testid="rank"
             aria-label={`ランク${rank}`}
-            className={`inline-block text-lg leading-none font-extrabold short:text-base lg:text-2xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
+            className={`inline-block text-lg leading-none font-extrabold short:text-base lg:text-2xl lg-tiny:text-xl ${RANK_STYLE[rank]} ${rankUp ? 'animate-rank-up motion-reduce:animate-none' : ''}`}
           >
             {rank}
           </span>
