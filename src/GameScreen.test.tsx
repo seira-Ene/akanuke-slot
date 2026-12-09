@@ -20,24 +20,28 @@ import { memoryStorage } from './test/helpers';
 /**
  * rng = 常に 0 のとき:
  * - 新規ゲーム: 全ステータス 5、得意 = スキンケア、苦手 = ヘア
- * - 毎回: 全マス RAINBOW +33（得意 ×1.5 → 49、苦手 ×0.7 → 23）。いちばん伸びるのはスキンケア
- *   1 回目（2 歳）→ スキンケア 54(F)、ヘア 28(G)、他 38(F)／2 回目（4 歳）→ 103(E)、51(F)、71(E)
+ * - 毎回: 全マス RAINBOW +32（得意 ×1.5 → 48、苦手 ×0.7 → 22）。いちばん伸びるのはスキンケア
+ *   1 回目（2 歳）→ スキンケア 53(F)、ヘア 27(G)、他 37(F)／2 回目（4 歳）→ 101(E)、49(F)、69(F)
  * - 毎回のスピンのあとで前兆（白のオーラ）に入る（14・15 回目のあとは入らない）→ 2〜14 回目はチャンスゾーン
  * - 特別ミッション：6 歳（3 回目）に発生 → 8 歳で達成（+15）／12 歳 → 14 歳で達成／18 歳 → 22 歳で達成／
- *   22 歳（11 回目）に発生 → 26 歳で失敗
+ *   22 歳（11 回目）に発生 → 24 歳で達成
+ * - 覚醒ゾーンには入らない。30 歳のタイムスリップ抽選は赤（そのままゴール）
  *   15 回目（30 歳ゴール）→ 785(S)、395(A)、545(S)
  * ランクのしきい値は src/domain/rank.ts（F 35・E 75・D 120・C 170・B 230・A 300・S 400）
  */
 const zero = () => 0;
 
-/** 結果の乱数の数：新しい人生で 10 個（初期値 6・得意・苦手・ヒロイン 2）、1 回のスピンで 16 個（6 マスの 12 個・前兆・オーラ・PREMIUM・確変の抽選） */
+/** 結果の乱数の数：新しい人生で 10 個（初期値 6・得意・苦手・ヒロイン 2）、1 回のスピンで 18 個（6 マスの 12 個・前兆・オーラ・PREMIUM・確変・覚醒ゾーン・タイムスリップの抽選） */
 const NEW_GAME_DRAWS = 10;
 /** 新しい人生の中の位置：モンスター娘ルートの抽選（1 − 7% 以上で当たり） */
 const MONSTER_DRAW = 8;
-const SPIN_DRAWS = 16;
+const SPIN_DRAWS = 18;
 /** そのスピンの中の位置：PREMIUM の抽選と、確変の突入・継続の抽選 */
 const PREMIUM_DRAW = 14;
 const KAKUHEN_DRAW = 15;
+/** そのスピンの中の位置：覚醒ゾーンの突入の抽選と、30 歳のタイムスリップ抽選 */
+const AWAKENING_DRAW = 16;
+const SLIP_DRAW = 17;
 
 /** rng = 0 のまま、pick が値を返した位置（何回目のスピンの何個目か。どちらも 0 始まり）だけ変える */
 function zeroExcept(pick: (spinIndex: number, k: number) => number | null): Rng {
@@ -48,6 +52,12 @@ function zeroExcept(pick: (spinIndex: number, k: number) => number | null): Rng 
     return pick(Math.floor((n - NEW_GAME_DRAWS) / SPIN_DRAWS), (n - NEW_GAME_DRAWS) % SPIN_DRAWS) ?? 0;
   };
 }
+
+/** rng = 0 のまま、30 歳に届く回（15 回目）のタイムスリップ抽選だけ r にする（0.8：金／0.99：虹） */
+const slipAt = (r: number) => zeroExcept((s, k) => (s === 14 && k === SLIP_DRAW ? r : null));
+
+/** rng = 0 のまま、spinIndex 回目（0 始まり）のスピンで覚醒ゾーンの突入が決まる（次の回から 3 回） */
+const awakenAfter = (spinIndex: number) => zeroExcept((s, k) => (s === spinIndex && k === AWAKENING_DRAW ? 0.99 : null));
 
 /** 1 回目のスピンが PREMIUM（全マス虹なので出してよい回）。PREMIUM の回は必ず確変に突入する */
 const premiumFirst = () => zeroExcept((s, k) => (s === 0 && k === PREMIUM_DRAW ? 0.99 : null));
@@ -158,12 +168,12 @@ describe('育成スロットの基本（第 2 週から）', () => {
     const { user } = await setup();
     await user.click(spinButton());
 
-    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+49RAINBOW');
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('54');
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+48RAINBOW');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('53');
     expect(within(panel('スキンケア')).getByTestId('rank')).toHaveTextContent('F');
-    expect(within(panel('ヘア')).getByTestId('gain')).toHaveTextContent('+23');
+    expect(within(panel('ヘア')).getByTestId('gain')).toHaveTextContent('+22');
     expect(within(panel('ヘア')).getByTestId('rank')).toHaveTextContent('G');
-    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('38');
+    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('37');
     expect(screen.getAllByTestId('gain')).toHaveLength(6);
   });
 
@@ -174,7 +184,7 @@ describe('育成スロットの基本（第 2 週から）', () => {
     first.unmount();
 
     await setup(fakeSupabase(storage));
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('103');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('101');
     expect(screen.getByTestId('period')).toHaveTextContent('4歳（乳幼児）');
     expect(spinButton()).toBeEnabled();
   });
@@ -228,10 +238,10 @@ describe('育成スロットの基本（第 2 週から）', () => {
     expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(30, 0).toLocaleString('ja-JP')}位`);
 
     await user.click(spinButton());
-    // 54 + 28 + 38 × 4 = 234
-    expect(screen.getByTestId('total')).toHaveTextContent('234');
-    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +204');
-    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(234, 1).toLocaleString('ja-JP')}位`);
+    // 53 + 27 + 37 × 4 = 228
+    expect(screen.getByTestId('total')).toHaveTextContent('228');
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +198');
+    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(228, 1).toLocaleString('ja-JP')}位`);
     expect(screen.getByTestId('rank-diff')).toHaveTextContent('位アップ');
   });
 
@@ -240,7 +250,7 @@ describe('育成スロットの基本（第 2 週から）', () => {
     await user.click(spinButton());
     expect(spinButton()).toBeEnabled();
     await user.click(spinButton());
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('103');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('101');
     expect(screen.queryByRole('button', { name: '完了' })).not.toBeInTheDocument();
     expect(screen.queryByText(/リアル垢抜けアクション/)).not.toBeInTheDocument();
   });
@@ -292,10 +302,10 @@ describe('0 歳〜30 歳の人生（2 回目のピボットの受入基準）', 
     expect(within(card).getByTestId('result-summary')).toHaveTextContent('5 ／ 6');
     const log = screen.getByRole('list', { name: 'ログ' });
     // ストーリー 15 件 + デビュー 5 件（6・12・16・18・22 歳）+ チャンスゾーン 13 件（2〜14 回目）
-    // + ミッションの発生 4 件・達成 3 件・失敗 1 件 + ゴール 1 件
+    // + ミッションの発生 4 件・達成 4 件 + ゴール 1 件
     expect(within(log).getAllByRole('listitem')).toHaveLength(42);
-    expect(within(log).getAllByTestId('log-success')).toHaveLength(3);
-    expect(within(log).getByTestId('log-failure')).toHaveTextContent('ミッション失敗… 次のチャンスに期待！');
+    expect(within(log).getAllByTestId('log-success')).toHaveLength(4);
+    expect(within(log).queryByTestId('log-failure')).not.toBeInTheDocument();
     expect(log).toHaveTextContent('30歳：年齢に合わせたケアを取り入れ、肌にハリが出てきた！');
     expect(log).toHaveTextContent('🎉 30歳、ゴール！');
     first.unmount();
@@ -475,7 +485,7 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
 
     advance(460);
     expect(stoppedCount()).toBe(1);
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('54');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('53');
     expect(within(panel('ヘア')).getByTestId('reel')).toBeInTheDocument();
 
     advance(220); // 0.68 秒：3 マス
@@ -507,7 +517,7 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
     expect(stoppedCount()).toBe(6);
     expect(screen.queryAllByTestId('reel')).toHaveLength(0);
-    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('38');
+    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('37');
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
     expect(screen.queryByTestId('confetti')).not.toBeInTheDocument();
     expect(within(panel('スキンケア')).getByTestId('rank-up')).toBeInTheDocument();
@@ -529,7 +539,7 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     expect(screen.getByTestId('period')).toHaveTextContent('4歳（乳幼児）');
     // 2 回目の回転中は、1 回目の結果（54）から回る
     expect(screen.getAllByTestId('reel')).toHaveLength(6);
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('54');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('53');
     // 2 回目は白オーラのチャンスゾーン（1 回目で前兆に入った）。赤オーラではないので、シャッター（全画面）は出ずにそのまま回る
     expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
     expect(screen.getByTestId('stage-label')).toHaveAttribute('data-stage', 'chance');
@@ -539,7 +549,7 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
 
     advance(730); // 1.13 秒：全部止まってお祝い
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('103');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('101');
     expect(screen.getAllByTestId('cut-in')).toHaveLength(1);
   });
 
@@ -565,9 +575,9 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     expect(stoppedCount()).toBe(6);
     expect(screen.getByTestId('total')).toHaveTextContent('30');
     advance(100); // 1.13 秒：お祝い → まとめて更新
-    expect(screen.getByTestId('total')).toHaveTextContent('234');
-    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +204');
-    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(234, 1).toLocaleString('ja-JP')}位`);
+    expect(screen.getByTestId('total')).toHaveTextContent('228');
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +198');
+    expect(screen.getByTestId('peer-rank')).toHaveTextContent(`${peerRank(228, 1).toLocaleString('ja-JP')}位`);
     expect(screen.getByTestId('rank-diff')).toHaveTextContent('位アップ');
     expect(logSection()).toHaveTextContent('2歳：');
   });
@@ -579,8 +589,8 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     expect(screen.getByTestId('total')).toHaveTextContent('30');
 
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
-    expect(screen.getByTestId('total')).toHaveTextContent('234');
-    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +204');
+    expect(screen.getByTestId('total')).toHaveTextContent('228');
+    expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +198');
     expect(logSection()).toHaveTextContent('2歳：');
   });
 
@@ -590,13 +600,13 @@ describe('演出の時間割り（full：偽のタイマーで時間を進めて
     advance(700);
     await click(spinButton());
     // 1 回目の結果は出る
-    expect(screen.getByTestId('total')).toHaveTextContent('234');
+    expect(screen.getByTestId('total')).toHaveTextContent('228');
     expect(logSection()).toHaveTextContent('2歳：');
     // 2 回目の結果（4 歳）はまだ
     expect(logSection()).not.toHaveTextContent('4歳：');
     advance(1530);
     expect(logSection()).toHaveTextContent('4歳：');
-    expect(screen.getByTestId('total')).not.toHaveTextContent('234');
+    expect(screen.getByTestId('total')).not.toHaveTextContent('228');
   });
 });
 
@@ -660,8 +670,8 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
     const skincare = panel('スキンケア');
     expect(skincare).toHaveAttribute('data-promoted', 'true');
     expect(skincare).toHaveAttribute('data-rarity', 'rainbow');
-    expect(within(skincare).getByTestId('gain')).toHaveTextContent('+49RAINBOW');
-    expect(within(skincare).getByTestId('value')).toHaveTextContent('54');
+    expect(within(skincare).getByTestId('gain')).toHaveTextContent('+48RAINBOW');
+    expect(within(skincare).getByTestId('value')).toHaveTextContent('53');
     expect(panel('ヘア')).not.toHaveAttribute('data-promoted');
     expect(screen.getByTestId('promote')).toHaveTextContent('昇格!!');
     expect(marks()).toHaveTextContent('昇格!!');
@@ -785,7 +795,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     advance(800); // 4.06 秒：ドン！ 6 マスが同時に止まる
     expect(view()).toHaveAttribute('data-phase', 'reveal');
     expect(stoppedCount()).toBe(6);
-    expect(within(view() ?? document.body).getByLabelText('スキンケア：レインボー +49')).toBeInTheDocument();
+    expect(within(view() ?? document.body).getByLabelText('スキンケア：レインボー +48')).toBeInTheDocument();
     expect(calls).toContain('cue:don');
     // 1 マスずつの停止音は鳴らさない
     expect(calls.some((c) => c.startsWith('reveal:'))).toBe(false);
@@ -844,7 +854,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     advance(460); // 1.76 秒：昇格
     expect(screen.getByTestId('promote')).toHaveAttribute('data-phase', 'shown');
     expect(skincare()).toHaveAttribute('data-rarity', 'rainbow');
-    expect(within(skincare()).getByTestId('value')).toHaveTextContent('54');
+    expect(within(skincare()).getByTestId('value')).toHaveTextContent('53');
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
     advance(800); // 2.56 秒：「昇格!!」が消えて、お祝いのカットイン
     expect(screen.queryByTestId('promote')).not.toBeInTheDocument();
@@ -861,7 +871,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
     expect(panel('スキンケア')).toHaveAttribute('data-rarity', 'rainbow');
     expect(panel('スキンケア')).not.toHaveAttribute('data-hidden');
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('54');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('53');
     expect(screen.getByTestId('spin-marks')).toHaveTextContent('昇格!!');
     advance(3000);
     expect(screen.queryByTestId('promote')).not.toBeInTheDocument();
@@ -916,7 +926,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     expect(screen.getByTestId('pseudo-banner')).toBeInTheDocument();
     await click(spinButton());
     expect(screen.getByTestId('period')).toHaveTextContent('4歳（乳幼児）');
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('54');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('53');
     // 1 回目の残りのタイマーは片づいている：2 回目の ×2 は 0.45 秒後
     advance(300);
     expect(screen.queryByTestId('pseudo-banner')).not.toBeInTheDocument();
@@ -985,12 +995,23 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
     const second = await setup(fakeSupabase(storage));
     expect(screen.getByTestId('mission-turns')).toHaveTextContent('2');
     await second.user.click(spinButton());
-    // 152 + 49 + 15 = 216（C）、ヘア 74 + 23 + 15 = 112（E）
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('216');
-    expect(within(panel('ヘア')).getByTestId('value')).toHaveTextContent('112');
+    // 149 + 48 + 15 = 212（C）、ヘア 71 + 22 + 15 = 108（E）
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('212');
+    expect(within(panel('ヘア')).getByTestId('value')).toHaveTextContent('108');
     expect(within(panel('ヘア')).getByTestId('rank')).toHaveTextContent('E');
     expect(card()).not.toBeInTheDocument();
     expect(screen.getByTestId('log-success')).toHaveTextContent('🎉 ミッション達成!! 全ステータス +15');
+  });
+
+  it('期限までに達成できないとミッション失敗：成長ログに「ミッション失敗…」が出て、カードが消える', async () => {
+    // 6 歳で「苦手のヘアをランクアップ」が発生。8・10 歳はヘアだけ BAD（−5）にして、ランクが上がらないようにする
+    const rng = zeroExcept((s, k) => ((s === 3 || s === 4) && k === 2 ? 0.9999 : null));
+    const { user } = await setup(fakeSupabase(), { rng });
+    await spinTimes(user, 5);
+    // 71 − 5 − 5 = 61（F のまま）
+    expect(within(panel('ヘア')).getByTestId('value')).toHaveTextContent('61');
+    expect(screen.getByTestId('log-failure')).toHaveTextContent('ミッション失敗… 次のチャンスに期待！');
+    expect(card()).not.toBeInTheDocument();
   });
 
   it('ミッションの途中経過：レインボーの数・総合値の伸びと残りの回数がカードに出る', async () => {
@@ -1000,9 +1021,9 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
     expect(screen.getByTestId('mission-progress')).toHaveTextContent('レインボー 0／2');
 
     await spinTimes(user, 4);
-    // 18 歳（9 回目）に発生、10 回目で +204
+    // 18 歳（9 回目）に発生、10 回目で +198
     expect(card()).toHaveTextContent('総合垢抜け値を+210以上伸ばせ！');
-    expect(screen.getByTestId('mission-progress')).toHaveTextContent('+204／+210');
+    expect(screen.getByTestId('mission-progress')).toHaveTextContent('+198／+210');
     expect(screen.getByTestId('mission-turns')).toHaveTextContent('1');
 
     // 11 回目（22 歳）：達成と同時に、社会人のミッションが発生
@@ -1032,7 +1053,7 @@ describe('マイナス成長（BAD のマス。第 8 週 ステップ 3 の受�
     expect(within(skin).getByTestId('rank')).toHaveTextContent('G');
     expect(within(skin).queryByTestId('rank-up')).not.toBeInTheDocument();
     // ほかのマスはいつもどおり伸びる
-    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('38');
+    expect(within(panel('メイク')).getByTestId('value')).toHaveTextContent('37');
     expect(screen.getByTestId('log-accident')).toHaveTextContent('⚡ おでかけで日焼け止めを塗り忘れ、ほっぺが真っ赤に…');
   });
 
@@ -1245,15 +1266,15 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     expect(screen.queryByTestId('develop')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shutter')).not.toBeInTheDocument();
     expect(screen.queryAllByTestId('gain')).toHaveLength(6);
-    // 152 + 49 = 201（ごほうびの前）。ネタバレ防止：総合値も回す前のまま
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('201');
+    // 149 + 48 = 197（ごほうびの前）。ネタバレ防止：総合値も回す前のまま
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('197');
     expect(screen.getByTestId('mission-card')).toBeInTheDocument();
     expect(screen.getByTestId('total').textContent).toBe(totalBefore);
     advance(2800); // 3.93 秒：カットインのあとに達成の帯。ごほうびが反映され、カードが消える
     expect(banner()).toHaveAttribute('data-result', 'success');
     expect(banner()).toHaveTextContent('🎉 ミッション達成!!全ステータス +15');
     expect(calls).toContain('cue:mission-success');
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('216');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('212');
     expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('total').textContent).not.toBe(totalBefore);
     expect(screen.getByTestId('total-diff')).toHaveTextContent('↑ +');
@@ -1269,7 +1290,7 @@ describe('前兆・チャンスゾーンと特別ミッションの時間割り�
     await click(spinButton());
     advance(500);
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
-    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('216');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('212');
     expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
     expect(aura()).toBeInTheDocument();
     advance(5000);
@@ -1398,7 +1419,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     await user.click(screen.getByRole('button', { name: 'この神引きを𝕏でシェア' }));
     const text = tweetText(calls.opened[0]);
     expect(text.split('\n')[0]).toBe('2歳で「👑 PREMIUM 確定!!」を引きました！');
-    expect(text).toContain('総合垢抜け値 234');
+    expect(text).toContain('総合垢抜け値 228');
     expect(text).toContain('#垢抜け人生スロット');
   });
 
@@ -2300,15 +2321,44 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(screen.queryByTestId('battle')).not.toBeInTheDocument();
   });
 
-  it('30 歳のゴールのカーテン：半分 → ガシャン（赤）→ 金・虹へ昇格 → 光が漏れて震える → 開いてゴールのロゴ', async () => {
+  /** 条件を満たすまで 50 ミリ秒ずつ進める（最大 max ミリ秒） */
+  function advanceUntil(ok: () => boolean, max = 10_000) {
+    for (let t = 0; t < max && !ok(); t += 50) advance(50);
+    expect(ok()).toBe(true);
+  }
+  const curtain = () => screen.queryByTestId('curtain');
+
+  it('ふつうの大当たりのカーテンは昇格しない（赤で閉まって、そのまま開いてロゴ）', async () => {
+    await setupFull({ buildup: 0.99 }, { art: WITH_LOGOS });
+    await click(spinButton());
+    expect(curtain()).toHaveAttribute('data-phase', 'half');
+    advance(1000);
+    expect(curtain()).toHaveAttribute('data-grade', 'red');
+    advance(1200);
+    expect(curtain()).toHaveAttribute('data-grade', 'red');
+    expect(screen.queryByText(/カーテンに昇格!!/)).not.toBeInTheDocument();
+    advanceUntil(() => curtain()?.getAttribute('data-phase') === 'open');
+    expect(within(curtain() ?? document.body).getByRole('img', { name: 'JACKPOT!!' })).toBeInTheDocument();
+  });
+
+  it('30 歳のタイムスリップ抽選：止まってからカーテンが赤で閉まり → 金 → 虹へ昇格 → 開いて「🌈 MIRACLE TIME SLIP!!」→ 20 歳へ戻る', async () => {
     const { player, calls } = recordingSound();
-    await setupFull({}, { art: WITH_LOGOS, sound: player });
+    await setupFull({}, { sound: player, rng: slipAt(0.99) });
     for (let i = 0; i < 14; i++) await click(spinButton());
     await click(spinButton());
-    const curtain = () => screen.queryByTestId('curtain');
+    // 押した時には溜めのカーテンは出ない。6 マスが止まって演出が終わってから抽選
+    expect(curtain()).not.toBeInTheDocument();
+    advance(1100);
+    expect(stoppedCount()).toBe(6);
+    expect(curtain()).not.toBeInTheDocument();
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳');
+    // ゴールのカットインとリザルトは、抽選の結果が出るまで出さない
+    expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+    advanceUntil(() => curtain() !== null);
     expect(curtain()).toHaveAttribute('data-phase', 'half');
-    expect(curtain()).toHaveTextContent('30年の集大成が…！');
-    expect(screen.queryByTestId('buildup-reveal')).not.toBeInTheDocument();
+    expect(curtain()).toHaveTextContent('運命のタイムスリップ抽選…！');
+    expect(screen.queryByRole('region', { name: 'リザルト' })).not.toBeInTheDocument();
+    expect(calls).toContain('cue:curtain');
     advance(1000);
     expect(curtain()).toHaveAttribute('data-phase', 'closed');
     expect(curtain()).toHaveAttribute('data-grade', 'red');
@@ -2324,9 +2374,110 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(curtain()).toHaveAttribute('data-phase', 'tease');
     advance(900);
     expect(curtain()).toHaveAttribute('data-phase', 'open');
-    expect(within(curtain() ?? document.body).getByRole('img', { name: '30th GOAL!!' })).toHaveAttribute('src', '/art/logo-goal.webp');
+    expect(curtain()).toHaveTextContent('🌈 MIRACLE TIME SLIP!!');
+    expect(curtain()).toHaveTextContent('10年前の20歳へ!!');
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳');
     advance(1200);
     expect(curtain()).not.toBeInTheDocument();
+    expect(screen.getByTestId('time-slip')).toHaveAttribute('data-slip', 'rainbow');
+    expect(calls).toContain('cue:time-slip');
+    // 年齢だけ戻り、ステータスはそのまま
+    expect(screen.getByTestId('period')).toHaveTextContent('20歳');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('785');
+    expect(screen.getByTestId('slip-label')).toHaveTextContent('🌈 MIRACLE TIME SLIP（20歳へ）');
+    expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent('10年前の20歳へ!!');
+    expect(screen.queryByRole('region', { name: 'リザルト' })).not.toBeInTheDocument();
+    advance(2600);
+    expect(screen.queryByTestId('time-slip')).not.toBeInTheDocument();
+    expect(spinButton()).toBeEnabled();
+
+    // もう一度 30 歳に届いたら抽選はなし（1 人生に 1 回）。ゴールのカットインとリザルト
+    for (let i = 0; i < 5; i++) await click(spinButton());
+    advance(1300);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'リザルト' })).toBeInTheDocument();
+    advance(8000);
+    expect(curtain()).not.toBeInTheDocument();
+  }, 30_000);
+
+  it('タイムスリップ抽選で赤：開いて「タイムスリップならず…」→ ゴールのカットイン・紙吹雪と一緒に 30 歳のリザルト', async () => {
+    await setupFull({}, { art: WITH_LOGOS });
+    for (let i = 0; i < 15; i++) await click(spinButton());
+    advanceUntil(() => curtain() !== null);
+    advanceUntil(() => curtain()?.getAttribute('data-phase') === 'open');
+    expect(curtain()).toHaveAttribute('data-grade', 'red');
+    expect(curtain()).toHaveTextContent('タイムスリップならず…');
+    expect(screen.queryByRole('region', { name: 'リザルト' })).not.toBeInTheDocument();
+    advanceUntil(() => curtain() === null);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+    expect(screen.getByTestId('confetti')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'リザルト' })).toBeInTheDocument();
+    expect(screen.queryByTestId('time-slip')).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent('🎉 30歳、ゴール！');
+  }, 30_000);
+
+  it('タイムスリップ抽選のカーテンは、タップで飛ばせる（金なら、飛ばしてもすぐ 6 年前の 24 歳へ）', async () => {
+    await setupFull({}, { rng: slipAt(0.8) });
+    for (let i = 0; i < 15; i++) await click(spinButton());
+    advanceUntil(() => curtain() !== null);
+    await click(screen.getByTestId('curtain'));
+    expect(curtain()).not.toBeInTheDocument();
+    expect(screen.queryByTestId('time-slip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('period')).toHaveTextContent('24歳');
+    expect(screen.getByTestId('slip-label')).toHaveTextContent('⏳ TIME SLIP（24歳へ）');
+    expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent('⏳ TIME SLIP!! 6年前の24歳へ!!');
+    advance(8000);
+    expect(curtain()).not.toBeInTheDocument();
+    expect(spinButton()).toBeEnabled();
+  }, 30_000);
+
+  it('覚醒ゾーン突入：押すとヒビ（ガシャン！）→ 破片が飛び散る → 光とロゴ「⚡ 覚醒ゾーン突入!! ⚡」。ロゴから覚醒ゾーンのステージと専用の曲', async () => {
+    const { player, calls, tracks } = recordingSound();
+    await setupFull({}, { sound: player, rng: awakenAfter(0) });
+    await click(spinButton());
+    advance(8000);
+    // 突入が決まった回は、まだ何も出さない
+    expect(screen.getByTestId('stage-label')).not.toHaveAttribute('data-stage', 'awakening');
+    expect(screen.queryByTestId('awakening-frame')).not.toBeInTheDocument();
+    await click(spinButton());
+    const intro = () => screen.queryByTestId('awakening-intro');
+    expect(intro()).toHaveAttribute('data-phase', 'crack');
+    expect(calls).toContain('cue:glass');
+    expect(buildup()).not.toBeInTheDocument();
+    advance(600);
+    expect(intro()).toHaveAttribute('data-phase', 'shatter');
+    expect(stoppedCount()).toBe(0);
+    advance(500);
+    expect(intro()).toHaveAttribute('data-phase', 'logo');
+    expect(intro()).toHaveTextContent('⚡ 覚醒ゾーン突入!! ⚡');
+    expect(intro()).toHaveTextContent('AWAKENING ZONE');
+    expect(calls).toContain('cue:awakening');
+    expect(screen.getByTestId('stage-label')).toHaveAttribute('data-stage', 'awakening');
+    expect(tracks.at(-1)).toBe('awakening');
+    advance(1900);
+    expect(intro()).not.toBeInTheDocument();
+    expect(screen.getByTestId('awakening-frame')).toBeInTheDocument();
+    expect(screen.getByTestId('awakening-strip')).toHaveTextContent('⚡ 覚醒ゾーン あと 3 回');
+    expect(stoppedCount()).toBe(0);
+    advanceUntil(() => stoppedCount() === 6);
+    // 伸びは ×1.2（48 → 57）
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+57');
+    advance(8000);
+    expect(screen.getByTestId('awakening-strip')).toHaveTextContent('⚡ 覚醒ゾーン あと 2 回');
+  }, 30_000);
+
+  it('覚醒ゾーンの突入はタップで飛ばせる（すぐ覚醒ゾーンのステージになり、結果が出る）', async () => {
+    await setupFull({}, { rng: awakenAfter(0) });
+    await click(spinButton());
+    advance(8000);
+    await click(spinButton());
+    advance(300);
+    await click(screen.getByTestId('awakening-intro'));
+    expect(screen.queryByTestId('awakening-intro')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stage-label')).toHaveAttribute('data-stage', 'awakening');
+    expect(stoppedCount()).toBe(6);
+    advance(8000);
+    expect(screen.queryByTestId('awakening-intro')).not.toBeInTheDocument();
   }, 30_000);
 
   it('ガセのカーテン：半分まで閉まったところで開き直し、何も出ずにリールが止まる', async () => {
@@ -2349,8 +2500,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('カーテンは閉まっている途中でも、タップ・「演出スキップ ▶▶」で飛ばせる', async () => {
-    await setupFull({}, { art: WITH_LOGOS });
-    for (let i = 0; i < 14; i++) await click(spinButton());
+    await setupFull({ buildup: 0.99 }, { art: WITH_LOGOS });
     await click(spinButton());
     advance(1500);
     await click(screen.getByTestId('curtain'));
@@ -2400,6 +2550,95 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     advance(3000);
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
   }, 30_000);
+});
+
+describe('30 歳のタイムスリップと覚醒ゾーン（instant）', () => {
+  const log = () => screen.getByRole('list', { name: 'ログ' });
+
+  it('金のタイムスリップ：24 歳に戻ってステータスはそのまま。あと 3 回で 30 歳のリザルト。再読み込みしてもゴールのまま、アルバムに ⏳', async () => {
+    const storage = memoryStorage();
+    const first = await setup(fakeSupabase(storage), { rng: slipAt(0.8) });
+    await spinTimes(first.user, 15);
+    expect(screen.getByTestId('period')).toHaveTextContent('24歳');
+    expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('785');
+    expect(screen.getByTestId('slip-label')).toHaveTextContent('⏳ TIME SLIP（24歳へ）');
+    expect(log()).toHaveTextContent('⏳ TIME SLIP!! 6年前の24歳へ!!');
+    expect(screen.queryByRole('region', { name: 'リザルト' })).not.toBeInTheDocument();
+    expect(spinButton()).toBeEnabled();
+    // 2 回目の 24〜30 歳はデビューもミッションも出ない
+    await spinTimes(first.user, 3);
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳（ゴール！）');
+    expect(screen.getByRole('region', { name: 'リザルト' })).toBeInTheDocument();
+    expect(log()).toHaveTextContent('🎉 30歳、ゴール！');
+    expect(screen.queryByTestId('mission-card')).not.toBeInTheDocument();
+    first.unmount();
+
+    const second = await setup(fakeSupabase(storage));
+    expect(screen.getByTestId('period')).toHaveTextContent('30歳（ゴール！）');
+    expect(screen.getByTestId('slip-label')).toBeInTheDocument();
+    await second.user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(screen.queryByTestId('slip-label')).not.toBeInTheDocument();
+    await second.user.click(screen.getByRole('button', { name: '📖 アルバム' }));
+    const card = await screen.findByRole('button', { name: /^1周目の人生：/ });
+    expect(within(card).getByTestId('album-slip')).toHaveTextContent('⏳');
+  }, 30_000);
+
+  it('タイムスリップ抽選に当たったまま閉じても、次に開くと戻った年齢から続く', async () => {
+    const storage = memoryStorage();
+    const backend = fakeSupabase(storage);
+    // 30 歳に届いた回の保存のあと、戻った年齢の保存だけ失敗した
+    const failing: Backend = {
+      ...backend,
+      game: { ...backend.game, saveTimeSlip: () => Promise.reject(new Error('network down')) },
+    };
+    const first = await setup(failing, { rng: slipAt(0.99) });
+    await spinTimes(first.user, 15);
+    expect(screen.getByRole('alert')).toHaveTextContent('ページを読み込み直すと');
+    first.unmount();
+
+    await setup(fakeSupabase(storage));
+    expect(screen.getByTestId('period')).toHaveTextContent('20歳');
+    expect(screen.getByTestId('slip-label')).toHaveTextContent('🌈 MIRACLE TIME SLIP（20歳へ）');
+    expect(spinButton()).toBeEnabled();
+  }, 30_000);
+
+  it('覚醒ゾーン：突入が決まった次の回から 3 回。覚醒ゾーンのステージ・帯・ふちと専用の曲、伸びは ×1.2。終わると元に戻る', async () => {
+    const { player, tracks } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng: awakenAfter(0), sound: player });
+    const label = () => screen.getByTestId('stage-label');
+    await user.click(spinButton());
+    expect(label()).not.toHaveAttribute('data-stage', 'awakening');
+    expect(tracks.at(-1)).toBe('normal');
+    await user.click(spinButton());
+    expect(label()).toHaveAttribute('data-stage', 'awakening');
+    expect(label()).toHaveTextContent('覚醒ゾーン');
+    expect(screen.getByTestId('awakening-strip')).toHaveTextContent('⚡ 覚醒ゾーン あと 2 回');
+    expect(screen.getByTestId('awakening-frame')).toBeInTheDocument();
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+57');
+    expect(screen.getByTestId('log-awakening')).toHaveTextContent('⚡ 覚醒ゾーン突入!! AWAKENING ZONE');
+    expect(tracks.at(-1)).toBe('awakening');
+    // ゾーンの間は前兆に入らない
+    expect(screen.queryByTestId('chance-aura')).not.toBeInTheDocument();
+    await user.click(spinButton());
+    expect(screen.getByTestId('awakening-strip')).toHaveTextContent('⚡ 覚醒ゾーン あと 1 回');
+    await user.click(spinButton());
+    expect(label()).not.toHaveAttribute('data-stage', 'awakening');
+    expect(screen.queryByTestId('awakening-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('awakening-frame')).not.toBeInTheDocument();
+    expect(tracks.at(-1)).toBe('normal');
+    expect(screen.getAllByTestId('log-awakening')).toHaveLength(1);
+  });
+
+  it('アルバムを開いている間は、覚醒ゾーンの間でも通常の曲', async () => {
+    const { player, tracks } = recordingSound();
+    const { user } = await setup(fakeSupabase(), { rng: awakenAfter(0), sound: player });
+    await spinTimes(user, 2);
+    expect(tracks.at(-1)).toBe('awakening');
+    await user.click(screen.getByRole('button', { name: '📖 アルバム' }));
+    expect(tracks.at(-1)).toBe('normal');
+    await user.click(await screen.findByRole('button', { name: '◀ ゲームに戻る' }));
+    expect(tracks.at(-1)).toBe('awakening');
+  });
 });
 
 describe('画面の並び（スマホでスクロールせずに「回す」を押せる）', () => {

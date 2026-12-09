@@ -115,6 +115,23 @@ export function curtainDurationOf(plan: CurtainPlan): number {
   return curtainOpenAtOf(plan) + (plan.fake ? CURTAIN_REOPEN : CURTAIN_OPEN);
 }
 
+/**
+ * ⚡ 覚醒ゾーンの突入（「回す」を押した時点から）：ヒビが走る → ガラスが砕けて破片が飛ぶ → 奥から光があふれてロゴ。
+ * この間リールは回り続け、ロゴが消えてから止まり始める（溜めと同じ扱い。溜めとは重ねない）
+ */
+export const AWAKENING_CRACK = 0.6;
+export const AWAKENING_SHATTER = 0.5;
+export const AWAKENING_LOGO = 1.9;
+export const AWAKENING_INTRO = AWAKENING_CRACK + AWAKENING_SHATTER + AWAKENING_LOGO;
+
+/**
+ * 30 歳のタイムスリップ抽選：演出がすべて終わってから少しおいてカーテンが閉まり（curtainStepsOf の段階）、
+ * 開いたら 金・虹は「TIME SLIP!!」のカットインを出して年齢が戻る。赤はゴールのお祝いとリザルト
+ */
+export const TIME_SLIP_LEAD = 0.8;
+/** 「TIME SLIP!!」のカットインを出している長さ（読めるように約 2 秒止まる） */
+export const TIME_SLIP_SHOW = 2.6;
+
 /** 誘惑 VS 垢抜け：対峙して押し合う長さ・決着を見せる長さ（その前にカーテンの段階） */
 export const BATTLE_VS = 1.8;
 export const BATTLE_RESULT_SHOW = 1.4;

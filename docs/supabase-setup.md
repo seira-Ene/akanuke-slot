@@ -14,6 +14,11 @@
    | 3 | `supabase/migrations/20261214000000_create_game_tables.sql` | 第2週：プレイヤー・スピンのテーブル、RLS、保存用の関数 |
    | 4 | `supabase/migrations/20261221000000_four_year_cycle.sql` | 第4週（1 回目のピボット）：周（cycle）の列、保存用の関数の入れ替え |
    | 5 | `supabase/migrations/20261222000000_life_age.sql` | 第4週（2 回目のピボット）：年齢（age）の列、年齢つきの保存用の関数（0〜30 歳） |
+   | 6 | `supabase/migrations/20261223000000_chance_and_mission.sql` | 第6週：前兆（chance）と特別ミッションの列・保存用の関数 |
+   | 7 | `supabase/migrations/20261224000000_lives.sql` | 第7週：成長アルバム（lives）のテーブルと `start_new_cycle` |
+   | 8 | `supabase/migrations/20261225000000_kakuhen_heroine_stars10.sql` | 第8週：確変・ヒロイン・★10 段階の列 |
+   | 9 | `supabase/migrations/20261226000000_peer_million.sql` | 第8週：順位を同世代 100 万人中に（star_scale ごとの制約） |
+   | 10 | `supabase/migrations/20261227000000_timeslip_awakening.sql` | 第8週の仕上げ：覚醒ゾーン（players.awakening・spins.awakening）と 30 歳のタイムスリップ（players.time_slip・spins.lap と time_slip・lives.time_slip）。スピンの一意を (player_id, cycle, lap, turn) にし、`record_cycle_spin`（17 引数）・`apply_time_slip`・`start_new_cycle` を入れ替える |
 
 3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
 
@@ -22,7 +27,20 @@
 - 4 を実行すると、既存のプレイヤーは 1 周目のまま残る。
 - 5 を実行すると、既存のプレイヤーの年齢は「回した回数 × 2 歳（最大 30 歳）」で埋まり、その年齢から続きを遊べる。前のルールで成長したステータスのまま続くので、年齢のわりにランクが高いことがある。
 
-確認用の SQL（関数が入れ替わっていること）：
+
+10 を実行したあとの確認用の SQL：
+
+```sql
+select proname, pg_get_function_identity_arguments(oid) from pg_proc
+where pronamespace = 'public'::regnamespace and proname in ('record_cycle_spin', 'apply_time_slip', 'start_new_cycle');
+-- record_cycle_spin（p_awakening・p_spin_awakening・p_lap・p_time_slip つきの 17 引数）が 1 つ、apply_time_slip が 1 つ、start_new_cycle（9 引数）が 1 つ
+
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'spins' and column_name in ('lap', 'awakening', 'time_slip');
+-- 3 行出ること
+```
+
+第 4 週の 4・5 の確認用の SQL（関数が入れ替わっていること）：
 
 ```sql
 select proname from pg_proc where pronamespace = 'public'::regnamespace order by proname;

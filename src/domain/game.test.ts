@@ -17,6 +17,8 @@ const base: GameState = {
   mission: null,
   kakuhen: null,
   heroine: 'brown',
+  awakening: null,
+  timeSlip: null,
 };
 
 describe('newGame', () => {
@@ -51,6 +53,9 @@ describe('applySpin', () => {
       missionResult: null,
       kakuhen: false,
       premium: false,
+      loop: 0,
+      awakening: false,
+      timeSlip: null,
     });
   });
 

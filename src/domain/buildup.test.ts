@@ -71,19 +71,14 @@ describe('溜めの抽選表', () => {
     expect(used).toBe(BUILDUP_DRAWS);
   });
 
-  it('乱数 0 では、確率 100% のもの（PREMIUM の暗転・ゴールのカーテン）だけが出る', () => {
+  it('乱数 0 では、確率 100% のもの（PREMIUM の暗転）だけが出る。30 歳のゴールは押した時には溜めず、止まってからタイムスリップ抽選', () => {
     const zero = () => 0;
     expect(buildupOf(COLD, zero)).toBeNull();
     expect(buildupOf({ ...COLD, small: true }, zero)).toBeNull();
     expect(buildupOf(JACKPOT, zero)).toBeNull();
     expect(buildupOf({ ...COLD, premium: true }, zero)).toEqual({ kind: 'blackout', text: '……', reveal: null, level: 0 });
-    expect(buildupOf({ ...COLD, goal: true }, zero)).toEqual({
-      kind: 'curtain',
-      text: '30年の集大成が…！',
-      reveal: { logo: 'goal' },
-      level: 0,
-      curtain: { grades: ['red', 'gold', 'rainbow'], fake: false },
-    });
+    expect(buildupOf({ ...COLD, goal: true }, zero)).toBeNull();
+    expect(buildupOf({ ...COLD, goal: true }, () => 0.99)).toBeNull();
   });
 
   it('PREMIUM の一部はフリーズ（完全硬直のあと SUPER PREMIUM）', () => {
@@ -96,7 +91,7 @@ describe('溜めの抽選表', () => {
       text: 'なにかが始まる…！？',
       reveal: KAKUHEN_REVEAL,
       level: 0,
-      curtain: { grades: ['red', 'gold', 'rainbow'], fake: false },
+      curtain: { grades: ['gold'], fake: false },
     });
     expect(buildupOf(KAKUHEN, sequenceRng([0.65, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: KAKUHEN_REVEAL, level: 4 });
     expect(buildupOf(KAKUHEN, sequenceRng([0.52, 0, 0]))).toEqual({ kind: 'comeback', text: COMEBACK_TEXT, reveal: null, level: 0 });
@@ -224,12 +219,14 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     if (h.premium !== p.premium) violations.push(`${i}: PREMIUM の判定が演出とずれている`);
     if (p.premium && b?.kind !== 'blackout' && b?.kind !== 'freeze' && b?.kind !== 'curtain')
       violations.push(`${i}: PREMIUM なのに暗転・フリーズ・カーテンがない`);
-    // カーテンの幕はうそをつかない：金が出たら大当たり以上、虹が出たら PREMIUM・確変突入・ゴール。ガセは小当たり・何もない回だけ
+    // カーテンの幕はうそをつかない：金が出たら大当たり以上、虹が出たら PREMIUM・確変突入。ガセは小当たり・何もない回だけ。
+    // 色が昇格するのは誘惑 VS 垢抜けの前のカーテンだけ（タイムスリップ抽選は 30 歳で止まったあとの別の演出）
     if (b?.curtain) {
       curtains[b.curtain.fake ? 'fake' : (b.curtain.grades.at(-1) ?? 'red')]++;
       if (b.curtain.grades.length > 1) curtains.promoted++;
+      if (b.kind === 'curtain' && b.curtain.grades.length > 1) violations.push(`${i}: ふつうのカーテンが昇格する`);
       if (b.curtain.grades.includes('gold') && !hot) violations.push(`${i}: 大当たりでないのに金カーテン`);
-      if (b.curtain.grades.includes('rainbow') && !(h.premium || h.kakuhenEnter || h.goal))
+      if (b.curtain.grades.includes('rainbow') && !(h.premium || h.kakuhenEnter))
         violations.push(`${i}: 確定でないのに虹カーテン`);
       if (b.curtain.fake && hot) violations.push(`${i}: 大当たりなのにガセのカーテン`);
       if (!b.curtain.fake && b.kind === 'curtain' && !hot) violations.push(`${i}: 大当たりでないのにカーテンが閉まりきる`);
@@ -238,7 +235,7 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     }
     if ((b?.kind === 'curtain' || b?.kind === 'battle') && b.curtain === undefined) violations.push(`${i}: カーテンの段階がない`);
     if (b?.kind === 'freeze' && !p.premium) violations.push(`${i}: PREMIUM でないのにフリーズ`);
-    if (h.goal && !p.premium && b?.kind !== 'curtain') violations.push(`${i}: ゴールなのにカーテンがない`);
+    if (h.goal && !p.premium && b !== null) violations.push(`${i}: ゴールの回に押した時の溜めがある`);
     if (b?.kind === 'stepup' && b.level === 4 && !(h.premium || h.kakuhenEnter)) violations.push(`${i}: 確定でないのに虹のオーラ`);
     if (b?.kind === 'push' && !hot) violations.push(`${i}: 大当たりでないのに PUSH`);
     if (b?.kind === 'push' && b.level === 4 && !h.kakuhenEnter) violations.push(`${i}: 確変でないのに虹の枠`);
@@ -278,7 +275,7 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     expect(gase / N).toBeLessThan(0.04);
   });
 
-  it('カーテンは赤・金・虹の幕と昇格、半分で開き直すガセがどれも出る', () => {
+  it('カーテンは赤・金・虹の幕と（対決の前の）昇格、半分で開き直すガセがどれも出る', () => {
     expect(curtains.red).toBeGreaterThan(0);
     expect(curtains.gold).toBeGreaterThan(0);
     expect(curtains.rainbow).toBeGreaterThan(0);

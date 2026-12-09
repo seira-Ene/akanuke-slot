@@ -21,11 +21,16 @@ const base = (stats: number, turn = 0): GameState => ({
           missionResult: null,
           kakuhen: false,
           premium: false,
+          loop: 0,
+          awakening: false,
+          timeSlip: null,
         },
   chance: null,
   mission: null,
   kakuhen: null,
   heroine: 'brown',
+  awakening: null,
+  timeSlip: null,
 });
 
 /** rarities のマスは指定のレアリティ、残りはノーマル。成長値は delta */

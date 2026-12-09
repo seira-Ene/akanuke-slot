@@ -58,6 +58,8 @@ console.log(
 );
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+/** タイムスリップで戻った分も含めた、全員のスピンの数 */
+const allSpins = sum(runs.map((r) => r.spins));
 console.log(
   `チャンスゾーン: 1 周あたり平均 ${(sum(runs.map((r) => r.zones)) / players).toFixed(2)} 回（0 回の人 ${runs.filter((r) => r.zones === 0).length} 人）`,
 );
@@ -65,7 +67,23 @@ console.log(
   const entries = sum(runs.map((r) => r.kakuhenEntries));
   const kSpins = sum(runs.map((r) => r.kakuhenSpins));
   console.log(
-    `確変: 1 回以上突入した人生 ${((runs.filter((r) => r.kakuhenEntries > 0).length / players) * 100).toFixed(1)}% / 1 周あたり突入 ${(entries / players).toFixed(2)} 回 / 1 回の突入で平均 ${(kSpins / Math.max(1, entries)).toFixed(2)} 回 / 確変で回したスピン ${((kSpins / (players * 15)) * 100).toFixed(1)}%`,
+    `確変: 1 回以上突入した人生 ${((runs.filter((r) => r.kakuhenEntries > 0).length / players) * 100).toFixed(1)}% / 1 周あたり突入 ${(entries / players).toFixed(2)} 回 / 1 回の突入で平均 ${(kSpins / Math.max(1, entries)).toFixed(2)} 回 / 確変で回したスピン ${((kSpins / allSpins) * 100).toFixed(1)}%`,
+  );
+}
+{
+  const entries = sum(runs.map((r) => r.awakeningEntries));
+  const zSpins = sum(runs.map((r) => r.awakeningSpins));
+  console.log(
+    `覚醒ゾーン: 画面が割れたスピン ${((entries / allSpins) * 100).toFixed(2)}% / 1 回以上入った人生 ${((runs.filter((r) => r.awakeningEntries > 0).length / players) * 100).toFixed(1)}% / ゾーンで回したスピン ${((zSpins / allSpins) * 100).toFixed(1)}%`,
+  );
+}
+{
+  const slips = { red: 0, gold: 0, rainbow: 0 };
+  for (const r of runs) if (r.slip) slips[r.slip]++;
+  const pct = (n: number) => `${((n / players) * 100).toFixed(1)}%`;
+  const medianOf = (grade: 'red' | 'gold' | 'rainbow') => median(runs.filter((r) => r.slip === grade).map((r) => r.finalTotal));
+  console.log(
+    `タイムスリップ抽選（30 歳）: 赤 ${pct(slips.red)} / 金（24 歳へ）${pct(slips.gold)} / 虹（20 歳へ）${pct(slips.rainbow)}。30 歳の総合値の中央値 赤 ${medianOf('red')} / 金 ${medianOf('gold')} / 虹 ${medianOf('rainbow')}`,
   );
 }
 const issued = sum(runs.map((r) => r.missionsIssued));

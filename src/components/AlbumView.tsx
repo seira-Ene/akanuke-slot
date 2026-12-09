@@ -1,6 +1,7 @@
 import { bestStatOf, peerLabelOf, type LifeRecord } from '../domain/album';
 import { catalogOf, resultArt, type ArtLibrary } from '../domain/art';
 import { isMonster, MONSTER_ROUTE_LABEL } from '../domain/heroine';
+import { TIME_SLIP_BADGE } from '../domain/timeslip';
 import { toRank } from '../domain/rank';
 import type { Category } from '../domain/types';
 import { ArtImage } from './ArtImage';
@@ -42,7 +43,7 @@ export function AlbumView({ lives, categories, art, onOpen }: Props) {
             <button
               type="button"
               onClick={() => onOpen(life)}
-              aria-label={`${life.cycle + 1}周目の人生：${isMonster(life.heroine) ? `${MONSTER_ROUTE_LABEL} ` : ''}『${life.title}』 ★${life.stars} / ${life.starScale}（くわしく見る）`}
+              aria-label={`${life.cycle + 1}周目の人生：${isMonster(life.heroine) ? `${MONSTER_ROUTE_LABEL} ` : ''}${life.timeSlip !== null ? `${TIME_SLIP_BADGE[life.timeSlip]} ` : ''}『${life.title}』 ★${life.stars} / ${life.starScale}（くわしく見る）`}
               className="flex w-full items-center gap-3 rounded-2xl bg-night-900/85 p-3 text-left shadow-[0_6px_18px_rgba(0,0,0,0.35)] ring-1 ring-white/10 transition hover:ring-pink-300/50"
             >
               <span className="flex h-20 w-14 shrink-0 items-end justify-center">
@@ -62,6 +63,11 @@ export function AlbumView({ lives, categories, art, onOpen }: Props) {
                     {isMonster(life.heroine) && (
                       <span data-testid="album-monster" aria-hidden="true" className="text-sm">
                         👹
+                      </span>
+                    )}
+                    {life.timeSlip !== null && (
+                      <span data-testid="album-slip" aria-hidden="true" className="text-sm">
+                        {life.timeSlip === 'rainbow' ? '🌈⏳' : '⏳'}
                       </span>
                     )}
                   </span>

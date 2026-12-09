@@ -1,6 +1,6 @@
 import { stageLabel, type StageId } from '../domain/stage';
 
-const STAGE_IDS: readonly StageId[] = ['cradle', 'school', 'afterschool', 'youth', 'campus', 'city', 'chance', 'kakuhen'];
+const STAGE_IDS: readonly StageId[] = ['cradle', 'school', 'afterschool', 'youth', 'campus', 'city', 'chance', 'kakuhen', 'awakening'];
 
 /**
  * 画面のいちばん後ろの背景の層。ステージごとの色の層を重ねておき、今のステージだけを見せる（色がふわっと切り替わる）。
@@ -19,6 +19,17 @@ export function StageBackdrop({ stage }: { stage: StageId }) {
       {stage === 'kakuhen' && (
         <div data-testid="embers" className="stage-embers absolute inset-0 animate-embers motion-reduce:animate-none" />
       )}
+      {stage === 'awakening' && (
+        <svg
+          data-testid="lightning"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 size-full animate-lightning motion-reduce:hidden"
+        >
+          <path className="awaken-bolt" d="M30 0 L24 18 L32 20 L20 44 L28 46 L16 70" />
+          <path className="awaken-bolt" d="M78 0 L84 16 L76 18 L88 40" />
+        </svg>
+      )}
     </div>
   );
 }
@@ -34,11 +45,15 @@ const LABEL_STYLE: Record<StageId, string> = {
     'bg-gradient-to-r from-amber-400/35 via-fuchsia-500/35 to-amber-400/35 text-amber-100 ring-amber-300/60 animate-sparkle motion-reduce:animate-none',
   kakuhen:
     'bg-gradient-to-r from-red-600/50 via-orange-500/50 to-red-600/50 text-amber-50 ring-orange-300/70 animate-sparkle motion-reduce:animate-none [text-shadow:0_0_8px_rgba(251,146,60,0.9)]',
+  awakening:
+    'bg-gradient-to-r from-indigo-600/60 via-cyan-500/50 to-indigo-600/60 text-yellow-50 ring-cyan-300/80 animate-sparkle motion-reduce:animate-none [text-shadow:0_0_8px_rgba(34,211,238,0.95)]',
 };
 
-/** 年齢の帯の下に出す、今のステージ名の札（例「🎒 ランドセルステージ」） */
-/** route：隠しルートの札（モンスター娘ルートのとき「👹 モンスター娘ルート」） */
-export function StageLabel({ stage, route = null }: { stage: StageId; route?: string | null }) {
+/**
+ * 年齢の帯の下に出す、今のステージ名の札（例「🎒 ランドセルステージ」）。
+ * route：隠しルートの札（モンスター娘ルートのとき「👹 モンスター娘ルート」）／slip：タイムスリップしたあとの札
+ */
+export function StageLabel({ stage, route = null, slip = null }: { stage: StageId; route?: string | null; slip?: string | null }) {
   return (
     <p className="-mt-2 flex flex-wrap items-center justify-center gap-1.5 text-center">
       <span
@@ -54,6 +69,14 @@ export function StageLabel({ stage, route = null }: { stage: StageId; route?: st
           className="inline-block rounded-full bg-gradient-to-r from-violet-700/70 to-fuchsia-600/60 px-3 py-0.5 text-xs font-extrabold tracking-wide text-fuchsia-50 ring-1 ring-fuchsia-300/50"
         >
           {route}
+        </span>
+      )}
+      {slip !== null && (
+        <span
+          data-testid="slip-label"
+          className="inline-block rounded-full bg-gradient-to-r from-amber-500/50 to-fuchsia-500/45 px-3 py-0.5 text-xs font-extrabold tracking-wide text-amber-50 ring-1 ring-amber-200/60"
+        >
+          {slip}
         </span>
       )}
     </p>

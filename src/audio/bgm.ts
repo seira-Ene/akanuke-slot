@@ -90,19 +90,23 @@ const MELODY: readonly (readonly (readonly [number, number, number])[])[] = [
 
 /**
  * BGM の曲。normal：ふつうのルート／monster：隠しルート「モンスター娘」（ミステリアスで妖しいファンタジー調）／
- * monster-kakuhen：モンスター娘ルートで確変（炎のステージ）のあいだの速いアレンジ
+ * monster-kakuhen：モンスター娘ルートで確変（炎のステージ）のあいだの速いアレンジ／
+ * awakening：⚡ 覚醒ゾーンの間の、疾走感と高揚感のある特別な曲（どのヒロインでも）
  */
-export type BgmTrack = 'normal' | 'monster' | 'monster-kakuhen';
-export const BGM_TRACKS: readonly BgmTrack[] = ['normal', 'monster', 'monster-kakuhen'];
+export type BgmTrack = 'normal' | 'monster' | 'monster-kakuhen' | 'awakening';
+export const BGM_TRACKS: readonly BgmTrack[] = ['normal', 'monster', 'monster-kakuhen', 'awakening'];
 
 /** モンスター娘の曲のテンポ（妖しくゆったり）と、確変アレンジのテンポ（同じ和音で速く・激しく） */
 export const MONSTER_TEMPO = 100;
 export const MONSTER_KAKUHEN_TEMPO = 148;
+/** 覚醒ゾーンの曲のテンポ（いちばん速い） */
+export const AWAKENING_TEMPO = 172;
 
 const TEMPO_OF: Readonly<Record<BgmTrack, number>> = {
   normal: BGM_TEMPO,
   monster: MONSTER_TEMPO,
   'monster-kakuhen': MONSTER_KAKUHEN_TEMPO,
+  awakening: AWAKENING_TEMPO,
 };
 
 /** その曲の 1 ループの長さ（秒。どの曲も 8 小節） */
@@ -113,7 +117,102 @@ export function bgmLoopDuration(track: BgmTrack = 'normal'): number {
 /** その曲の 1 ループぶんの音（時刻は 0 〜 bgmLoopDuration 秒） */
 export function bgmTrackNotes(track: BgmTrack): Note[] {
   if (track === 'normal') return bgmLoopNotes();
+  if (track === 'awakening') return awakeningLoopNotes();
   return monsterLoopNotes(track === 'monster-kakuhen');
+}
+
+/**
+ * 覚醒ゾーンの曲（オリジナル）。イ短調の i – VI – VII – V（Am – F – G – E）を 2 回、後半はメロディを 1 オクターブ近く上げて盛り上げる。
+ * 8 分で刻むオクターブのベース・4 つ打ちのキック・裏拍のハイハット・のこぎり波のリード
+ */
+const AWAKENING_CHORDS: readonly number[] = [45, 41, 43, 40, 45, 41, 43, 40];
+
+const AWAKENING_MELODY: readonly (readonly (readonly [number, number, number])[])[] = [
+  [
+    [0, 76, 0.5],
+    [0.5, 77, 0.5],
+    [1, 76, 0.5],
+    [1.5, 72, 0.5],
+    [2, 69, 1],
+    [3, 72, 0.5],
+    [3.5, 76, 0.5],
+  ],
+  [
+    [0, 77, 1],
+    [1, 76, 0.5],
+    [1.5, 74, 0.5],
+    [2, 72, 1],
+    [3, 74, 1],
+  ],
+  [
+    [0, 74, 0.5],
+    [0.5, 76, 0.5],
+    [1, 79, 1],
+    [2, 81, 0.5],
+    [2.5, 79, 0.5],
+    [3, 76, 1],
+  ],
+  [
+    [0, 80, 1.5],
+    [1.5, 76, 0.5],
+    [2, 83, 1],
+    [3, 80, 1],
+  ],
+  [
+    [0, 81, 0.5],
+    [0.5, 84, 0.5],
+    [1, 81, 0.5],
+    [1.5, 79, 0.5],
+    [2, 76, 1],
+    [3, 79, 0.5],
+    [3.5, 81, 0.5],
+  ],
+  [
+    [0, 84, 1],
+    [1, 81, 0.5],
+    [1.5, 77, 0.5],
+    [2, 81, 1],
+    [3, 84, 1],
+  ],
+  [
+    [0, 83, 0.5],
+    [0.5, 81, 0.5],
+    [1, 79, 0.5],
+    [1.5, 81, 0.5],
+    [2, 83, 1],
+    [3, 86, 1],
+  ],
+  [
+    [0, 88, 1],
+    [1, 83, 0.5],
+    [1.5, 80, 0.5],
+    [2, 76, 0.5],
+    [2.5, 80, 0.5],
+    [3, 83, 1],
+  ],
+];
+
+function awakeningLoopNotes(): Note[] {
+  const beat = 60 / AWAKENING_TEMPO;
+  const notes: Note[] = [];
+  AWAKENING_CHORDS.forEach((bass, bar) => {
+    const t0 = bar * 4 * beat;
+    // 8 分で刻むオクターブのベース
+    for (let k = 0; k < 8; k++) {
+      notes.push({ at: t0 + k * 0.5 * beat, freq: midiToFreq(bass + (k % 2 === 1 ? 12 : 0)), dur: 0.42 * beat, type: 'square', gain: 0.014 });
+    }
+    // 4 つ打ちのキックと、裏拍のハイハット
+    for (let k = 0; k < 4; k++) {
+      notes.push({ at: t0 + k * beat, freq: 150, dur: 0.26 * beat, type: 'sine', gain: 0.03, slideTo: 45 });
+      notes.push({ at: t0 + (k + 0.5) * beat, freq: 7000, dur: 0.1 * beat, type: 'noise', gain: 0.008 });
+    }
+    // のこぎり波のリード（三角波を重ねて丸みを出す）
+    for (const [b, m, len] of AWAKENING_MELODY[bar] ?? []) {
+      notes.push({ at: t0 + b * beat, freq: midiToFreq(m), dur: len * beat * 0.9, type: 'sawtooth', gain: 0.012 });
+      notes.push({ at: t0 + b * beat, freq: midiToFreq(m), dur: len * beat * 0.9, type: 'triangle', gain: 0.02 });
+    }
+  });
+  return notes;
 }
 
 /**

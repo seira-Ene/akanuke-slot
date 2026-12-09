@@ -82,7 +82,7 @@ export interface MissionStep {
 /**
  * スピンの成長を反映したあと（after）に、ミッションを進める：
  * 1. 進行中なら判定（達成 → 全ステータス +bonus・失敗 → 終了・まだ → 途中経過を更新）
- * 2. 節目なら新しいミッションを出す（進行中のものがないとき）
+ * 2. 節目なら新しいミッションを出す（進行中のものがないとき。タイムスリップで戻ったあとの 2 回目の道のりでは出さない）
  */
 export function settleMission(after: GameState, beforeTurn: number): MissionStep {
   let state = after;
@@ -105,7 +105,7 @@ export function settleMission(after: GameState, beforeTurn: number): MissionStep
     }
   }
   let issued: Mission | null = null;
-  if (state.mission === null) {
+  if (state.mission === null && state.timeSlip === null) {
     issued = missionFor(state, beforeTurn);
     if (issued) state = { ...state, mission: issued };
   }

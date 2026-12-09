@@ -10,8 +10,8 @@ import { STAT_IDS, type ChanceLevel, type SpinGains } from './types';
  * 節目やミッションの決着は、帯とカードで見せて画面は止めない。
  */
 
-/** 年代のステージ 6 つと、チャンスゾーンの特別ステージ、確変の炎のステージ */
-export type StageId = 'cradle' | 'school' | 'afterschool' | 'youth' | 'campus' | 'city' | 'chance' | 'kakuhen';
+/** 年代のステージ 6 つと、チャンスゾーンの特別ステージ、確変の炎のステージ、覚醒ゾーンの稲妻のステージ */
+export type StageId = 'cradle' | 'school' | 'afterschool' | 'youth' | 'campus' | 'city' | 'chance' | 'kakuhen' | 'awakening';
 
 export interface StageInfo {
   /** 表示名（ステージ名の札・光のカーテン）。名前はすべてオリジナル */
@@ -28,6 +28,7 @@ export const STAGES: Readonly<Record<StageId, StageInfo>> = {
   city: { name: 'シティナイトステージ', emoji: '💼' },
   chance: { name: '垢抜けチャンスステージ', emoji: '✨' },
   kakuhen: { name: 'SUPER KAKUHEN', emoji: '🔥' },
+  awakening: { name: '覚醒ゾーン AWAKENING', emoji: '⚡' },
 };
 
 const STAGE_OF_LIFE: Readonly<Record<LifeStageName, LifeStageId>> = {
@@ -40,12 +41,12 @@ const STAGE_OF_LIFE: Readonly<Record<LifeStageName, LifeStageId>> = {
 };
 
 /** 年代のステージ */
-export type LifeStageId = Exclude<StageId, 'chance' | 'kakuhen'>;
+export type LifeStageId = Exclude<StageId, 'chance' | 'kakuhen' | 'awakening'>;
 
-/** 札に出す文字（例「🎒 ランドセルステージ」「✨ 垢抜けチャンスステージ ✨」「🔥 SUPER KAKUHEN 🔥」） */
+/** 札に出す文字（例「🎒 ランドセルステージ」「✨ 垢抜けチャンスステージ ✨」「🔥 SUPER KAKUHEN 🔥」「⚡ 覚醒ゾーン AWAKENING ⚡」） */
 export function stageLabel(id: StageId): string {
   const s = STAGES[id];
-  return id === 'chance' || id === 'kakuhen' ? `${s.emoji} ${s.name} ${s.emoji}` : `${s.emoji} ${s.name}`;
+  return id === 'chance' || id === 'kakuhen' || id === 'awakening' ? `${s.emoji} ${s.name} ${s.emoji}` : `${s.emoji} ${s.name}`;
 }
 
 /** その回数（turn）の年代のステージ */
@@ -53,8 +54,12 @@ export function lifeStageIdOf(turn: number): LifeStageId {
   return STAGE_OF_LIFE[lifeStageOf(ageOf(turn)).name];
 }
 
-/** 画面のステージ（確変 ＞ チャンスゾーン ＞ 年代）。確変の間は炎のステージ、チャンスゾーンで回す間は特別ステージ */
-export function stageOf(turn: number, zone: boolean, kakuhen = false): StageId {
+/**
+ * 画面のステージ（覚醒ゾーン ＞ 確変 ＞ チャンスゾーン ＞ 年代）。覚醒ゾーンの間は稲妻のステージ、確変の間は炎のステージ、
+ * チャンスゾーンで回す間は特別ステージ
+ */
+export function stageOf(turn: number, zone: boolean, kakuhen = false, awakening = false): StageId {
+  if (awakening) return 'awakening';
   if (kakuhen) return 'kakuhen';
   return zone ? 'chance' : lifeStageIdOf(turn);
 }

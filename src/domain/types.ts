@@ -77,6 +77,17 @@ export interface Mission {
 /** ミッションの結果（そのスピンで決まったもの） */
 export type MissionResult = 'success' | 'failure';
 
+/**
+ * 30 歳に届いた回の「タイムスリップ抽選」の結果（カーテンの色）。
+ * red：失敗（そのまま 30 歳のリザルト）／gold：6 年前の 24 歳へ／rainbow：10 年前の 20 歳へ（src/domain/timeslip.ts）
+ */
+export type SlipGrade = 'red' | 'gold' | 'rainbow';
+/** 実際に過去へ戻ったタイムスリップ（1 人生に 1 回まで） */
+export type TimeSlip = Exclude<SlipGrade, 'red'>;
+
+/** 道のり：0 は 0 歳からの 1 回目、1 はタイムスリップして戻ったあと（同じ年齢をもう一度回す） */
+export type Loop = 0 | 1;
+
 /** 1 回のスピン（= 2 年ぶん）の記録 */
 export interface SpinRecord {
   /** この周の何回目のスピンか（0 始まり）。スピン前の GameState.turn と同じ値 */
@@ -92,6 +103,12 @@ export interface SpinRecord {
   readonly kakuhen: boolean;
   /** 👑 PREMIUM 確定の回か（確変に必ず突入する。結果の乱数で決める） */
   readonly premium: boolean;
+  /** どちらの道のりで回した回か（タイムスリップのあとは 1） */
+  readonly loop: Loop;
+  /** ⚡ 覚醒ゾーンで回した回か */
+  readonly awakening: boolean;
+  /** 30 歳に届いた回なら、タイムスリップ抽選の結果（ほかの回は null） */
+  readonly timeSlip: SlipGrade | null;
 }
 
 /** 確変（SUPER KAKUHEN）の状態。1 セット 3 回、セットの最後に継続の抽選 */
@@ -109,7 +126,10 @@ export interface Kakuhen {
 export interface GameState {
   /** 何周目か（0 始まり）。30 歳でゴールして「もう一度人生を始める」と 1 増える */
   readonly cycle: number;
-  /** この周で回した回数。年齢 = turn × 2（src/domain/life.ts）。GOAL_TURN（15）で 30 歳ゴール */
+  /**
+   * この周で回した回数。年齢 = turn × 2（src/domain/life.ts）。GOAL_TURN（15）で 30 歳ゴール。
+   * タイムスリップすると戻った年齢の turn に巻き戻る（ステータスはそのまま）
+   */
   readonly turn: number;
   readonly stats: Stats;
   /** 得意カテゴリ（成長 ×1.5） */
@@ -126,6 +146,13 @@ export interface GameState {
   readonly kakuhen: Kakuhen | null;
   /** この人生のヒロイン（人生を始めるときに決まる。モンスター娘は隠しルート） */
   readonly heroine: HeroineId;
+  /**
+   * ⚡ 覚醒ゾーンの残りの回数（次の回から数える。1〜3）。なければ null。
+   * 突入はスピンの結果で決まり、次の「回す」で画面が割れて始まる（それまで画面には出さない）
+   */
+  readonly awakening: number | null;
+  /** この人生でタイムスリップしたら、その種類（1 人生に 1 回まで）。まだなら null */
+  readonly timeSlip: TimeSlip | null;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applySpin } from '../domain/game';
+import { applyTimeSlip } from '../domain/timeslip';
 import { mapStatIds, type GameState } from '../domain/types';
 import { spinRowToRecord } from './gameRepository';
 import { parseGameState } from './parseGameState';
@@ -15,6 +16,8 @@ const fresh: GameState = {
   mission: null,
   kakuhen: null,
   heroine: 'brown',
+  awakening: null,
+  timeSlip: null,
 };
 const spun = applySpin(
   fresh,
@@ -24,6 +27,9 @@ const badSpun = applySpin(
   fresh,
   mapStatIds((id) => (id === 'hair' ? { delta: -15, rarity: 'bad' as const } : { delta: 12, rarity: 'normal' as const })),
 );
+/** 30 歳に届いて金のタイムスリップが出た状態（turn 15）と、24 歳へ戻ったあと（turn 12） */
+const goldGoal: GameState = { ...spun, turn: 15, lastSpin: spun.lastSpin && { ...spun.lastSpin, turn: 14, timeSlip: 'gold' } };
+const slipped = applyTimeSlip(goldGoal);
 const withHair = (g: unknown) => ({ ...spun, lastSpin: { ...spun.lastSpin, gains: { ...spun.lastSpin?.gains, hair: g } } });
 
 describe('parseGameState', () => {
@@ -36,6 +42,13 @@ describe('parseGameState', () => {
       { ...spun, chance: 4, mission: { kind: 'totalGain', issuedTurn: 1, deadlineTurn: 3, base: 300, progress: 0 } },
     ],
     ['BAD のマス（負の数）つき', badSpun],
+    ['覚醒ゾーン中', { ...spun, awakening: 2, lastSpin: spun.lastSpin && { ...spun.lastSpin, awakening: true } }],
+    ['30 歳で金のタイムスリップが出た（戻る前）', goldGoal],
+    ['タイムスリップで 24 歳へ戻った直後（lastSpin は 30 歳に届いた回のまま）', slipped],
+    [
+      'タイムスリップのあとに回した（2 周目の 26 歳）',
+      { ...slipped, turn: 13, lastSpin: spun.lastSpin && { ...spun.lastSpin, turn: 12, loop: 1 } },
+    ],
     [
       '確変中（PREMIUM の回のあと）',
       {
@@ -86,6 +99,14 @@ describe('parseGameState', () => {
       'state.mission',
     ],
     ['ミッションの結果が未知', { ...spun, lastSpin: { ...spun.lastSpin, missionResult: 'maybe' } }, 'missionResult'],
+    ['覚醒ゾーンの残りが 4', { ...spun, awakening: 4 }, 'state.awakening'],
+    ['覚醒ゾーン中に前兆', { ...spun, awakening: 2, chance: 1 }, '覚醒ゾーン中に前兆'],
+    ['30 歳なのに覚醒ゾーン', { ...goldGoal, awakening: 1 }, '30 歳なのに覚醒ゾーン'],
+    ['未知のタイムスリップ', { ...slipped, timeSlip: 'silver' }, 'state.timeSlip'],
+    ['タイムスリップの抽選が未知', { ...spun, lastSpin: { ...spun.lastSpin, timeSlip: 'blue' } }, 'lastSpin.timeSlip'],
+    ['周回（loop）が 2', { ...spun, lastSpin: { ...spun.lastSpin, loop: 2 } }, 'lastSpin.loop'],
+    ['タイムスリップしていないのに 2 周目のスピン', { ...spun, lastSpin: { ...spun.lastSpin, loop: 1 } }, 'loop'],
+    ['戻った先の年齢が抽選と合わない', { ...slipped, turn: 10 }, 'lastSpin.turn'],
   ])('%s ならエラー', (_label, input, message) => {
     expect(() => parseGameState(input)).toThrow(message);
   });
@@ -113,6 +134,9 @@ describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
       missionResult: undefined,
       kakuhen: undefined,
       premium: undefined,
+      loop: undefined,
+      awakening: undefined,
+      timeSlip: undefined,
     });
   });
 
@@ -124,6 +148,18 @@ describe('spinRowToRecord（Supabase の spins 行の変換）', () => {
       kakuhen: false,
       premium: false,
     });
+  });
+
+  it('覚醒ゾーン・タイムスリップの列（lap・awakening・time_slip）を読む。前の版の行（列なし）は 1 周目・ゾーンなし・抽選なし', () => {
+    const player = { cycle: 0, turn: 1, age: 2, stats: spun.stats, strong: 'skincare', weak: 'hair', awakening: 2 };
+    const row = { turn: 0, gains: spun.lastSpin?.gains, lap: 0, awakening: true, time_slip: null };
+    const state = parseGameState({ ...player, lastSpin: spinRowToRecord(row) });
+    expect(state.awakening).toBe(2);
+    expect(state.lastSpin).toMatchObject({ loop: 0, awakening: true, timeSlip: null });
+    const old = parseGameState({ ...player, awakening: undefined, lastSpin: spinRowToRecord({ turn: 0, gains: spun.lastSpin?.gains }) });
+    expect(old.awakening).toBeNull();
+    expect(old.timeSlip).toBeNull();
+    expect(old.lastSpin).toMatchObject({ loop: 0, awakening: false, timeSlip: null });
   });
 
   it('前兆・ミッションの列がない前の版の行（players・spins）も読め、「ゾーンなし・ミッションなし・ボーナスなし」になる', () => {

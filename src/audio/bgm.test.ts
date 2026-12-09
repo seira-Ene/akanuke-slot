@@ -8,6 +8,7 @@ import {
   bgmLoopDuration,
   bgmLoopNotes,
   bgmTrackNotes,
+  AWAKENING_TEMPO,
   MONSTER_KAKUHEN_TEMPO,
   MONSTER_TEMPO,
   midiToFreq,
@@ -87,7 +88,14 @@ describe('BGM の曲（モンスター娘ルート）', () => {
     expect(maxBgm).toBeLessThan(Math.min(...seMain.map((n) => n.gain)));
   });
 
-  it.each(['monster', 'monster-kakuhen'] as const)('%s：毎小節、頭でベースとメロディが鳴る（ループしても途切れない）', (track) => {
+  it('覚醒ゾーンの曲はほかの曲と別で、いちばん速い（8 小節）', () => {
+    const others = (['normal', 'monster', 'monster-kakuhen'] as const).map((t) => bgmTrackNotes(t));
+    for (const o of others) expect(bgmTrackNotes('awakening')).not.toEqual(o);
+    expect(AWAKENING_TEMPO).toBeGreaterThan(MONSTER_KAKUHEN_TEMPO);
+    expect(bgmLoopDuration('awakening')).toBeCloseTo((BGM_BARS * 4 * 60) / AWAKENING_TEMPO);
+  });
+
+  it.each(['monster', 'monster-kakuhen', 'awakening'] as const)('%s：毎小節、頭でベースとメロディが鳴る（ループしても途切れない）', (track) => {
     const notes = bgmTrackNotes(track);
     const bar = bgmLoopDuration(track) / BGM_BARS;
     for (let b = 0; b < BGM_BARS; b++) {

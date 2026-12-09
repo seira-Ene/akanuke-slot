@@ -1,21 +1,26 @@
+import { AWAKENING_SPINS } from '../domain/awakening';
 import { RARITY_RANGE, STAT_MAX } from '../domain/growth';
 import { DEFAULT_HEROINE, isHeroineId, type HeroineId } from '../domain/heroine';
 import { KAKUHEN_SET } from '../domain/kakuhen';
-import { ageOf } from '../domain/life';
+import { ageOf, GOAL_TURN } from '../domain/life';
+import { slipTurnOf } from '../domain/timeslip';
 import {
   isStatId,
   mapStatIds,
   type ChanceLevel,
   type GameState,
   type Kakuhen,
+  type Loop,
   type Mission,
   type MissionKind,
   type MissionResult,
   type Rarity,
+  type SlipGrade,
   type SpinGains,
   type SpinRecord,
   type StatId,
   type Stats,
+  type TimeSlip,
 } from '../domain/types';
 import { isRecord, requireInt } from './validate';
 
@@ -25,6 +30,31 @@ const RARITIES: readonly Rarity[] = ['bad', 'normal', 'gold', 'rainbow'];
 const CHANCE_LEVELS: readonly ChanceLevel[] = [1, 2, 3, 4];
 const MISSION_KINDS: readonly MissionKind[] = ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'];
 const MISSION_RESULTS: readonly MissionResult[] = ['success', 'failure'];
+const SLIP_GRADES: readonly SlipGrade[] = ['red', 'gold', 'rainbow'];
+const TIME_SLIPS: readonly TimeSlip[] = ['gold', 'rainbow'];
+
+/** タイムスリップ抽選の結果（なし・前の版の保存データは null） */
+function parseSlipGrade(raw: unknown, where: string): SlipGrade | null {
+  if (raw === null || raw === undefined) return null;
+  const grade = SLIP_GRADES.find((g) => g === raw);
+  if (grade === undefined) throw new Error(`${where} が不正です`);
+  return grade;
+}
+
+/** その人生でしたタイムスリップ（なし・前の版の保存データは null） */
+export function parseTimeSlip(raw: unknown, where: string): TimeSlip | null {
+  if (raw === null || raw === undefined) return null;
+  const slip = TIME_SLIPS.find((g) => g === raw);
+  if (slip === undefined) throw new Error(`${where} が不正です`);
+  return slip;
+}
+
+/** 道のり（前の版の保存データにはないので、なければ 0） */
+function parseLoop(raw: unknown, where: string): Loop {
+  if (raw === null || raw === undefined || raw === 0) return 0;
+  if (raw === 1) return 1;
+  throw new Error(`${where} は 0 か 1 である必要があります`);
+}
 
 function isRarity(v: unknown): v is Rarity {
   return RARITIES.some((r) => r === v);
@@ -93,10 +123,16 @@ export function parseGameState(raw: unknown): GameState {
   const weak = requireStatId(raw.weak, 'state.weak');
   if (strong === weak) throw new Error('state.strong と state.weak が同じです');
   const lastSpin = raw.lastSpin === null || raw.lastSpin === undefined ? null : parseSpinRecord(raw.lastSpin);
-
+  const timeSlip = parseTimeSlip(raw.timeSlip, 'state.timeSlip');
   if (lastSpin === null && turn !== 0) throw new Error('state.lastSpin がないのに turn が 0 ではありません');
-  if (lastSpin !== null && lastSpin.turn !== turn - 1) {
+  // タイムスリップした直後は、30 歳に届いた回（1 回目の道のりの最後）が lastSpin のまま、turn だけ戻っている
+  const justSlipped =
+    lastSpin !== null && timeSlip !== null && lastSpin.loop === 0 && lastSpin.timeSlip === timeSlip && turn === slipTurnOf(timeSlip);
+  if (lastSpin !== null && lastSpin.turn !== turn - 1 && !justSlipped) {
     throw new Error(`state.lastSpin.turn（${lastSpin.turn}）が state.turn - 1（${turn - 1}）と一致しません`);
+  }
+  if (lastSpin !== null && !justSlipped && lastSpin.loop !== (timeSlip === null ? 0 : 1)) {
+    throw new Error('state.lastSpin.loop が、タイムスリップしたか（state.timeSlip）と合いません');
   }
   if (raw.age !== undefined) {
     const age = requireInt(raw.age, 'state.age', 0, MAX_TURN);
@@ -106,7 +142,24 @@ export function parseGameState(raw: unknown): GameState {
   const mission = parseMission(raw.mission, turn);
   const kakuhen = parseKakuhen(raw.kakuhen);
   if (kakuhen !== null && chance !== null) throw new Error('確変中に前兆に入っています（state.kakuhen と state.chance）');
-  return { cycle, turn, stats, strong, weak, lastSpin, chance, mission, kakuhen, heroine: parseHeroine(raw.heroine, 'state.heroine') };
+  const awakening =
+    raw.awakening === null || raw.awakening === undefined ? null : requireInt(raw.awakening, 'state.awakening', 1, AWAKENING_SPINS);
+  if (awakening !== null && chance !== null) throw new Error('覚醒ゾーン中に前兆に入っています（state.awakening と state.chance）');
+  if (awakening !== null && turn >= GOAL_TURN) throw new Error('30 歳なのに覚醒ゾーンが残っています（state.awakening）');
+  return {
+    cycle,
+    turn,
+    stats,
+    strong,
+    weak,
+    lastSpin,
+    chance,
+    mission,
+    kakuhen,
+    heroine: parseHeroine(raw.heroine, 'state.heroine'),
+    awakening,
+    timeSlip,
+  };
 }
 
 export function parseStats(raw: unknown, where: string): Stats {
@@ -143,6 +196,9 @@ export function parseSpinRecord(raw: unknown, where = 'state.lastSpin'): SpinRec
     missionResult,
     kakuhen: parseFlag(raw.kakuhen, `${where}.kakuhen`),
     premium: parseFlag(raw.premium, `${where}.premium`),
+    loop: parseLoop(raw.loop, `${where}.loop`),
+    awakening: parseFlag(raw.awakening, `${where}.awakening`),
+    timeSlip: parseSlipGrade(raw.timeSlip, `${where}.timeSlip`),
   };
 }
 

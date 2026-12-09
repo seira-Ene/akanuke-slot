@@ -24,7 +24,7 @@ export type LogEntry =
       readonly kind: 'event';
       /** 例：「0-3-mission」 */
       readonly id: string;
-      readonly tone: 'zone' | 'issued' | 'success' | 'failure' | 'accident' | 'kakuhen' | 'monster';
+      readonly tone: 'zone' | 'issued' | 'success' | 'failure' | 'accident' | 'kakuhen' | 'monster' | 'awakening' | 'slip';
       readonly text: string;
     }
   | {
@@ -76,6 +76,8 @@ const EVENT_STYLE = {
   success: 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/40',
   failure: 'bg-white/5 text-slate-400',
   accident: 'bg-black/50 text-violet-200 ring-1 ring-violet-500/50',
+  awakening: 'bg-gradient-to-r from-indigo-600/40 to-cyan-500/30 text-cyan-50 ring-1 ring-cyan-300/50',
+  slip: 'bg-gradient-to-r from-amber-500/30 to-fuchsia-500/25 text-amber-50 ring-1 ring-amber-200/50',
 } as const;
 
 function Entry({ entry }: { entry: LogEntry }) {

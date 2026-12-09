@@ -47,14 +47,14 @@
 - 第 8 週の前半（変更計画書: [docs/plans/week08-thrill-heroines.md](docs/plans/week08-thrill-heroines.md)）：ネタバレ防止・全画面の演出を絞る・マイナス成長（BAD）・★10 段階と 100 万人中・確変モード・ヒロイン 7 人とモンスター娘ルートを 6 ステップで入れる（6 ステップとも実装・公開済み）。
   - ステップ 6 は実装・公開済み：ヒロイン 7 人と隠しルート「モンスター娘」。人生を始めるとき（`newGame`。乱数は 8 個 → 10 個）に 7% でモンスター娘、残りは 6 人（green・pink・violet・silver・blonde・brown）から等しく 1 人（`src/domain/heroine.ts`。能力の差はなし）。絵は `src/assets/art/<ヒロインID>/` の 10 枚（シートから切り出した WebP）、ロゴは直下の `logo-jackpot`・`logo-premium`・`logo-goal`（大当たり・ゴールのカットインと PREMIUM の全画面の文字の代わり）。17 歳までの大当たり・PREMIUM のカットインは、その年代の立ち絵（`cutInArt`。カードは 18 歳から）。モンスター娘は 0 歳の全画面「👹 隠しルート解放!!」（タップ・回すで閉じる。専用の音 `monster`）とログ、ステージの札の横に「👹 モンスター娘ルート」、専用のストーリー 60 文・アクシデント 6 つ（`MONSTER_STORIES`・`MONSTER_ACCIDENTS`）、称号 10 段階（`MONSTER_TITLES`。★10 は『伝説の美モンスター女神』）と決め台詞、画像がないときは年代で進化する絵文字、アルバムの 👹・シェアの一行。DB は `20261225000000` の列（players.heroine・lives.heroine。ない記録は brown）。
   - ステップ 5 は実装・公開済み：確変（SUPER KAKUHEN）。突入・継続は結果の乱数で決めて保存する（`src/domain/kakuhen.ts`。PREMIUM も結果の側 `lastSpin.premium` に移した）。突入は PREMIUM（必ず）・虹 3 マス以上（1/2）・ミッション達成（1/6）、1 セット 3 回、セットの最後に継続の抽選 50%。確変中はゴールド 40%・レインボー 22%・BAD なし・前兆なし。抽選は「乱数が 1 − 確率 以上で当たり」（乱数 0 では当たらない）。画面は炎のステージ（確変 ＞ チャンス ＞ 年代）・「🔥 確変中 あと N 回」の帯・全画面の「確変突入!!」と「継続抽選… → 継続!! ／ 終了」（`KakuhenOverlay`。instant では出さない）・ログ・アルバムの 🔥。人生の約 36% が突入。★のしきい値と同世代モデルを合わせ直した。DB は `20261225000000` の列（players.kakuhen は残りの回数だけ。読み込むときにスピンの記録からセット・伸びを組み立て直す）。
-  - ステップ 4 は実装・公開済み：★1〜★10 と同世代 100 万人中。★は 30 歳の総合値のしきい値で決める（`RESULT_TIERS`。第 8 週の仕上げで ★5 を頂点にした山なりに合わせ直した：★1 約 3.5%・★2 約 6%・★3 約 11%・★4 約 19%・★5 約 23%・★6 約 17%・★7 約 12%・★8 約 6%・★9 約 2.5%・★10 約 0.5%）。背景は ★1〜3 昼／4〜7 夕方／8 星空／9〜10 虹、`result-best` は ★8 以上（星空・虹・特別なイラストは約 9% のレア枠）。リザルトは ★5 個ずつ 2 段（★10 は虹色）、アルバムは「★7 / 10」。第 7 週に終えた人生は `starScale` 5 のまま「★4 / 5」「41億人中」で出す（`peerLabelOf`）。`start_new_cycle` は 9 引数版（`p_heroine` は次の人生のヒロイン）。DB の制約は star_scale ごと（★5 段階は 41 億位以内、★10 段階は 100 万位以内。`20261226000000_peer_million.sql`）。
+  - ステップ 4 は実装・公開済み：★1〜★10 と同世代 100 万人中。★は 30 歳の総合値のしきい値で決める（`RESULT_TIERS`。第 8 週の仕上げで ★5 を頂点にした山なりに合わせ直した：★1 約 3.5%・★2 約 6%・★3 約 11%・★4 約 19%・★5 約 23%・★6 約 17%・★7 約 12%・★8 約 6%・★9 約 2%・★10 約 0.5%。タイムスリップ・覚醒ゾーンを入れたときに、最後の 30 歳の総合値で合わせ直した）。背景は ★1〜3 昼／4〜7 夕方／8 星空／9〜10 虹、`result-best` は ★8 以上（星空・虹・特別なイラストは約 9% のレア枠）。リザルトは ★5 個ずつ 2 段（★10 は虹色）、アルバムは「★7 / 10」。第 7 週に終えた人生は `starScale` 5 のまま「★4 / 5」「41億人中」で出す（`peerLabelOf`）。`start_new_cycle` は 9 引数版（`p_heroine` は次の人生のヒロイン）。DB の制約は star_scale ごと（★5 段階は 41 億位以内、★10 段階は 100 万位以内。`20261226000000_peer_million.sql`）。
   - ステップ 3 も実装・公開済み：マイナス成長。レアリティに BAD（1 マス 6%・ゾーンは 3%・−5〜−15・倍率なし）。ステータスは 0 で止まる（`addStat`）。リールは黒×紫の「−9 BAD」、成長ログ・アルバムに年代 × ステータスのアクシデント（`accidentStory`）。ランクが下がることがあるので、ランクアップの判定は `isRankUp`。同世代モデルの伸びを 88 に。DB の変更はなし（gains の delta が負の数になる）。
   - ステップ 2 も実装・公開済み：画面全体が切り替わる演出を熱い回だけに絞った（シャッターは赤オーラのゾーンだけ、発展ビューは PREMIUM・×3 だけ。節目は光のカーテンをやめて、画面を止めない「デビュー帯」と背景のクロスフェード。ミッションの決着は帯とカード）。全スピンの約 52% → 約 6%。DB の変更はなし。
   - ステップ 1 は実装・公開済み：ネタバレ防止。総合値・順位と成長ログは、6 マスの停止・後告知・ミッションのボーナスまで終わった時刻（`revealTimeline` の `summary`）にまとめて更新する。それまでは回す前の値。スキップ・次の「回す」ですぐ更新。DB の変更はなし。
 
 - 第 8 週の仕上げ：DB に接続できないときのエラー文を画面から外し（`console.warn` だけ）、`VITE_SUPABASE_URL` を origin にそろえた。カットイン・ロゴ・帯を 1.8〜2.6 秒の読める長さにした。
   - パチスロ風の溜め（予兆。`src/domain/buildup.ts`・`BuildupOverlay`）：「これは…？」の文字（画面は止めない）・急な暗転（スポットライト → 一瞬の無音 → ロゴが光る）・劇場のカーテン（閉まる → ロゴ・文字が浮かぶ → 開く）。
-  - 熱さ（PREMIUM ＞ 30 歳のゴール ＞ 確変突入 ＞ 大当たりのカットイン ＞ 小当たり（ゴールド 2 マス以上）＞ なし）ごとの抽選表 `BUILDUP_TABLE`。PREMIUM は必ず暗転、ゴールは必ずカーテン、確変突入はカーテン（「🔥 SUPER KAKUHEN」。開くと炎のステージ）か「これは…？」。ガセ（何もない回の溜め）は約 1.7%。溜めは全スピンの約 19%。
+  - 熱さ（PREMIUM ＞ 30 歳のゴール ＞ 確変突入 ＞ 大当たりのカットイン ＞ 小当たり（ゴールド 2 マス以上）＞ なし）ごとの抽選表 `BUILDUP_TABLE`。PREMIUM は必ず暗転、30 歳のゴールの回は押した時には溜めない（止まってからタイムスリップ抽選）、確変突入はカーテン（「🔥 SUPER KAKUHEN」。開くと炎のステージ）か「これは…？」。ガセ（何もない回の溜め）は約 1.7%。溜めは全スピンの約 19%。
   - ロゴ・文字は本当の結果のときだけ（`buildup.test.ts` の 10 万回の抽選）。溜めは押した瞬間から 1.6〜2.4 秒（`BUILDUP_DURATION`）、明けてからプレミアム・シャッター・停止。instant では出さない。もう一度人生を始めてモンスター娘ルートになったときも、カーテン（「👹 ？？？」）のあとで全画面。タップ・「演出スキップ ▶▶」・次の「回す」で飛ばせる。DB の変更はなし。
   - 激熱パターンを追加（見せ方だけ。結果の抽選・バランスは変えていない）：
     - ステップアップ予告（青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」→ 虹「鉄板!!」。赤以上は約 93% が大当たり・確変、虹は PREMIUM・確変突入だけ）。
@@ -67,11 +67,17 @@
   - リンクの OGP：`public/ogp.png`（1200×630）と index.html の og:* / twitter:*（summary_large_image・絶対 URL。`src/ogp.test.ts`）。
   - モンスター娘ルートの専用 BGM（`bgmTrackNotes('monster')`。ニ短調のオルゴールと揺れるベースの妖しい曲）。「👹 隠しルート解放!!」が出た瞬間から 30 歳のリザルトまで流し、炎のステージの間は速いアレンジ（`monster-kakuhen`）、確変が終わると戻る。アルバムを開いている間・ふつうのヒロインの人生は通常の曲。曲は `GameScreen` の `bgmTrackOf` で決めて `sound.setBgmTrack` で切り替える（0.3 秒のフェード。BGM が OFF のときは曲だけ覚えておく）。ステージは画面に出ているもので決めるので、曲で結果をばらさない。
   - 特別なイラスト（`result-best`）と星空・虹の背景は ★8 以上（約 9%）にした。
-  - カーテンを段階制にした（`CurtainPlan`・`CURTAIN_TABLE`・`BATTLE_CURTAIN_TABLE`、時間割りは `curtainStepsOf`、画面は `CurtainOverlay`）：半分まで閉まってチラ見せ（1 秒）→ ガシャン！（0.4 秒）→ 幕の昇格（1 段 0.8 秒。赤 → 金 → 虹）→ 隙間から光が漏れて震える最終煽り（0.9 秒）→ 開いてロゴ（1.2 秒）。幕はうそをつかない：金は大当たり以上、虹は PREMIUM・確変突入・30 歳のゴール（とモンスター娘ルート）だけ。小当たり・何もない回のカーテンは半分で開き直すガセ。対決の前のカーテンも同じ段階で、開くと VS（金・虹なら勝ち確定）。PREMIUM の 2 割もカーテン。溜めの合計の出現率は変えていない（新しいカーテンの分は暗転・「これは…？」から回した）。
+  - カーテンを段階制にした（`CurtainPlan`・`CURTAIN_TABLE`・`BATTLE_CURTAIN_TABLE`、時間割りは `curtainStepsOf`、画面は `CurtainOverlay`）：半分まで閉まってチラ見せ（1 秒）→ ガシャン！（0.4 秒）→ 幕の昇格（1 段 0.8 秒。赤 → 金 → 虹）→ 隙間から光が漏れて震える最終煽り（0.9 秒）→ 開いてロゴ（1.2 秒）。幕はうそをつかない：金は大当たり以上、虹は PREMIUM・確変突入（とモンスター娘ルート）だけ。幕の色が昇格する（赤 → 金 → 虹）のは誘惑 VS 垢抜けの前のカーテンと 30 歳のタイムスリップ抽選だけで、ふつうの大当たり・確変・PREMIUM のカーテンは最初から最後まで 1 色（`CURTAIN_TABLE`）。小当たり・何もない回のカーテンは半分で開き直すガセ。対決の前のカーテンも同じ段階で、開くと VS（金・虹なら勝ち確定）。PREMIUM の 2 割もカーテン。溜めの合計の出現率は変えていない（新しいカーテンの分は暗転・「これは…？」から回した）。
   - 6 マスの主役は「この回に増えた値」（+24 GOLD など。いちばん大きな文字）。ランクと累計値はその下の控えめなサブ表示。総合値の欄も、累計より「↑ +97」の増えた分を大きく出す。
   - レスポンシブ：縦の短いスマホ（幅 767px 以下・高さ 760px 以下）は `short:` の variant（index.css の `@custom-variant`）で余白と文字を詰める。「回す」は 6 マスのすぐ下、ミッションのカードはその下。タブレット（md）は `.cabinet` のアーケード筐体の枠（上下にランプ）で真ん中に引き締める。PC（lg 以上・幅 1024px〜）は 1 画面（100dvh・縦スクロールなし）の横広の筐体：上の段にタイトルとボタン、左の列に年齢・ステージ・横 1 列の 6 マス・大きな「回す」（ゴールは横 2 列のリザルト）、右の列にミッション・総合値と順位・成長ログ（枠の中だけスクロールして最新を見せる）。アルバムは一覧が 2 列、詳細は左に称号・ステータス・グラフ、右に 2 歳ごとの成長。縦の短い PC（高さ 820px 以下）は `lg-short:`、さらに短い PC（700px 以下。ツールバーを引いた 600〜700px の表示領域）は `lg-tiny:` で詰め、それでも入らないときは左の列の中だけスクロールできる（「もう一度人生を始める」が押せなくならない）。リザルトを出したら予告などのしるしと演出スキップは片づける。`Shell` の `columns` で 2 列にし、列の入れ物はスマホでは `contents`（今までどおり縦 1 列）。
 
-マイグレーションは `20261226000000_peer_million.sql` まで Supabase で実行済み（第 8 週のステップ 1〜6 はすべて公開済み）。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
+- タイムスリップ抽選と覚醒ゾーン（変更計画は会話で合意。DB は `20261227000000_timeslip_awakening.sql`）：
+  - 30 歳に初めて届いた回は、6 マスが止まって演出が終わってから（`TIME_SLIP_LEAD` 0.8 秒）カーテンが赤で閉まり「運命のタイムスリップ抽選…！」。色は結果の乱数で決めて保存してある（`src/domain/timeslip.ts`）：赤 約 67%（「タイムスリップならず…」→ ゴールのカットイン・紙吹雪とリザルト）／金 約 24%（赤 → 金に昇格。「⏳ TIME SLIP!! 6年前の24歳へ!!」・残り 3 回）／虹 約 9%（赤 → 金 → 虹。「🌈 MIRACLE TIME SLIP!! 10年前の20歳へ!!」・残り 5 回）。ステータス・ランク・得意・苦手はそのまま年齢だけ戻り、札の横に「⏳ TIME SLIP（24歳へ）」、成長ログ・アルバムに ⏳。1 人生 1 回まで（もう一度 30 歳に届いたら抽選なしでゴール）。戻ったあとはデビュー・特別ミッションを出さない。
+  - 保存は 2 段：30 歳に届いたスピン（lastSpin.timeSlip つき）を `record_cycle_spin` で保存したら、すぐ戻った状態を `saveTimeSlip`（`apply_time_slip`）で保存する（画面はカーテンが開いてから戻す。スキップ・アルバム・次の操作でもすぐ反映）。間で閉じたら、次に開いたときに `boot` が戻った状態にする。人生を終えたかは `isFinished`（ゴールで、戻る抽選が残っていない）。
+  - 覚醒ゾーン（`src/domain/awakening.ts`）：突入できる回（確変中・ゾーン中・30 歳以外）の 3%（全スピンの約 2.3%・人生の約 33%）。突入はスピンの結果で決めて保存し、次の「回す」で画面にヒビ（「ガシャン！」`glass`）→ 破片が飛び散る → 光とロゴ「⚡ 覚醒ゾーン突入!! ⚡ AWAKENING ZONE」（`awakening`。合わせて 3 秒 `AWAKENING_INTRO`。この回は溜めを出さない）。ロゴから稲妻のステージ（覚醒ゾーン ＞ 確変 ＞ チャンス ＞ 年代）・画面のふちの電光（`AwakeningFrame`）・「⚡ 覚醒ゾーン あと N 回」の帯と専用の BGM（`awakening`。0.3 秒のフェード、BGM OFF なら曲だけ覚える）。3 回の間はゴールド 40%・レインボー 20%・BAD なし・伸び ×1.2・前兆なし。終わる・30 歳・アルバム・始め直しで元の曲に戻る。タップ・「演出スキップ ▶▶」で飛ばせる。instant では割れる演出を出さない。
+  - バランス（`npm run sim`）：成長値の範囲を下げ（ふつう 9〜15・ゴールド 20〜26・レインボー 32〜38）、★のしきい値と同世代モデル（伸び 89.1・ばらつき 17）を合わせ直した。30 歳の総合値の中央値は 赤 約 1,740／金 約 2,040／虹 約 2,230。溜めの抽選表も少し下げた（何もない回の暗転・対決、大当たりの PUSH）。
+
+マイグレーションは `20261226000000_peer_million.sql` まで Supabase で実行済み（第 8 週のステップ 1〜6 はすべて公開済み）。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -102,6 +108,8 @@ src/
     buildup.ts   パチスロ風の溜め（「これは…？」・ステップアップ・暗転・カーテン・PUSH・フリーズ・逆転復活）。結果の熱さ（heatInputOf）から演出の乱数で選ぶ（buildupOf。乱数 3 個）。ロゴ・確定のしるしは本当の結果のときだけ
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知（プレミアムは結果の lastSpin.premium をそのまま出す）
     heroine.ts   ヒロイン 7 人の ID・抽選（rollHeroine。7% でモンスター娘）・モンスター娘の絵文字と文言
+    awakening.ts ⚡ 覚醒ゾーン（突入 nextAwakening・3 回・確率表 AWAKENING_ODDS・伸び ×1.2・画面に出してよいか awakeningShown）
+    timeslip.ts  30 歳のタイムスリップ抽選（rollTimeSlip・1 人生 1 回の timeSlipOf・戻る turn slipTurnOf・applyTimeSlip・抽選のカーテン timeSlipCurtainOf・文字）
     kakuhen.ts   確変（突入・継続の抽選 nextKakuhen、その回の出来事 kakuhenEventOf、読み込むときの組み立て直し restoreKakuhen、PREMIUM の抽選の条件）
     chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
     album.ts     成長アルバム（LifeRecord・lifeRecordOf・30 歳から逆にたどる各年齢の軌跡 lifeTrack・並び albumOf）
@@ -125,14 +133,14 @@ src/
     seedSql.ts         seed SQL の生成
   audio/       効果音と BGM（音声ファイルは使わず Web Audio API のシンセ音）
     schedule.ts     いつ・どの高さの音を鳴らすか（Note[] を返す純粋関数。停止のタイミングは表示の遅延と共通）
-    bgm.ts          ループ BGM の楽譜（Note[] を返す純粋関数。音量は効果音より小さく）。曲は 3 つ（BgmTrack：normal／monster＝モンスター娘ルート／monster-kakuhen＝その確変中のアレンジ）
+    bgm.ts          ループ BGM の楽譜（Note[] を返す純粋関数。音量は効果音より小さく）。曲は 4 つ（BgmTrack：normal／monster＝モンスター娘ルート／monster-kakuhen＝その確変中のアレンジ／awakening＝覚醒ゾーン（テンポ 172 の Am–F–G–E））
     soundPlayer.ts  SoundPlayer インターフェース、Web Audio 版（効果音の間は BGM を下げる）、テスト用の無音版
     soundSetting.ts 効果音・BGM の ON / OFF の保存（localStorage）
   art/         artCatalog.ts：src/assets/art/ の画像を import.meta.glob で集める（URL だけ。画像は画面に出したときに読み込む）
   assets/art/  イラストの置き場所：<ヒロインID>/ に 10 枚ずつ、直下にロゴ 3 つ（README.md に名前・縦横比・大きさ）。決まりにない名前・フォルダのファイルがあると artCatalog.test.ts が失敗する
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
-  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・BuildupOverlay（溜め）・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に。演出では `bustClassName` の枠で全身の立ち絵を肩から上だけに切り抜く（見せる割合は art.ts の `bustShowOf`）。年齢の帯の横・リザルト・アルバムは全身）
+  components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・BuildupOverlay（溜め）・AwakeningOverlay（画面が割れる突入・ゾーンのふちと帯）・TimeSlipOverlay（TIME SLIP のカットイン）・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に。演出では `bustClassName` の枠で全身の立ち絵を肩から上だけに切り抜く（見せる割合は art.ts の `bustShowOf`）。年齢の帯の横・リザルト・アルバムは全身）
   GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -149,7 +157,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。BGM は画面の最初のクリック（キャプチャ）か BGM ボタンで流し始める。曲の切り替えは `setBgmTrack`（同じ曲なら何もしない）。音の内容（音程・タイミング）を変えるときは `schedule.ts`・`bgm.ts` を直し、それぞれのテストで確かめる。BGM の 1 音は効果音の主な音より小さくする（`bgm.test.ts`）。
 - シェアは `Sharer` インターフェース経由で行う（`window.open`・`navigator.share`・`navigator.clipboard` を直接触るのは `src/share/sharer.ts` だけ）。ポップアップ止めとクリップボードの制限があるので、開く・コピーはクリックの処理の中で、`await` の前に呼ぶ。文面は `src/domain/share.ts` の純粋関数で作る。
 - 演出（リール・カットイン・紙吹雪など）は `GameScreen` が `revealTimeline` の時刻どおりにタイマーで進める。タイマーはスキップ・次のスピン・アンマウントで必ず片づける。`animation` は `full`（通常）／`instant`（待ちなし。自動テストと「視差効果を減らす」設定の利用者）。画面テストは `instant` で書き、時間の流れは偽のタイマー（`vi.useFakeTimers`）で `full` を確かめる。カットイン・紙吹雪のような画面全体に重ねる要素は、シェイク（transform）の影響を受けないよう `<main>` の外に置く。アニメーションは `src/index.css` の `@theme` に `--animate-*` として定義する（使われない `@keyframes` は出力されないので、変数から参照しないものは `@theme` の外に書く）。
-- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`（1 回 16 個：6 マス 12 個・前兆・オーラ・PREMIUM・確変）、演出は結果を見て `presentationOf(before, after, effectRng)` と `buildupOf(heatInputOf(before, after), effectRng)` で選ぶ（別の乱数なので結果に影響しない）。PREMIUM と確変の突入・継続は結果の側で決める。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス・確変突入／継続）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 26 個を決まった順に使う：presentationOf の 23 個 → 溜めの 3 個（種類・文字・段階）。instant でも使う）。溜めのロゴ・確定のしるし（虹のオーラ・虹の枠・フリーズ）も `buildup.test.ts` の 10 万回の抽選で、本当の結果のときだけ出ることを確かめている。
+- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`（1 回 18 個＝`SPIN_DRAWS`：6 マス 12 個・前兆・オーラ・PREMIUM・確変・覚醒ゾーンの突入・30 歳のタイムスリップ抽選）、演出は結果を見て `presentationOf(before, after, effectRng)` と `buildupOf(heatInputOf(before, after), effectRng)` で選ぶ（別の乱数なので結果に影響しない）。PREMIUM と確変の突入・継続、覚醒ゾーンの突入、タイムスリップ抽選の色は結果の側で決める。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス・確変突入／継続）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 26 個を決まった順に使う：presentationOf の 23 個 → 溜めの 3 個（種類・文字・段階）。instant でも使う）。溜めのロゴ・確定のしるし（虹のオーラ・虹の枠・フリーズ）も `buildup.test.ts` の 10 万回の抽選で、本当の結果のときだけ出ることを確かめている。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
 - バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる、30 歳の順位は 100 万人中で中央値が数万〜十数万位・上位 10% は数千位以内・上位 0.5% は数十位以内・1 位は 0.1〜0.5%、★ は ★5 を頂点にした山なり（★5 が最頻・両端ほどレア） 等）を満たすこと。**
 
@@ -165,10 +173,10 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 
 ## データベース（Supabase）
 
-- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション）・kakuhen（確変の残りの回数）・heroine（この人生のヒロイン））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus。一意は (player_id, cycle, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at・heroine。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
+- テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション）・kakuhen（確変の残りの回数）・heroine（この人生のヒロイン）・awakening（覚醒ゾーンの残り 1〜3）・time_slip（この人生でタイムスリップした種類 gold／rainbow））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus・awakening（覚醒ゾーンの回）・lap（道のり：0＝1 回目・1＝タイムスリップのあと。`loop` は PL/pgSQL の予約語なので lap）・time_slip（30 歳に届いた回の抽選の色 red／gold／rainbow）。一意は (player_id, cycle, lap, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at・heroine・time_slip。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」、lives は「自分の行だけ select / insert」。delete ポリシーは作らない。
-- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。
+- 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`apply_time_slip`：30 歳でまだタイムスリップしていないときだけ、戻った turn・年齢にする／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。
 - スキーマ変更は `supabase/migrations/` に新しいファイル（`YYYYMMDDHHMMSS_説明.sql`）を追加する。
 - スロットの項目を変えるときは `src/data/sampleData.ts` を編集 → `npm run db:seed`。`seed.sql` がずれているとテストが失敗する。
 - 手順の詳細: [docs/supabase-setup.md](docs/supabase-setup.md)

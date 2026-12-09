@@ -4,16 +4,20 @@ import { ageOf, GOAL_TURN } from './life';
 import { OLD_PEER_LABEL, PEER_LABEL } from './ranking';
 import { OLD_STAR_SCALE, STAR_SCALE, type LifeResult } from './result';
 import { accidentStory, lifeStory } from './story';
+import { slipTurnOf } from './timeslip';
 import {
   mapStatIds,
   STAT_IDS,
   type ChanceLevel,
   type GameState,
+  type Loop,
   type MissionResult,
+  type SlipGrade,
   type SpinGains,
   type SpinRecord,
   type StatId,
   type Stats,
+  type TimeSlip,
 } from './types';
 
 /**
@@ -39,6 +43,8 @@ export interface LifeRecord {
   readonly finishedAt: string | null;
   /** その人生のヒロイン（第 7 週までの人生は brown） */
   readonly heroine: HeroineId;
+  /** 30 歳のタイムスリップ抽選で過去に戻った人生なら、その種類（なければ null） */
+  readonly timeSlip: TimeSlip | null;
 }
 
 export type StarScale = typeof OLD_STAR_SCALE | typeof STAR_SCALE;
@@ -63,6 +69,7 @@ export function lifeRecordOf(state: GameState, result: LifeResult, finishedAt: s
     peerRank: result.peerRank,
     finishedAt,
     heroine: state.heroine,
+    timeSlip: state.timeSlip,
   };
 }
 
@@ -85,19 +92,26 @@ export interface LifeStep {
   /** 確変中に回した回か・PREMIUM の回か */
   readonly kakuhen: boolean;
   readonly premium: boolean;
+  /** どちらの道のりの回か（タイムスリップで戻ったあとは 1） */
+  readonly loop: Loop;
+  /** ⚡ 覚醒ゾーンの回か */
+  readonly awakening: boolean;
+  /** 30 歳に届いた回のタイムスリップ抽選の結果（ほかの回は null） */
+  readonly timeSlip: SlipGrade | null;
 }
 
 export interface LifeTrack {
   /** 0 歳の総合値（0 歳からの記録がそろっていなければ null） */
   readonly startTotal: number | null;
-  /** 年齢の若い順 */
+  /** 回した順（年齢の若い順。タイムスリップした人生は、30 歳のあとに戻った年齢からの 2 回目の道のりが続く） */
   readonly steps: readonly LifeStep[];
 }
 
 /**
  * 30 歳のステータスから、スピンの記録を新しい順に逆にたどって、各年齢の総合値を出す。
  * 記録は 30 歳（最後の回）から切れ目なく続いている分だけ使う（途中が欠けていたら、そこより前は出さない）。
- * ステータスは上限（999）・下限（0）で止まるので、そこに届いたステータスがあると、それより前の値は少しずれる（ふつうは届かない）
+ * ステータスは上限（999）・下限（0）で止まるので、そこに届いたステータスがあると、それより前の値は少しずれる（ふつうは届かない）。
+ * タイムスリップした人生は、1 回目の道のり（0〜30 歳）のあとに、戻った年齢からの 2 回目の道のりが続く
  */
 export function lifeTrack(
   finalStats: Stats,
@@ -105,12 +119,20 @@ export function lifeTrack(
   categoryOrder: readonly StatId[],
   heroine: HeroineId = DEFAULT_HEROINE,
 ): LifeTrack {
-  const byTurn = new Map(spins.map((s) => [s.turn, s]));
+  const keyOf = (loop: Loop, turn: number) => `${loop}-${turn}`;
+  const byKey = new Map(spins.map((s) => [keyOf(s.loop, s.turn), s]));
+  // 回した順の (道のり, turn)
+  const order: [Loop, number][] = Array.from({ length: GOAL_TURN }, (_, t): [Loop, number] => [0, t]);
+  const slip = byKey.get(keyOf(0, GOAL_TURN - 1))?.timeSlip ?? null;
+  if (slip === 'gold' || slip === 'rainbow') {
+    for (let t = slipTurnOf(slip); t < GOAL_TURN; t++) order.push([1, t]);
+  }
   const reversed: LifeStep[] = [];
   let after: Stats = finalStats;
-  let turn = GOAL_TURN - 1;
-  for (; turn >= 0; turn--) {
-    const s = byTurn.get(turn);
+  let i = order.length - 1;
+  for (; i >= 0; i--) {
+    const [loop, turn] = order[i] ?? [0, 0];
+    const s = byKey.get(keyOf(loop, turn));
     if (s === undefined) break;
     const before = mapStatIds((id) => Math.max(0, after[id] - s.gains[id].delta - s.bonus));
     const age = ageOf(turn + 1);
@@ -126,10 +148,13 @@ export function lifeTrack(
       bonus: s.bonus,
       kakuhen: s.kakuhen,
       premium: s.premium,
+      loop: s.loop,
+      awakening: s.awakening,
+      timeSlip: s.timeSlip,
     });
     after = before;
   }
-  return { startTotal: turn < 0 ? totalOf(after) : null, steps: reversed.reverse() };
+  return { startTotal: i < 0 ? totalOf(after) : null, steps: reversed.reverse() };
 }
 
 /** その人生でいちばん高かったステータス（同じなら STAT_IDS の順で先のもの） */

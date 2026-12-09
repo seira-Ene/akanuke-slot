@@ -46,12 +46,22 @@ describe('applyAffinity', () => {
 
 describe('rollGains', () => {
   it('乱数を固定すると結果が決まる（STAT_IDS 順に レアリティ → 値）', () => {
-    // skincare: rainbow, 値は範囲の最小 → 33 ×1.5 = 49 / hair: gold, 最大 → 27 ×0.7 = 18 / 残り: normal, 最小 10
+    // skincare: rainbow, 値は範囲の最小 → 32 ×1.5 = 48 / hair: gold, 最大 → 26 ×0.7 = 18 / 残り: normal, 最小 9
     const rng = sequenceRng([0, 0, 0.1, 0.9999, 0.9, 0]);
     const gains = rollGains(plain, rng);
-    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: 49 });
+    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: 48 });
     expect(gains.hair).toEqual({ rarity: 'gold', delta: 18 });
-    expect(gains.makeup).toEqual({ rarity: 'normal', delta: 10 });
+    expect(gains.makeup).toEqual({ rarity: 'normal', delta: 9 });
+  });
+
+  it('倍率を渡すと、プラスの伸びだけを掛けて切り捨てる（覚醒ゾーン ×1.2）。BAD は倍率なし', () => {
+    const gains = rollGains(plain, sequenceRng([0, 0, 0.1, 0.9999, 0.9, 0]), undefined, 1.2);
+    expect(gains.skincare).toEqual({ rarity: 'rainbow', delta: Math.floor(48 * 1.2) });
+    expect(gains.hair).toEqual({ rarity: 'gold', delta: Math.floor(18 * 1.2) });
+    expect(gains.makeup).toEqual({ rarity: 'normal', delta: Math.floor(9 * 1.2) });
+    const bad = rollGains(plain, sequenceRng([0.9999, 0]), { rainbow: 0, gold: 0, bad: 0.5 }, 1.2);
+    expect(bad.skincare.rarity).toBe('bad');
+    expect(bad.skincare.delta).toBe(rollGains(plain, sequenceRng([0.9999, 0]), { rainbow: 0, gold: 0, bad: 0.5 }).skincare.delta);
   });
 
   it('確率を渡すと、その確率でレアリティを決める（チャンスゾーン）', () => {

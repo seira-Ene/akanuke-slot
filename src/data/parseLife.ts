@@ -3,7 +3,7 @@ import { GOAL_TURN } from '../domain/life';
 import { OLD_PEER_COUNT, PEER_COUNT } from '../domain/ranking';
 import { OLD_STAR_SCALE, STAR_SCALE } from '../domain/result';
 import type { SpinRecord } from '../domain/types';
-import { parseHeroine, parseSpinRecord, parseStats, requireStatId } from './parseGameState';
+import { parseHeroine, parseSpinRecord, parseStats, parseTimeSlip, requireStatId } from './parseGameState';
 import { isRecord, requireInt, requireString } from './validate';
 
 const MAX_CYCLE = 1_000_000;
@@ -32,6 +32,7 @@ export function parseLifeRecord(raw: unknown, where = 'life'): LifeRecord {
     peerRank: requireInt(raw.peerRank, `${where}.peerRank`, 1, starScale === OLD_STAR_SCALE ? OLD_PEER_COUNT : PEER_COUNT),
     finishedAt,
     heroine: parseHeroine(raw.heroine, `${where}.heroine`),
+    timeSlip: parseTimeSlip(raw.timeSlip, `${where}.timeSlip`),
   };
 }
 

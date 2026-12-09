@@ -5,9 +5,10 @@ import { CHANCE_AURA } from '../domain/chance';
 import { lifeStageOf } from '../domain/life';
 import { toRank } from '../domain/rank';
 import { starsLabel } from '../domain/result';
+import { TIME_SLIP_BADGE, TIME_SLIP_REVEAL } from '../domain/timeslip';
 import { STAT_IDS, type Category } from '../domain/types';
 import { ArtImage } from './ArtImage';
-import { TotalChart } from './TotalChart';
+import { TotalChart, type ChartPoint } from './TotalChart';
 
 interface Props {
   life: LifeRecord;
@@ -21,15 +22,12 @@ const fmt = (n: number) => n.toLocaleString('ja-JP');
 
 /** アルバムの詳細：0〜30 歳の総合値のグラフ、2 歳ごとの成長ストーリー、ゾーン・ミッション、最終のランク */
 export function LifeDetail({ life, categories, track, art }: Props) {
-  const points = track
-    ? [
-        ...(track.startTotal === null ? [] : [{ age: 0, total: track.startTotal }]),
-        ...track.steps.map((s) => ({ age: s.age, total: s.total })),
-      ]
-    : [];
+  const start: ChartPoint[] = track === null || track.startTotal === null ? [] : [{ age: 0, total: track.startTotal, loop: 0 }];
+  const points: ChartPoint[] = track ? [...start, ...track.steps.map((s): ChartPoint => ({ age: s.age, total: s.total, loop: s.loop }))] : [];
   const missions = track ? track.steps.filter((s) => s.missionResult !== null) : [];
   const zones = track ? track.steps.filter((s) => s.chance !== null).length : 0;
   const kakuhens = track ? track.steps.filter((s) => s.kakuhen).length : 0;
+  const awakenings = track ? track.steps.filter((s) => s.awakening).length : 0;
   return (
     <article
       aria-label={`${life.cycle + 1}周目の人生`}
@@ -47,6 +45,7 @@ export function LifeDetail({ life, categories, track, art }: Props) {
             <p className="text-[11px] font-extrabold text-violet-200">
               {life.cycle + 1}周目の人生
               {isMonster(life.heroine) && <span className="ml-1.5 text-fuchsia-200">{MONSTER_ROUTE_LABEL}</span>}
+              {life.timeSlip !== null && <span className="ml-1.5 text-amber-200">{TIME_SLIP_BADGE[life.timeSlip]}</span>}
             </p>
             <h2 className="text-lg leading-tight font-extrabold text-amber-200">『{life.title}』</h2>
             <p aria-label={starsLabel(life.stars, life.starScale)} className="text-base font-extrabold text-amber-400">
@@ -90,7 +89,7 @@ export function LifeDetail({ life, categories, track, art }: Props) {
               {missions.length === 0
                 ? 'なし'
                 : `${missions.filter((m) => m.missionResult === 'success').length}勝${missions.filter((m) => m.missionResult === 'failure').length}敗`}
-              ／🔥 確変 {kakuhens}回
+              ／🔥 確変 {kakuhens}回{awakenings > 0 && `／⚡ 覚醒ゾーン ${awakenings}回`}
             </p>
           </section>
         )}
@@ -107,9 +106,15 @@ export function LifeDetail({ life, categories, track, art }: Props) {
       ) : (
         <ol aria-label="2歳ごとの成長" className="flex flex-col gap-2 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           {track.steps.map((s) => (
-            <li key={s.age} data-testid="life-step" className="rounded-xl bg-night-900/85 px-3 py-2 ring-1 ring-white/10">
+            <li
+              key={`${s.loop}-${s.age}`}
+              data-testid="life-step"
+              data-loop={s.loop}
+              className={`rounded-xl px-3 py-2 ring-1 ${s.loop === 1 ? 'bg-amber-950/50 ring-amber-300/30' : 'bg-night-900/85 ring-white/10'}`}
+            >
               <p className="flex items-center justify-between text-xs font-extrabold">
                 <span className="text-pink-200">
+                  {s.loop === 1 && <span className="mr-1 text-amber-300">⏳2回目の</span>}
                   {s.age}歳（{lifeStageOf(s.age).name}）
                 </span>
                 <span className="text-ink-soft">
@@ -122,8 +127,18 @@ export function LifeDetail({ life, categories, track, art }: Props) {
               </p>
               <p className="mt-0.5 text-[13px] leading-snug text-ink">{s.story}</p>
               {s.accident && <p className="mt-0.5 text-[12px] leading-snug font-bold text-violet-200">⚡ {s.accident}</p>}
-              {(s.chance !== null || s.missionResult !== null || s.kakuhen || s.premium) && (
+              {(s.timeSlip === 'gold' || s.timeSlip === 'rainbow') && (
+                <p className="mt-1 text-[12px] leading-snug font-extrabold text-amber-200">
+                  {TIME_SLIP_REVEAL[s.timeSlip].title} {TIME_SLIP_REVEAL[s.timeSlip].sub}
+                </p>
+              )}
+              {(s.chance !== null || s.missionResult !== null || s.kakuhen || s.premium || s.awakening) && (
                 <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-extrabold">
+                  {s.awakening && (
+                    <span className="rounded-full bg-gradient-to-r from-indigo-600/50 to-cyan-500/40 px-2 py-0.5 text-cyan-100">
+                      ⚡ 覚醒ゾーン
+                    </span>
+                  )}
                   {s.kakuhen && (
                     <span className="rounded-full bg-gradient-to-r from-red-600/40 to-orange-500/40 px-2 py-0.5 text-orange-100">
                       🔥 確変

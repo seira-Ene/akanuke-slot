@@ -365,6 +365,141 @@
       opacity: 0.2;
     }
   }
+  /*
+   * ⚡ 覚醒ゾーンの突入（timeline.ts の AWAKENING_*）：ヒビが走る（0.6 秒）→ 破片が飛び散る（0.5 秒）→ 奥から光とロゴ（1.9 秒）
+   * 破片の飛ぶ向きと回転は 1 枚ごとに --dx・--dy・--rot で渡す
+   */
+  --animate-glass-crack: glass-crack 0.45s cubic-bezier(0.1, 0.9, 0.3, 1) both;
+  --animate-shard: shard 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-awaken-light: awaken-light 1.9s ease-out both;
+  --animate-awaken-logo: awaken-logo 1.9s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  /* 稲妻のステージ：ときどき空が光る・枠のオーラが脈打つ */
+  --animate-lightning: lightning 2.6s linear infinite;
+  --animate-awaken-frame: awaken-frame 1.1s ease-in-out infinite alternate;
+  /* タイムスリップ：時空の渦が逆回り・文字が飛び込む（timeline.ts の TIME_SLIP_SHOW と同じ 2.6 秒） */
+  --animate-slip-swirl: slip-swirl 2.6s cubic-bezier(0.3, 0, 0.2, 1) both;
+  --animate-slip-text: slip-text 2.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  @keyframes glass-crack {
+    from {
+      stroke-dashoffset: 400;
+      opacity: 0.4;
+    }
+    to {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+  @keyframes shard {
+    0% {
+      opacity: 1;
+      transform: translate(0, 0) rotate(0deg) scale(1);
+    }
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.6);
+    }
+  }
+  @keyframes awaken-light {
+    0% {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    20% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+    85% {
+      opacity: 1;
+      transform: scale(1.4);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+  }
+  @keyframes awaken-logo {
+    0% {
+      opacity: 0;
+      transform: scale(2.6);
+      filter: blur(6px);
+    }
+    18% {
+      opacity: 1;
+      transform: scale(0.94);
+      filter: blur(0);
+    }
+    26% {
+      transform: scale(1.04) rotate(-1deg);
+    }
+    34%,
+    86% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.08);
+    }
+  }
+  @keyframes lightning {
+    0%,
+    62%,
+    68%,
+    72%,
+    100% {
+      opacity: 0;
+    }
+    64%,
+    70% {
+      opacity: 1;
+    }
+  }
+  @keyframes awaken-frame {
+    from {
+      opacity: 0.55;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes slip-swirl {
+    0% {
+      opacity: 0;
+      transform: rotate(0deg) scale(0.4);
+    }
+    15% {
+      opacity: 1;
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: rotate(-900deg) scale(1.15);
+    }
+  }
+  @keyframes slip-text {
+    0% {
+      opacity: 0;
+      transform: scale(0.3) rotate(-12deg);
+    }
+    18% {
+      opacity: 1;
+      transform: scale(1.12) rotate(2deg);
+    }
+    28%,
+    88% {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+  }
   /* 逆転復活：ヒビが走る・RETURN が飛び込む */
   --animate-crack: crack 0.35s ease-out both;
   --animate-return: return 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) both;
@@ -908,6 +1043,74 @@ body {
     radial-gradient(circle at 100% 85%, rgba(220, 38, 38, 0.45) 0, transparent 50%),
     linear-gradient(180deg, rgba(127, 29, 29, 0.35), rgba(194, 65, 12, 0.3));
 }
+/* ⚡ 覚醒ゾーンの稲妻のステージ（深い藍 × 電光の水色 × 黄） */
+.stage-awakening {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(103, 232, 249, 0.45) 0, transparent 60%),
+    radial-gradient(circle at 0% 60%, rgba(129, 140, 248, 0.45) 0, transparent 55%),
+    radial-gradient(circle at 100% 40%, rgba(250, 204, 21, 0.28) 0, transparent 50%),
+    linear-gradient(180deg, rgba(30, 27, 75, 0.7), rgba(8, 47, 73, 0.55));
+}
+/* 稲妻（ときどき光る） */
+.awaken-bolt {
+  fill: none;
+  stroke: #fef9c3;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px #67e8f9) drop-shadow(0 0 6px #22d3ee);
+}
+/* 覚醒ゾーンの画面のふち（電光のオーラ） */
+.awaken-frame {
+  box-shadow:
+    inset 0 0 0 3px rgba(254, 249, 195, 0.85),
+    inset 0 0 26px 8px rgba(34, 211, 238, 0.65),
+    inset 0 0 60px 18px rgba(129, 140, 248, 0.45);
+}
+/* 割れた画面のヒビ（逆転復活のヒビより太く、光る） */
+.glass-crack path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 0.9;
+  stroke-dasharray: 400;
+  filter: drop-shadow(0 0 1.5px #a5f3fc);
+}
+/* 割れたガラスの破片 */
+.glass-shard {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(165, 243, 252, 0.45) 45%, rgba(255, 255, 255, 0.15));
+  box-shadow: 0 0 10px rgba(165, 243, 252, 0.8);
+}
+/* 割れた奥からあふれる光 */
+.awaken-burst {
+  background: radial-gradient(circle, #fffbea 0, #fde047 18%, rgba(34, 211, 238, 0.85) 38%, rgba(79, 70, 229, 0.55) 60%, transparent 75%);
+}
+/* ロゴの後ろの暗いにじみ（光の中でも文字が読めるように） */
+.awaken-halo {
+  background: radial-gradient(closest-side, rgba(30, 27, 75, 0.88), rgba(30, 27, 75, 0.6) 60%, transparent);
+}
+/* タイムスリップの渦（金は金と琥珀、虹は虹色） */
+.slip-swirl-gold,
+.slip-swirl-rainbow {
+  /* 中心と外側を暗く溶かす（mask-image は大きな回転レイヤーで描画が落ちる端末があるので、背景の重ねで作る） */
+  --slip-fade: radial-gradient(circle, rgba(15, 10, 40, 0.95) 0 8%, transparent 30% 55%, rgba(15, 10, 40, 0.95) 70%);
+}
+.slip-swirl-gold {
+  background:
+    var(--slip-fade),
+    repeating-conic-gradient(from 0deg, rgba(253, 230, 138, 0.75) 0 12deg, rgba(120, 53, 15, 0.7) 12deg 30deg);
+}
+.slip-swirl-rainbow {
+  background:
+    var(--slip-fade),
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(255, 107, 154, 0.75) 0 15deg,
+      rgba(255, 184, 0, 0.75) 15deg 30deg,
+      rgba(74, 222, 128, 0.75) 30deg 45deg,
+      rgba(56, 189, 248, 0.75) 45deg 60deg,
+      rgba(167, 139, 250, 0.75) 60deg 75deg
+    );
+}
+
 /* 炎のステージの火の粉 */
 .stage-embers {
   background-image:

@@ -61,9 +61,9 @@ describe('ステージ', () => {
     expect(stageLabel('chance')).toBe('✨ 垢抜けチャンスステージ ✨');
   });
 
-  it('ステージの名前は 8 つともちがう（年代 6・チャンス・確変）', () => {
+  it('ステージの名前は 9 つともちがう（年代 6・チャンス・確変・覚醒ゾーン）', () => {
     const names = Object.values(STAGES).map((s) => s.name);
-    expect(new Set(names).size).toBe(8);
+    expect(new Set(names).size).toBe(9);
   });
 
   it('デビュー帯は年代の節目（6・12・16・18・22 歳）を迎えた回だけ。30 歳のゴールでは出さない', () => {

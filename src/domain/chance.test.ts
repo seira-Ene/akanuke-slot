@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from '../test/helpers';
 import { CHANCE_LEVEL_TABLE, CHANCE_ODDS, CHANCE_RATE, rarityOddsOf, rollChance } from './chance';
-import { newGame, spin } from './game';
+import { newGame, spin, SPIN_DRAWS } from './game';
 import { RARITY_ODDS } from './growth';
 import { GOAL_TURN } from './life';
 import type { ChanceLevel } from './types';
@@ -43,7 +43,7 @@ describe('前兆とチャンスゾーン', () => {
     expect(rollChance(GOAL_TURN - 2, 0, 0)).toBe(1);
   });
 
-  it('spin は前兆・PREMIUM・確変の抽選まで含めて、毎回 16 個の乱数を使う', () => {
+  it('spin は前兆・PREMIUM・確変の抽選まで含めて、毎回 18 個の乱数を使う（覚醒ゾーン・タイムスリップの抽選も）', () => {
     let count = 0;
     const rng = () => {
       count++;
@@ -51,7 +51,8 @@ describe('前兆とチャンスゾーン', () => {
     };
     let s = newGame(seededRng(1));
     for (let i = 0; i < 3; i++) s = spin(s, rng);
-    expect(count).toBe(3 * 16);
+    expect(count).toBe(3 * SPIN_DRAWS);
+    expect(SPIN_DRAWS).toBe(18);
   });
 
   it('前兆に入ると保存される状態に残り、次の 1 回でゾーンを使い切る', () => {

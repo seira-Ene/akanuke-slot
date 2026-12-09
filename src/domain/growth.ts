@@ -23,9 +23,9 @@ export function addStat(value: number, delta: number): number {
  */
 export const RARITY_RANGE: Readonly<Record<Rarity, { min: number; max: number }>> = {
   bad: { min: 5, max: 15 },
-  normal: { min: 10, max: 16 },
-  gold: { min: 21, max: 27 },
-  rainbow: { min: 33, max: 39 },
+  normal: { min: 9, max: 15 },
+  gold: { min: 20, max: 26 },
+  rainbow: { min: 32, max: 38 },
 };
 
 /** レアリティの確率（虹・金・BAD。ノーマルは残り） */
@@ -60,14 +60,20 @@ export function applyAffinity(base: number, id: StatId, strong: StatId, weak: St
 /**
  * 6 マスの成長を抽選する。
  * 乱数は STAT_IDS の順に「レアリティ → 値」の順で使う（テストで結果を固定できるように順番を固定）。
+ * multiplier：伸びの倍率（覚醒ゾーンは ×1.5。得意・苦手の補正のあとにかけて端数は切り捨て。BAD にはかけない）
  */
-export function rollGains(state: Pick<GameState, 'strong' | 'weak'>, rng: Rng, odds: RarityOdds = RARITY_ODDS): SpinGains {
+export function rollGains(
+  state: Pick<GameState, 'strong' | 'weak'>,
+  rng: Rng,
+  odds: RarityOdds = RARITY_ODDS,
+  multiplier = 1,
+): SpinGains {
   return mapStatIds((id) => {
     const rarity = rollRarity(rng, odds);
     const { min, max } = RARITY_RANGE[rarity];
     const value = randomInt(min, max, rng);
     // BAD は倍率をかけずに下げる
-    const delta = rarity === 'bad' ? -value : applyAffinity(value, id, state.strong, state.weak);
+    const delta = rarity === 'bad' ? -value : Math.floor(applyAffinity(value, id, state.strong, state.weak) * multiplier);
     return { delta, rarity };
   });
 }

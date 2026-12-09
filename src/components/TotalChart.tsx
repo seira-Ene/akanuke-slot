@@ -1,10 +1,14 @@
-interface Point {
+import type { Loop } from '../domain/types';
+
+export interface ChartPoint {
   readonly age: number;
   readonly total: number;
+  /** どちらの道のりか（タイムスリップで戻ったあとは 1） */
+  readonly loop: Loop;
 }
 
 interface Props {
-  points: readonly Point[];
+  points: readonly ChartPoint[];
 }
 
 const W = 320;
@@ -14,16 +18,29 @@ const AXIS_AGES = [0, 6, 12, 18, 22, 30];
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
 
-/** 総合垢抜け値の推移（0〜30 歳）の小さな折れ線グラフ */
+/**
+ * 総合垢抜け値の推移（0〜30 歳）の小さな折れ線グラフ。
+ * タイムスリップした人生は、30 歳から戻った年齢へ点線で戻り、2 回目の道のりを金色の線で重ねる
+ */
 export function TotalChart({ points }: Props) {
+  const firstLap = points.filter((p) => p.loop === 0);
+  const secondLap = points.filter((p) => p.loop === 1);
   const first = points[0];
   const last = points.at(-1);
   if (first === undefined || last === undefined) return null;
   const max = Math.max(...points.map((p) => p.total), 1);
   const x = (age: number) => PAD.left + (age / 30) * (W - PAD.left - PAD.right);
   const y = (total: number) => PAD.top + (1 - total / max) * (H - PAD.top - PAD.bottom);
-  const line = points.map((p) => `${x(p.age).toFixed(1)},${y(p.total).toFixed(1)}`).join(' ');
-  const area = `${x(first.age).toFixed(1)},${y(0).toFixed(1)} ${line} ${x(last.age).toFixed(1)},${y(0).toFixed(1)}`;
+  const pathOf = (ps: readonly ChartPoint[]) => ps.map((p) => `${x(p.age).toFixed(1)},${y(p.total).toFixed(1)}`).join(' ');
+  const line = pathOf(firstLap);
+  const lapFirst = firstLap[0];
+  const lapLast = firstLap.at(-1);
+  const area =
+    lapFirst && lapLast ? `${x(lapFirst.age).toFixed(1)},${y(0).toFixed(1)} ${line} ${x(lapLast.age).toFixed(1)},${y(0).toFixed(1)}` : '';
+  // 2 回目の道のり：30 歳の値のまま戻った年齢へ（戻った年齢 = 2 回目の最初の点の 2 歳前）
+  const second = secondLap[0];
+  const slipFrom: ChartPoint | null = lapLast && second ? { age: second.age - 2, total: lapLast.total, loop: 1 } : null;
+  const secondLine = slipFrom ? pathOf([slipFrom, ...secondLap]) : '';
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
@@ -51,12 +68,37 @@ export function TotalChart({ points }: Props) {
           {age}歳
         </text>
       ))}
-      <polygon points={area} fill="url(#total-area)" />
-      <polyline points={line} fill="none" stroke="#f9a8d4" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {area !== '' && <polygon points={area} fill="url(#total-area)" />}
+      {line !== '' && (
+        <polyline points={line} fill="none" stroke="#f9a8d4" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      )}
+      {slipFrom && lapLast && (
+        <line
+          data-testid="chart-slip"
+          x1={x(lapLast.age)}
+          y1={y(lapLast.total)}
+          x2={x(slipFrom.age)}
+          y2={y(slipFrom.total)}
+          stroke="#fcd34d"
+          strokeWidth="1.5"
+          strokeDasharray="3 3"
+        />
+      )}
+      {secondLine !== '' && (
+        <polyline points={secondLine} fill="none" stroke="#fcd34d" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      )}
       {points
         .filter((p) => AXIS_AGES.includes(p.age))
         .map((p) => (
-          <circle key={p.age} cx={x(p.age)} cy={y(p.total)} r="3.5" fill="#fff" stroke="#ec4899" strokeWidth="2" />
+          <circle
+            key={`${p.loop}-${p.age}`}
+            cx={x(p.age)}
+            cy={y(p.total)}
+            r="3.5"
+            fill="#fff"
+            stroke={p.loop === 1 ? '#f59e0b' : '#ec4899'}
+            strokeWidth="2"
+          />
         ))}
     </svg>
   );

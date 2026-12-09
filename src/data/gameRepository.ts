@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LifeRecord } from '../domain/album';
 import { KAKUHEN_SET, restoreKakuhen } from '../domain/kakuhen';
-import { ageOf } from '../domain/life';
+import { ageOf, GOAL_TURN } from '../domain/life';
+import { pendingTimeSlipOf } from '../domain/timeslip';
 import type { GameState, SpinRecord } from '../domain/types';
 import { parseGameState, parseSpinRecord } from './parseGameState';
 import { parseLifeRecord, parseLifeSpin } from './parseLife';
@@ -12,7 +13,9 @@ import { isRecord, requireInt } from './validate';
  * - saveSpin(next)：next.lastSpin を新しいスピンとして記録し、状態を next にする（保存済みの turn が next.turn - 1 のときだけ成功）
  * - startNewCycle(next, life)：30 歳のゴール後に、終えた人生（life）をアルバムに残してから、もう一度人生を始める。
  *   状態を next（次の周の新しいゲーム）にする（保存済みの周が next.cycle - 1 のときだけ成功）。life.finishedAt は保存先が今の日時にする
- * - loadAlbum()：アルバムに残した人生（新しい周が先）。loadSpins(cycle)：その周のスピンの記録（turn の順）
+ * - saveTimeSlip(next)：30 歳のタイムスリップ抽選に当たったあと、戻った年齢の状態（applyTimeSlip）にする
+ *   （保存済みの状態が同じ周の 30 歳で、まだタイムスリップしていないときだけ成功）
+ * - loadAlbum()：アルバムに残した人生（新しい周が先）。loadSpins(cycle)：その周のスピンの記録（回した順：道のり → turn）
  */
 export interface GameRepository {
   /** まだ遊んでいなければ null */
@@ -20,6 +23,7 @@ export interface GameRepository {
   /** まだなければ作る。既にあれば何もしない（同時に 2 回呼ばれても安全なように） */
   create(state: GameState): Promise<void>;
   saveSpin(next: GameState): Promise<void>;
+  saveTimeSlip(next: GameState): Promise<void>;
   startNewCycle(next: GameState, life: LifeRecord): Promise<void>;
   loadAlbum(): Promise<LifeRecord[]>;
   loadSpins(cycle: number): Promise<SpinRecord[]>;
@@ -35,6 +39,15 @@ function requireLastSpin(next: GameState) {
   if (next.lastSpin === null) throw new Error('保存するスピンがありません');
   return next.lastSpin;
 }
+
+/** タイムスリップのあとの状態か（戻った年齢・タイムスリップの種類つき） */
+function requireTimeSlip(next: GameState) {
+  if (next.timeSlip === null || next.turn >= GOAL_TURN) throw new Error('保存するタイムスリップがありません');
+  return next.timeSlip;
+}
+
+/** スピンの記録の並び（回した順：道のり → turn） */
+const bySpinOrder = (a: SpinRecord, b: SpinRecord) => a.loop - b.loop || a.turn - b.turn;
 
 /* ---------- 端末内（localStorage） ---------- */
 
@@ -119,8 +132,23 @@ export function createLocalGameRepository(
       write(next);
       // アルバムの軌跡のために、スピンの記録も残す（同じ周・同じ回の古い記録は置きかえる）
       const spin = requireLastSpin(next);
-      const spins = readList(storage, spinsKey, parseLocalSpin).filter((s) => !(s.cycle === next.cycle && s.spin.turn === spin.turn));
+      const spins = readList(storage, spinsKey, parseLocalSpin).filter(
+        (s) => !(s.cycle === next.cycle && s.spin.loop === spin.loop && s.spin.turn === spin.turn),
+      );
       storage.setItem(spinsKey, JSON.stringify([...spins, { cycle: next.cycle, spin }]));
+      return Promise.resolve();
+    },
+    saveTimeSlip(next) {
+      try {
+        const slip = requireTimeSlip(next);
+        const current = read();
+        if (current === null || current.cycle !== next.cycle || pendingTimeSlipOf(current) !== slip) {
+          return Promise.reject(new Error('タイムスリップできる状態ではありません（別のタブで回した可能性があります）'));
+        }
+      } catch (e) {
+        return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+      }
+      write(next);
       return Promise.resolve();
     },
     startNewCycle(next, life) {
@@ -146,7 +174,7 @@ export function createLocalGameRepository(
       const spins = readList(storage, spinsKey, parseLocalSpin)
         .filter((s) => s.cycle === cycle)
         .map((s) => s.spin);
-      return Promise.resolve(spins.sort((a, b) => a.turn - b.turn));
+      return Promise.resolve(spins.sort(bySpinOrder));
     },
   };
 }
@@ -178,11 +206,11 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       await ensureSignedIn();
       const player = await client
         .from('players')
-        .select('cycle, turn, age, stats, strong, weak, chance, mission, kakuhen, heroine')
+        .select('cycle, turn, age, stats, strong, weak, chance, mission, kakuhen, heroine, awakening, time_slip')
         .maybeSingle();
       if (player.error) throw new Error(`プレイヤーの取得に失敗しました: ${player.error.message}`);
       if (player.data === null) return null;
-      const row = toRecord(player.data);
+      const row = playerRowOf(player.data);
 
       if (row.kakuhen === null || row.kakuhen === undefined) {
         // 今の周の最新のスピン
@@ -190,6 +218,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
           .from('spins')
           .select(SPIN_COLUMNS)
           .eq('cycle', row.cycle)
+          .order('lap', { ascending: false })
           .order('turn', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -198,7 +227,12 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       }
 
       // 確変中：保存しているのは残りの回数だけなので、今の周のスピンの記録から何セット目か・伸びを組み立て直す
-      const spins = await client.from('spins').select(SPIN_COLUMNS).eq('cycle', row.cycle).order('turn', { ascending: true });
+      const spins = await client
+        .from('spins')
+        .select(SPIN_COLUMNS)
+        .eq('cycle', row.cycle)
+        .order('lap', { ascending: true })
+        .order('turn', { ascending: true });
       if (spins.error) throw new Error(`スピンの取得に失敗しました: ${spins.error.message}`);
       const records = spins.data.map((r, i) => parseSpinRecord(spinRowToRecord(r), `spins[${i}]`));
       const remaining = requireInt(row.kakuhen, 'players.kakuhen', 1, KAKUHEN_SET);
@@ -240,8 +274,24 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
         p_kakuhen: next.kakuhen?.remaining ?? null,
         p_spin_kakuhen: spin.kakuhen,
         p_premium: spin.premium,
+        p_awakening: next.awakening,
+        p_spin_awakening: spin.awakening,
+        p_lap: spin.loop,
+        p_time_slip: spin.timeSlip,
       });
       if (error) throw new Error(`スピンの保存に失敗しました: ${error.message}`);
+    },
+
+    async saveTimeSlip(next) {
+      const slip = requireTimeSlip(next);
+      const { error } = await client.rpc('apply_time_slip', {
+        p_cycle: next.cycle,
+        p_expected_turn: GOAL_TURN,
+        p_turn: next.turn,
+        p_age: ageOf(next.turn),
+        p_time_slip: slip,
+      });
+      if (error) throw new Error(`タイムスリップの保存に失敗しました: ${error.message}`);
     },
 
     async startNewCycle(next, life) {
@@ -253,7 +303,7 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
       await ensureSignedIn();
       const res = await client
         .from('lives')
-        .select('cycle, stats, strong, weak, title, stars, star_scale, total, peer_rank, finished_at, heroine')
+        .select('cycle, stats, strong, weak, title, stars, star_scale, total, peer_rank, finished_at, heroine, time_slip')
         .order('cycle', { ascending: false });
       if (res.error) throw new Error(`アルバムの取得に失敗しました: ${res.error.message}`);
       return res.data.map((row, i) => parseLifeRecord(lifeRowToRecord(row), `lives[${i}]`));
@@ -261,7 +311,12 @@ export function createSupabaseGameRepository(client: SupabaseClient): GameReposi
 
     async loadSpins(cycle) {
       await ensureSignedIn();
-      const res = await client.from('spins').select(SPIN_COLUMNS).eq('cycle', cycle).order('turn', { ascending: true });
+      const res = await client
+        .from('spins')
+        .select(SPIN_COLUMNS)
+        .eq('cycle', cycle)
+        .order('lap', { ascending: true })
+        .order('turn', { ascending: true });
       if (res.error) throw new Error(`スピンの記録の取得に失敗しました: ${res.error.message}`);
       return res.data.map((row, i) => parseLifeSpin(spinRowToRecord(row), `spins[${i}]`));
     },
@@ -303,7 +358,15 @@ export function lifeRowToRecord(row: unknown): unknown {
     peerRank: r.peer_rank,
     finishedAt: r.finished_at,
     heroine: r.heroine,
+    timeSlip: r.time_slip,
   };
+}
+
+/** players の行を GameState の形の材料にする（time_slip → timeSlip。ほかの列名はそのまま） */
+function playerRowOf(row: unknown): Record<string, unknown> {
+  const r = toRecord(row);
+  const { time_slip: timeSlip, ...rest } = r;
+  return { ...rest, timeSlip };
 }
 
 function toRecord(v: unknown): Record<string, unknown> {
@@ -312,7 +375,7 @@ function toRecord(v: unknown): Record<string, unknown> {
 }
 
 /** spins から読む列 */
-const SPIN_COLUMNS = 'turn, gains, chance, bonus, mission_result, kakuhen, premium';
+const SPIN_COLUMNS = 'turn, gains, chance, bonus, mission_result, kakuhen, premium, lap, awakening, time_slip';
 
 /** spins の行を GameState.lastSpin の形にする。中身の検証は parseGameState が行う */
 export function spinRowToRecord(row: unknown): unknown {
@@ -326,5 +389,9 @@ export function spinRowToRecord(row: unknown): unknown {
     missionResult: r.mission_result,
     kakuhen: r.kakuhen,
     premium: r.premium,
+    // 道のりは spins.lap（loop は PL/pgSQL の予約語なので列名を変えている）
+    loop: r.lap,
+    awakening: r.awakening,
+    timeSlip: r.time_slip,
   };
 }

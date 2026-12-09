@@ -35,6 +35,9 @@ function record(turn: number, over: Partial<SpinRecord> = {}): SpinRecord {
     missionResult: null,
     kakuhen: false,
     premium: false,
+    loop: 0,
+    awakening: false,
+    timeSlip: null,
     ...over,
   };
 }

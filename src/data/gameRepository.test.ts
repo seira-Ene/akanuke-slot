@@ -3,6 +3,7 @@ import { lifeRecordOf, type LifeRecord } from '../domain/album';
 import { applySpin, newGame, restart } from '../domain/game';
 import { GOAL_TURN } from '../domain/life';
 import { resultOf } from '../domain/result';
+import { applyTimeSlip } from '../domain/timeslip';
 import { mapStatIds, type GameState } from '../domain/types';
 import { memoryStorage, seededRng } from '../test/helpers';
 import {
@@ -79,6 +80,37 @@ describe('createLocalGameRepository', () => {
 
     // 前の周のスピンは、新しい周には保存できない
     await expect(repo.saveSpin(toGoal({ ...s0 }))).rejects.toThrow('ターン');
+  });
+
+  it('30 歳で金のタイムスリップ：戻った 24 歳の状態を保存し、2 周目のスピンは同じ turn でも別に残る。1 人生に 1 回だけ', async () => {
+    const storage = memoryStorage();
+    const repo = createLocalGameRepository(storage);
+    const s0 = newGame(seededRng(1));
+    await repo.create(s0);
+    let s = s0;
+    for (let i = 0; i < GOAL_TURN; i++) {
+      s = applySpin(s, gains);
+      // 30 歳に届いた回の抽選は金
+      if (i === GOAL_TURN - 1 && s.lastSpin) s = { ...s, lastSpin: { ...s.lastSpin, timeSlip: 'gold' } };
+      await repo.saveSpin(s);
+    }
+    // タイムスリップの前は人生を始め直せない状態のまま（タイムスリップでない状態は保存しない）
+    await expect(repo.saveTimeSlip(s)).rejects.toThrow('タイムスリップ');
+    const slipped = applyTimeSlip(s);
+    await repo.saveTimeSlip(slipped);
+    expect(await createLocalGameRepository(storage).load()).toEqual(slipped);
+    await expect(repo.saveTimeSlip(slipped)).rejects.toThrow('タイムスリップ');
+
+    let t = slipped;
+    for (let i = 0; i < 3; i++) {
+      t = applySpin(t, gains);
+      await repo.saveSpin(t);
+    }
+    expect(t.turn).toBe(GOAL_TURN);
+    const spins = await repo.loadSpins(0);
+    expect(spins).toHaveLength(GOAL_TURN + 3);
+    expect(spins.map((r) => `${r.loop}-${r.turn}`).slice(-4)).toEqual(['0-14', '1-12', '1-13', '1-14']);
+    expect(spins[GOAL_TURN - 1]?.timeSlip).toBe('gold');
   });
 
   it('壊れたデータは「まだ遊んでいない」扱い', async () => {

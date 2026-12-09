@@ -16,18 +16,19 @@ export function starsLabel(stars: number, scale: number = STAR_SCALE): string {
 /**
  * 最終評価（★1〜★10）と称号。30 歳の総合垢抜け値のしきい値で決める（順位は総合値から決まるので、★が多いほど順位も上）。
  * ★5 を頂点にした山なり：★5 が約 23% でいちばん多く、両端ほどレア（★1 約 3.5%・★8 約 6%・★9 約 2.5%・★10 は約 0.5% の伝説級）。
- * しきい値は npm run sim の分布から決める（目標は balance.test.ts）。称号はすべてオリジナル
+ * しきい値は npm run sim の分布から決める（目標は balance.test.ts）。称号はすべてオリジナル。
+ * 総合値は最後の 30 歳の値（タイムスリップした人生は 2 回目の 30 歳）なので、タイムスリップ・覚醒ゾーンの人生ほど上の★に届きやすい
  */
 export const RESULT_TIERS = [
-  { stars: 10, minTotal: 2440, title: '頂点に立つ伝説の垢抜け女神' },
-  { stars: 9, minTotal: 2295, title: '世紀の垢抜け女神' },
-  { stars: 8, minTotal: 2150, title: '時代をつくるトップアイコン' },
-  { stars: 7, minTotal: 2000, title: '光をまとうカリスマ美人' },
-  { stars: 6, minTotal: 1840, title: '洗練された大人のヒロイン' },
-  { stars: 5, minTotal: 1705, title: '街で噂の垢抜けヒロイン' },
-  { stars: 4, minTotal: 1605, title: 'みんなの憧れお姉さん' },
-  { stars: 3, minTotal: 1520, title: '笑顔がまぶしいナチュラル美人' },
-  { stars: 2, minTotal: 1435, title: '自分らしさ輝くおしゃれさん' },
+  { stars: 10, minTotal: 2745, title: '頂点に立つ伝説の垢抜け女神' },
+  { stars: 9, minTotal: 2540, title: '世紀の垢抜け女神' },
+  { stars: 8, minTotal: 2325, title: '時代をつくるトップアイコン' },
+  { stars: 7, minTotal: 2135, title: '光をまとうカリスマ美人' },
+  { stars: 6, minTotal: 1960, title: '洗練された大人のヒロイン' },
+  { stars: 5, minTotal: 1770, title: '街で噂の垢抜けヒロイン' },
+  { stars: 4, minTotal: 1615, title: 'みんなの憧れお姉さん' },
+  { stars: 3, minTotal: 1505, title: '笑顔がまぶしいナチュラル美人' },
+  { stars: 2, minTotal: 1405, title: '自分らしさ輝くおしゃれさん' },
   { stars: 1, minTotal: 0, title: 'これから咲くつぼみ美人' },
 ] as const;
 

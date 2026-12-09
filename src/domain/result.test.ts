@@ -29,11 +29,16 @@ const atGoal = (stats: Stats, strong: GameState['strong'] = 'skincare', weak: Ga
     missionResult: null,
     kakuhen: false,
     premium: false,
+    loop: 0,
+    awakening: false,
+    timeSlip: 'red',
   },
   chance: null,
   mission: null,
   kakuhen: null,
   heroine: 'brown',
+  awakening: null,
+  timeSlip: null,
 });
 
 /** 30 歳の同世代の平均（総合値）に近い 6 ステータス */
@@ -42,10 +47,10 @@ const even = (total: number) => mapStatIds(() => Math.round(total / 6));
 
 describe('resultOf（最終称号・★1〜★10）', () => {
   it.each([
-    [2600, 10, '頂点に立つ伝説の垢抜け女神'],
-    [2400, 9, '世紀の垢抜け女神'],
-    [2050, 7, '光をまとうカリスマ美人'],
-    [1750, 5, '街で噂の垢抜けヒロイン'],
+    [2800, 10, '頂点に立つ伝説の垢抜け女神'],
+    [2600, 9, '世紀の垢抜け女神'],
+    [2200, 7, '光をまとうカリスマ美人'],
+    [1800, 5, '街で噂の垢抜けヒロイン'],
     [1550, 3, '笑顔がまぶしいナチュラル美人'],
     [900, 1, 'これから咲くつぼみ美人'],
   ])('総合値 %i → ★%i「%s」', (total, stars, title) => {
@@ -119,7 +124,7 @@ describe('resultOf（背景と決め台詞）', () => {
   });
 
   it('★と、いちばん高いステータスの系統で決まる（乱数は使わない）', () => {
-    const top = resultOf(atGoal({ ...even(2100), fashion: 900 }), SAMPLE_CATEGORIES);
+    const top = resultOf(atGoal({ ...even(2400), fashion: 900 }), SAMPLE_CATEGORIES);
     expect(top.stars).toBe(10);
     expect(top.stage).toBe('rainbow');
     expect(top.voice).toBe(VOICE_LINES.rainbow.style);

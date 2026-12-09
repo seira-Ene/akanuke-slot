@@ -112,14 +112,16 @@ export function isKakuhenJudge(before: GameState, after: GameState): boolean {
 
 /**
  * 保存しているのは残りの回数だけ（players.kakuhen）なので、読み込むときはその周のスピンの記録（turn の順）から
- * 何セット目か・回した回数・伸びを組み立て直す。最後から続いている確変の回が、今の確変の回
+ * 何セット目か・回した回数・伸びを組み立て直す。最後から続いている確変の回が、今の確変の回。
+ * 確変は 30 歳で終わるので、タイムスリップの前の道のり（loop が違う回）にはさかのぼらない
  */
 export function restoreKakuhen(remaining: number | null, spins: readonly SpinRecord[]): Kakuhen | null {
   if (remaining === null) return null;
   const streak: SpinRecord[] = [];
+  const loop = spins.at(-1)?.loop;
   for (let i = spins.length - 1; i >= 0; i--) {
     const s = spins[i];
-    if (s === undefined || !s.kakuhen) break;
+    if (s === undefined || !s.kakuhen || s.loop !== loop) break;
     streak.unshift(s);
   }
   const set = Math.max(1, Math.ceil((streak.length + remaining) / KAKUHEN_SET));

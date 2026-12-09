@@ -156,7 +156,10 @@ export type Cue =
   | 'freeze'
   | 'comeback'
   | 'comeback-return'
-  | 'vs';
+  | 'vs'
+  | 'glass'
+  | 'awakening'
+  | 'time-slip';
 
 const C6 = 1046.5;
 const C5 = 523.25;
@@ -429,6 +432,36 @@ export function cueNotes(cue: Cue): Note[] {
           gain: 0.04,
           slideTo: 800,
         })),
+      ];
+    case 'glass':
+      // 画面が割れる：「ガシャン！」（重い衝撃とノイズ）→「バリン！！」（高い破片がばらばらに散る）
+      return [
+        { at: 0, freq: 120, dur: 0.35, type: 'square', gain: 0.07, slideTo: 40 },
+        { at: 0, freq: 6000, dur: 0.45, type: 'noise', gain: 0.1, slideTo: 1500 },
+        { at: 0.32, freq: 7800, dur: 0.6, type: 'noise', gain: 0.09, slideTo: 3000 },
+        ...[3951, 3136, 4699, 2637, 4186, 3520, 2960].map((f, k): Note => ({
+          at: 0.34 + k * 0.055,
+          freq: f,
+          dur: 0.09,
+          type: 'triangle',
+          gain: 0.04,
+        })),
+      ];
+    case 'awakening':
+      // 覚醒ゾーン突入：稲妻の「バチッ」と、一気に駆け上がるアルペジオ・力強い和音
+      return [
+        { at: 0, freq: 8000, dur: 0.18, type: 'noise', gain: 0.08, slideTo: 2000 },
+        { at: 0, freq: 55, dur: 0.6, type: 'sawtooth', gain: 0.05, slideTo: 220 },
+        ...arpeggio(C5, [0, 4, 7, 11, 12, 16, 19, 23, 24], 0.15, 0.045, 'square', 0.04, 0.09),
+        ...[12, 16, 19, 24].map((n): Note => ({ at: 0.6, freq: semitone(C5, n), dur: 1, type: 'sawtooth', gain: 0.035 })),
+      ];
+    case 'time-slip':
+      // タイムスリップ：時計の針が逆回りする「カチカチ」と、時空を巻き戻す下降音、着地の鐘
+      return [
+        ...[0, 0.12, 0.22, 0.3, 0.36, 0.41, 0.45].map((at): Note => ({ at, freq: 2200, dur: 0.04, type: 'square', gain: 0.03 })),
+        { at: 0.1, freq: 1760, dur: 0.9, type: 'sine', gain: 0.045, slideTo: 110 },
+        { at: 0.1, freq: 3000, dur: 0.9, type: 'noise', gain: 0.03, slideTo: 300 },
+        ...[0, 7, 12, 16].map((n, k): Note => ({ at: 1.05 + k * 0.08, freq: semitone(C6, n), dur: 0.9, type: 'triangle', gain: 0.04 })),
       ];
     case 'monster':
       // 隠しルート解放：コウモリの羽音と、ちょっと妖しい短調のアルペジオ → 明るく解決

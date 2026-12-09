@@ -9,8 +9,9 @@ import { STAT_IDS, type GameState, type Rng } from './types';
  * 結果（spin）を見てから、演出の乱数（effectRng）で選ぶ（先に結果、あとから演出。結果には影響しない）。
  * - kore：「これは…？」のような文字が画面の下のほうに差し込まれる（画面は止めない）
  * - blackout：急に暗転してスポットライト。一瞬の無音のあと、ロゴが光って出る（ガセは何も出ずに明るく戻る）
- * - curtain：劇場のカーテン。半分まで閉まってチラ見せ（予兆）→ ガシャン！と完全に閉まる（本閉鎖）→ 幕の色が昇格（赤 → 金 → 虹）
- *   → 隙間から光が漏れて幕が震える（最終煽り）→ 一気に開いてロゴ・文字。半分で開き直すガセもある（CurtainPlan）
+ * - curtain：劇場のカーテン。半分まで閉まってチラ見せ（予兆）→ ガシャン！と完全に閉まる（本閉鎖。幕の色がそのまま期待度）
+ *   → 隙間から光が漏れて幕が震える（最終煽り）→ 一気に開いてロゴ・文字。半分で開き直すガセもある（CurtainPlan）。
+ *   幕の昇格（赤 → 金 → 虹）は「誘惑 VS 垢抜け」の対決の前のカーテンと、30 歳のタイムスリップ抽選（timeslip.ts）だけ
  * - stepup：ステップアップ予告。オーラが 青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」→ 虹「鉄板!!」と昇格する
  * - push：画面の真ん中に「PUSH!!」のデカボタン。押すたびに枠が 白 → 青 → 緑 → 赤 → 虹 と昇格し、最後にロゴが飛び出す
  * - freeze：PREMIUM 専用。押してもリールも画面も動かない完全硬直のあと、虹の閃光で SUPER PREMIUM
@@ -106,7 +107,8 @@ export interface Buildup {
 
 /**
  * カーテンの幕のランク（期待度）。red：深紅のベルベット（チャンス・対決）／gold：黄金と刺繍（大当たり以上）／
- * rainbow：虹のオーロラ（PREMIUM・確変突入・30 歳のゴール・モンスター娘ルート＝確定）
+ * rainbow：虹のオーロラ（PREMIUM・確変突入・モンスター娘ルート＝確定）。
+ * 30 歳のタイムスリップ抽選では、赤＝失敗・金＝24 歳へ・虹＝20 歳へ（timeslip.ts）
  */
 export type CurtainGrade = 'red' | 'gold' | 'rainbow';
 export const CURTAIN_GRADES: readonly CurtainGrade[] = ['red', 'gold', 'rainbow'];
@@ -122,29 +124,25 @@ export interface CurtainPlan {
 }
 
 /**
- * カーテンの幕の抽選表（熱さごと。乱数で上から順に選ぶ）。最後に届く幕はうそをつかない：
- * 金は大当たり以上、虹は PREMIUM・確変突入・30 歳のゴールだけ。小当たり・何もない回のカーテンは半分で開き直すガセ
+ * カーテンの幕の抽選表（熱さごと。乱数で上から順に選ぶ）。幕はうそをつかない：
+ * 金は大当たり以上、虹は PREMIUM・確変突入だけ。小当たり・何もない回のカーテンは半分で開き直すガセ。
+ * 道中のカーテンは昇格しない（閉まったときの幕のまま。昇格は対決とタイムスリップ抽選だけ）。
+ * 30 歳のゴールの回は押したときのカーテンを使わず、止まったあとにタイムスリップ抽選のカーテンが閉まる
  */
 type CurtainRow = readonly [rate: number, grades: readonly [CurtainGrade, ...CurtainGrade[]]];
 export const CURTAIN_TABLE: Readonly<Record<BuildupHeat, readonly CurtainRow[]>> = {
   premium: [
-    [0.3, ['red', 'gold', 'rainbow']],
-    [0.3, ['gold', 'rainbow']],
-    [0.4, ['rainbow']],
+    [0.4, ['gold']],
+    [0.6, ['rainbow']],
   ],
-  goal: [
-    [0.35, ['red', 'gold', 'rainbow']],
-    [0.4, ['gold', 'rainbow']],
-    [0.25, ['rainbow']],
-  ],
+  goal: [[1, ['red']]],
   kakuhen: [
-    [0.3, ['red', 'gold', 'rainbow']],
-    [0.4, ['gold', 'rainbow']],
-    [0.3, ['rainbow']],
+    [0.4, ['gold']],
+    [0.6, ['rainbow']],
   ],
   jackpot: [
-    [0.5, ['red', 'gold']],
-    [0.5, ['gold']],
+    [0.4, ['red']],
+    [0.6, ['gold']],
   ],
   small: [[1, ['red']]],
   cold: [[1, ['red']]],
@@ -214,17 +212,18 @@ export function heatOf(h: HeatInput): BuildupHeat {
 /**
  * 熱さごとの溜めの出やすさ（1 回の抽選で、上から順に当たりを見る。合計が 1 を超えないこと）。
  * ガセ（cold の溜め）は少しだけ混ぜて期待感を出す。画面全体が切り替わる暗転・カーテンは熱い回が中心。
- * 目安（20 万回）：溜めは全スピンの約 22.5%（うち 30 歳のゴールのカーテンが約 7%）、ガセは約 3%。
+ * 目安（20 万回）：溜めは全スピンの約 16%、ガセは約 3%。30 歳のゴールの回は押したときの溜めを出さず、
+ * 止まったあとにタイムスリップ抽選のカーテン（timeslip.ts）が必ず閉まる。
  * ステップアップの赤以上は約 93% が大当たり・確変、虹は 100%。PUSH 約 1.3%・逆転復活 約 0.7%・フリーズ 約 0.1%。
  * ゴールの回を除くと、画面全体を覆う回は溜めで約 2.3 ポイント増える
  */
 export const BUILDUP_TABLE: Readonly<Record<BuildupHeat, Readonly<Partial<Record<BuildupKind, number>>>>> = {
   premium: { curtain: 0.2, freeze: 0.3, blackout: 0.5 },
-  goal: { curtain: 1 },
+  goal: {},
   kakuhen: { curtain: 0.25, battle: 0.1, push: 0.15, comeback: 0.1, stepup: 0.25, kore: 0.15 },
-  jackpot: { curtain: 0.03, blackout: 0.05, battle: 0.06, push: 0.07, comeback: 0.06, stepup: 0.12, kore: 0.11 },
-  small: { curtain: 0.006, battle: 0.02, stepup: 0.04, kore: 0.054 },
-  cold: { curtain: 0.001, blackout: 0.01, battle: 0.005, stepup: 0.03, kore: 0.029 },
+  jackpot: { curtain: 0.03, blackout: 0.05, battle: 0.06, push: 0.065, comeback: 0.06, stepup: 0.12, kore: 0.115 },
+  small: { curtain: 0.006, battle: 0.017, stepup: 0.04, kore: 0.057 },
+  cold: { curtain: 0.001, blackout: 0.008, battle: 0.004, stepup: 0.03, kore: 0.032 },
 };
 
 /** 抽選で当たりを見る順（上の表の合計を 1 から下へ積み上げる） */

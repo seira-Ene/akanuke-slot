@@ -5,6 +5,7 @@ import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
 import { loadBgmEnabled, loadSoundEnabled, saveBgmEnabled, saveSoundEnabled } from './audio/soundSetting';
 import { AlbumView } from './components/AlbumView';
 import { AudioToggle } from './components/AudioToggle';
+import { AwakeningFrame, AwakeningIntro, AwakeningStrip, type AwakeningPhase } from './components/AwakeningOverlay';
 import { BattleOverlay, type BattlePhase } from './components/BattleOverlay';
 import { BuildupBand, BuildupOverlay, ComebackOverlay, CurtainOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
@@ -29,6 +30,7 @@ import { SpinButton } from './components/SpinButton';
 import { StatGrid, type SpinShow } from './components/StatGrid';
 import { StoryLog, type LogEntry } from './components/StoryLog';
 import { SummaryBar } from './components/SummaryBar';
+import { TimeSlipOverlay } from './components/TimeSlipOverlay';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
 import {
@@ -42,9 +44,10 @@ import {
   type CurtainPlan,
   type StepLevel,
 } from './domain/buildup';
+import { awakeningLogText, awakeningShown, awakeningStatusText, isAwakeningEntry } from './domain/awakening';
 import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
-import { canSpin, isGoal, newGame, restart, spin, totalOf } from './domain/game';
+import { canSpin, isFinished, isGoal, newGame, restart, spin, totalOf } from './domain/game';
 import { isMonster, MONSTER_INTRO, MONSTER_ROUTE_LABEL } from './domain/heroine';
 import { kakuhenEventOf, kakuhenLogText, kakuhenStatusText, type KakuhenEvent } from './domain/kakuhen';
 import { ageOf, debutOf } from './domain/life';
@@ -69,22 +72,47 @@ import {
   type StageId,
 } from './domain/stage';
 import { accidentStory, lifeStory } from './domain/story';
-import { STAT_IDS, type Category, type ChanceLevel, type GameState, type Mission, type MissionResult, type Rng } from './domain/types';
+import {
+  applyTimeSlip,
+  pendingTimeSlipOf,
+  TIME_SLIP_BADGE,
+  TIME_SLIP_REVEAL,
+  TIME_SLIP_TEXT,
+  timeSlipCurtainOf,
+  timeSlipLogText,
+} from './domain/timeslip';
+import {
+  STAT_IDS,
+  type Category,
+  type ChanceLevel,
+  type GameState,
+  type Mission,
+  type MissionResult,
+  type Rng,
+  type SlipGrade,
+} from './domain/types';
 import {
   curtainDurationOf,
   curtainOpenAtOf,
   curtainStepsOf,
   type CurtainPhase,
   type CurtainStep,
+  AWAKENING_CRACK,
+  AWAKENING_INTRO,
+  AWAKENING_SHATTER,
   BATTLE_VS,
   BUILDUP_DURATION,
   buildupLeadOf,
+  CONFETTI_DURATION,
+  CUT_IN_DURATION,
   holdOf,
   PUSH_IDLE,
   PUSH_REVEAL,
   revealTimeline,
   SHAKE_DURATION,
   STEPUP_STEP,
+  TIME_SLIP_LEAD,
+  TIME_SLIP_SHOW,
   type AnimationMode,
 } from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
@@ -197,6 +225,21 @@ interface Show extends SpinShow {
   readonly summarized: boolean;
   readonly logsBefore: number;
   readonly previousBefore: Previous | null;
+  /** 覚醒ゾーンの突入（画面が割れる）のいまの段階（突入の回でなければ none） */
+  readonly awakeningPhase: AwakeningPhase | 'none';
+  /** 30 歳のタイムスリップ抽選のカーテンのいまの段階（出していなければ null）と、その抽選の結果 */
+  readonly slipCurtain: CurtainStep | null;
+  readonly slipGrade: SlipGrade | null;
+  /** 「⏳ TIME SLIP!!」のカットインを出している */
+  readonly slipVisible: boolean;
+  /** タイムスリップ抽選が終わった（抽選のない回は最初から true）。終わるまで 30 歳のリザルトは出さない */
+  readonly slipDone: boolean;
+}
+
+/** 30 歳のタイムスリップ抽選の、まだ画面に出していない結果（戻ったあとの状態・成長ログの行） */
+interface Lottery {
+  readonly slipped: GameState | null;
+  readonly logs: readonly LogEntry[];
 }
 
 /** 直前のスピン前の総合値と順位（差分の表示用） */
@@ -218,10 +261,11 @@ function rollingShow(
   shutter: boolean,
   summaryBefore: SummaryBefore,
   buildup: Buildup | null,
+  awakeningIntro = false,
 ): Show {
-  const stage = stageOf(before.turn, before.chance !== null, before.kakuhen !== null);
-  // リールが回っている間の溜め（逆転復活は止まったあとなので含めない）
-  const lead = isLeadBuildup(buildup);
+  const stage = stageOf(before.turn, before.chance !== null, before.kakuhen !== null, awakeningShown(before));
+  // リールが回っている間の溜め（逆転復活は止まったあとなので含めない）。覚醒ゾーンの突入（画面が割れる）も同じく先に出す
+  const lead = isLeadBuildup(buildup) || awakeningIntro;
   return {
     before,
     saved: false,
@@ -270,6 +314,11 @@ function rollingShow(
     summarized: false,
     logsBefore: summaryBefore.logs,
     previousBefore: summaryBefore.previous,
+    awakeningPhase: awakeningIntro ? 'crack' : 'none',
+    slipCurtain: null,
+    slipGrade: null,
+    slipVisible: false,
+    slipDone: true,
   };
 }
 
@@ -304,21 +353,41 @@ function finalShow(s: Show, panels: number): Show {
     debutVisible: false,
     kakuhenPhase: 'none',
     summarized: true,
+    awakeningPhase: 'none',
+    slipCurtain: null,
+    slipVisible: false,
+    slipDone: true,
   };
 }
 
-/** 演出の途中か（スキップできるか） */
-/** いま流す BGM の曲（モンスター娘ルートだけ専用の曲。炎のステージの間は確変アレンジ） */
+/**
+ * いま流す BGM の曲。覚醒ゾーンのステージの間は専用の曲（どのヒロインでも）。
+ * それ以外はモンスター娘ルートだけ専用の曲（炎のステージの間は確変アレンジ）
+ */
 function bgmTrackOf(game: GameState | null, show: Show | null, albumClosed: boolean, monsterCurtain: boolean): BgmTrack {
-  if (game === null || !albumClosed || monsterCurtain || !isMonster(game.heroine)) return 'normal';
-  const stage = show ? show.stage : stageOf(game.turn, false, game.kakuhen !== null);
+  if (game === null || !albumClosed || monsterCurtain) return 'normal';
+  const stage = show ? show.stage : stageOf(game.turn, false, game.kakuhen !== null, awakeningShown(game));
+  if (stage === 'awakening') return 'awakening';
+  if (!isMonster(game.heroine)) return 'normal';
   return stage === 'kakuhen' ? 'monster-kakuhen' : 'monster';
 }
 
+/** タイムスリップで戻ったら、ステージを戻った年代のものにする（戻っていなければそのまま） */
+function slippedShow(s: Show, slipped: GameState | null): Show {
+  if (slipped === null) return s;
+  const stage = lifeStageIdOf(slipped.turn);
+  return { ...s, stage, stageAfter: stage };
+}
+
+/** 演出の途中か（スキップできるか） */
 function inProgress(show: Show | null, panels: number): boolean {
   if (show === null) return false;
-  if (!show.saved) return show.buildupVisible || show.premiumVisible || show.shutterVisible;
+  if (!show.saved) return show.buildupVisible || show.premiumVisible || show.shutterVisible || show.awakeningPhase !== 'none';
   return (
+    show.awakeningPhase !== 'none' ||
+    show.slipCurtain !== null ||
+    show.slipVisible ||
+    !show.slipDone ||
     show.stopped < panels ||
     !show.celebrated ||
     show.buildupVisible ||
@@ -419,7 +488,15 @@ function errorMessage(e: unknown): string {
 async function boot(backend: Backend, rng: Rng): Promise<{ categories: Category[]; game: GameState; created: boolean }> {
   const categories = requireGameCategories(await backend.menu.fetchCategories());
   let game = await backend.game.load();
-  if (game !== null) return { categories, game, created: false };
+  if (game !== null) {
+    // タイムスリップ抽選に当たったまま閉じていたら、戻った年齢の状態にしてから始める
+    if (pendingTimeSlipOf(game) !== null) {
+      const slipped = applyTimeSlip(game);
+      await backend.game.saveTimeSlip(slipped);
+      return { categories, game: slipped, created: false };
+    }
+    return { categories, game, created: false };
+  }
   await backend.game.create(newGame(rng));
   // 同時に作成された場合も、保存されたほうに合わせる
   game = await backend.game.load();
@@ -467,6 +544,8 @@ export function GameScreen({
   /** モンスター娘の全画面の前に閉まるカーテン（もう一度人生を始めたときだけ。タップで全画面へ） */
   /** 次の人生がモンスター娘ルートのときに閉まるカーテンのいまの段階（なければ null） */
   const [monsterCurtain, setMonsterCurtain] = useState<CurtainStep | null>(null);
+  /** 30 歳のタイムスリップ抽選の、まだ出していない結果（抽選のカーテンが開くか、スキップしたら反映する） */
+  const lottery = useRef<Lottery | null>(null);
 
   function clearTimers() {
     for (const id of timers.current) window.clearTimeout(id);
@@ -478,10 +557,10 @@ export function GameScreen({
    * カーテンの段階をタイマーで進める（最初の half は呼ぶ側が出す）。reveal：開いたときにロゴ・文字が出るか。
    * beforeOpen：開く段階は出さない（対決はそこから VS に切り替える）
    */
-  function runCurtain(plan: CurtainPlan, reveal: boolean, apply: (step: CurtainStep) => void, beforeOpen = false) {
+  function runCurtain(plan: CurtainPlan, reveal: boolean, apply: (step: CurtainStep) => void, beforeOpen = false, offset = 0) {
     for (const step of curtainStepsOf(plan)) {
       if (step.at === 0 || (beforeOpen && step.phase === 'open')) continue;
-      schedule(step.at, () => {
+      schedule(offset + step.at, () => {
         apply(step);
         const cue = curtainCueOf(step, plan, reveal);
         if (soundOn && cue !== null) sound.cue(cue);
@@ -544,13 +623,35 @@ export function GameScreen({
     clearTimers();
     push.current = { ...NO_PUSH };
     skipRequested.current = true;
+    const slipped = settleLottery();
     setShow((s) => {
       if (s === null) return s;
-      // 保存中（溜め・プレミアム・シャッターを出している間）なら、それだけ消して、保存が終わりしだい結果を出す
+      // 保存中（溜め・プレミアム・シャッター・画面が割れる演出の間）なら、それだけ消して、保存が終わりしだい結果を出す
       return s.saved
-        ? finalShow(s, STAT_IDS.length)
-        : { ...s, buildupVisible: false, premiumVisible: false, shutterVisible: false, comebackPhase: 'none' };
+        ? slippedShow(finalShow(s, STAT_IDS.length), slipped ?? null)
+        : {
+            ...s,
+            buildupVisible: false,
+            premiumVisible: false,
+            shutterVisible: false,
+            comebackPhase: 'none',
+            awakeningPhase: 'none',
+            stage: s.awakeningPhase !== 'none' ? 'awakening' : s.stage,
+          };
     });
+  }
+
+  /**
+   * タイムスリップ抽選の結果を画面に反映する（成長ログ。金・虹なら戻った年齢の状態にする）。
+   * 戻ったかどうかを返す（まだ反映していない抽選がなければ null）
+   */
+  function settleLottery(): GameState | null | undefined {
+    const l = lottery.current;
+    if (l === null) return undefined;
+    lottery.current = null;
+    setLogs((prev) => [...prev, ...l.logs]);
+    if (l.slipped !== null) setGame(l.slipped);
+    return l.slipped;
   }
 
   useEffect(() => {
@@ -714,8 +815,44 @@ export function GameScreen({
   const { categories, backend: active } = phase;
   const current = game;
   const goal = isGoal(current);
+  /** 人生を終えた（30 歳で、タイムスリップしないことが決まった） */
+  const finished = isFinished(current);
   const nameOf = (id: string): string => categories.find((c) => c.id === id)?.name ?? id;
   const total = totalOf(current.stats);
+
+  /** タイムスリップ抽選のカーテン（at 秒後に閉まり始める）。開いたら finishLottery */
+  function runLottery(at: number, grade: SlipGrade) {
+    const plan = timeSlipCurtainOf(grade);
+    schedule(at, () => {
+      setShow((s) => s && { ...s, slipCurtain: { at: 0, phase: 'half', grade: 0 } });
+      if (soundOn) sound.cue('curtain');
+    });
+    runCurtain(plan, true, (step) => setShow((s) => s && { ...s, slipCurtain: step }), false, at);
+    schedule(at + curtainDurationOf(plan), finishLottery);
+  }
+
+  /** 抽選のカーテンが開いたあと：赤はゴールのカットインと紙吹雪（そしてリザルト）、金・虹は「TIME SLIP!!」で戻った年齢へ */
+  function finishLottery() {
+    const slipped = settleLottery();
+    if (slipped === undefined) return;
+    if (slipped !== null) {
+      setShow((s) => s && { ...slippedShow(s, slipped), slipCurtain: null, slipVisible: true, shake: true });
+      if (soundOn) sound.cue('time-slip');
+      schedule(SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+      schedule(TIME_SLIP_SHOW, closeTimeSlip);
+      return;
+    }
+    setShow((s) => s && { ...s, slipCurtain: null, slipDone: true, cutInVisible: s.cutIn !== null, shake: true, confetti: true });
+    if (soundOn) sound.cutIn();
+    schedule(SHAKE_DURATION, () => setShow((s) => s && { ...s, shake: false }));
+    schedule(CUT_IN_DURATION, () => setShow((s) => s && { ...s, cutInVisible: false }));
+    schedule(CONFETTI_DURATION, () => setShow((s) => s && { ...s, confetti: false }));
+  }
+
+  /** 「TIME SLIP!!」を閉じる（タップでも） */
+  function closeTimeSlip() {
+    setShow((s) => s && { ...s, slipVisible: false, slipDone: true, shake: false });
+  }
 
   async function handleSpin() {
     if (busy || !canSpin(current)) return;
@@ -741,8 +878,10 @@ export function GameScreen({
       // 溜め（「これは…？」・ステップアップ・暗転・カーテン・PUSH・フリーズ・逆転復活）：結果を見て演出の乱数で選ぶ。
       // 乱数は instant でも使う（並びをそろえるため）が、出さない。逆転復活は発展ビュー・後告知の回には使わない
       const rolledBuildup = buildupOf(heatInputOf(current, next), effectRng, develop === null && !hasPromotion(p));
-      const buildup = instant ? null : rolledBuildup;
-      const leadSeconds = buildupLeadOf(buildup);
+      // 覚醒ゾーンの最初の回は、溜めの代わりに画面が「ガシャン！バリン！！」と割れてロゴ（突入は前の回の結果で決まっている）
+      const awakeningIntro = isAwakeningEntry(current) && !instant;
+      const buildup = instant || awakeningIntro ? null : rolledBuildup;
+      const leadSeconds = awakeningIntro ? AWAKENING_INTRO : buildupLeadOf(buildup);
       const comeback = buildup?.kind === 'comeback';
       push.current =
         buildup?.kind === 'push'
@@ -750,7 +889,7 @@ export function GameScreen({
           : { ...NO_PUSH };
       // 押した瞬間の演出（先バレ）：プレミアム／シャッター／先告知のランプ／予告フラッシュとナビ。保存に失敗したら取り消す
       const summaryBefore: SummaryBefore = { logs: logs.length, previous };
-      setShow(rollingShow(current, p, develop, shutter, summaryBefore, buildup));
+      setShow(rollingShow(current, p, develop, shutter, summaryBefore, buildup, awakeningIntro));
       if (soundOn) {
         // 自動再生制限があるので、クリックの中（await より前）で AudioContext を用意する
         sound.unlock();
@@ -758,6 +897,7 @@ export function GameScreen({
         if (buildup?.kind !== 'freeze') sound.startSpin();
         // 溜めの回は溜めの音だけ（プレミアム・シャッターの音は溜めが終わってから）
         if (isLeadBuildup(buildup)) sound.cue(buildupCueOf(buildup));
+        else if (awakeningIntro) sound.cue('glass');
         else if (p.premium) sound.cue('premium');
         else if (p.lamp) sound.cue('kyuin');
         else if (shutter) sound.cue('shutter');
@@ -775,6 +915,18 @@ export function GameScreen({
         }
       }
       if (buildup?.kind === 'push') armPushIdle();
+      // 覚醒ゾーンの突入：ヒビ → 破片が飛び散る → 奥から光とロゴ（ここで覚醒ゾーンのステージと専用の曲）→ 明けてプレミアム（あれば）
+      if (awakeningIntro) {
+        schedule(AWAKENING_CRACK, () => setShow((s) => s && { ...s, awakeningPhase: 'shatter' }));
+        schedule(AWAKENING_CRACK + AWAKENING_SHATTER, () => {
+          setShow((s) => s && { ...s, awakeningPhase: 'logo', stage: 'awakening' });
+          if (soundOn) sound.cue('awakening');
+        });
+        schedule(AWAKENING_INTRO, () => {
+          setShow((s) => s && { ...s, awakeningPhase: 'none', stage: 'awakening', premiumVisible: p.premium });
+          if (soundOn && p.premium) sound.cue('premium');
+        });
+      }
       // カーテン：半分 → ガシャン → 昇格 → 最終煽り → 開く（対決は開くところから VS）
       const curtainPlan = buildup?.curtain;
       if (curtainPlan !== undefined && buildup !== null) {
@@ -799,6 +951,17 @@ export function GameScreen({
         });
       }
       await active.game.saveSpin(next);
+      // 30 歳のタイムスリップ抽選に当たったら、戻った年齢の状態もすぐ保存する（画面はカーテンが開いてから戻す）
+      const pendingSlip = pendingTimeSlipOf(next);
+      const slipped = pendingSlip === null ? null : applyTimeSlip(next);
+      if (slipped !== null) {
+        try {
+          await active.game.saveTimeSlip(slipped);
+        } catch (e) {
+          setGame(next);
+          throw new Error(`${errorMessage(e)}（ページを読み込み直すと、戻った年齢から続けられます）`, { cause: e });
+        }
+      }
       const holdPlan = { premium: p.premium, pseudo: p.pseudo, promote: false, shutter, buildup: leadSeconds };
       const delay = revealDelay(nowSeconds() - clickedAt, holdOf(holdPlan));
       setGame(next);
@@ -811,8 +974,13 @@ export function GameScreen({
       const rankUps = STAT_IDS.filter((id) => isRankUp(current.stats[id], next.stats[id]));
       const rarities = categories.map((c) => last.gains[c.id].rarity);
       const cutIn = cutInOf(current, next, categories);
-      const debut = debutOf(current.turn, next.turn);
-      const debutTo = debutStageOf(current.turn, next.turn);
+      // タイムスリップで戻ったあと（2 周目）は、節目のデビューをもう一度は出さない
+      const firstLoop = current.timeSlip === null;
+      const debut = firstLoop ? debutOf(current.turn, next.turn) : null;
+      const debutTo = firstLoop ? debutStageOf(current.turn, next.turn) : null;
+      // 30 歳に初めて届いた回は、演出が終わってからタイムスリップ抽選（戻ったあとに届いた回は抽選なし＝必ずゴール）
+      const slipGrade: SlipGrade | null = firstLoop && isGoal(next) ? (last.timeSlip ?? 'red') : null;
+      const lotteryShown = slipGrade !== null && !instant;
       const promote = hasPromotion(p);
       const issued = next.mission !== null && next.mission.issuedTurn === next.turn ? next.mission : null;
       // ミッションの帯：成否と新しい発生（画面全体は切り替えず、帯とカードで見せる）
@@ -835,17 +1003,21 @@ export function GameScreen({
         next.heroine,
       );
       const entries: LogEntry[] = [];
+      // 成長ログの行の ID（タイムスリップで戻ったあとは同じ turn をもう一度回すので、道のりで分ける）
+      const key = last.loop === 0 ? `${next.cycle}-${last.turn}` : `${next.cycle}-again-${last.turn}`;
+      const awakeningLog = isAwakeningEntry(current) ? awakeningLogText(last, true) : null;
+      if (awakeningLog) entries.push({ kind: 'event', id: `${key}-awakening`, tone: 'awakening', text: awakeningLog });
       if (current.chance !== null) {
         entries.push({
           kind: 'event',
-          id: `${next.cycle}-${last.turn}-zone`,
+          id: `${key}-zone`,
           tone: 'zone',
           text: `🌀 チャンスゾーン突入！（${CHANCE_AURA[current.chance].color}のオーラ）`,
         });
       }
       entries.push({
         kind: 'story',
-        id: `${next.cycle}-${last.turn}`,
+        id: key,
         text: story.text,
         rankUps: rankUps.map((id) => `${nameOf(id)}→${toRank(next.stats[id])}`),
       });
@@ -857,12 +1029,12 @@ export function GameScreen({
         next.heroine,
       );
       if (accident) {
-        entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-accident`, tone: 'accident', text: accident.text });
+        entries.push({ kind: 'event', id: `${key}-accident`, tone: 'accident', text: accident.text });
       }
       if (debut) {
         entries.push({
           kind: 'debut',
-          id: `${next.cycle}-${last.turn}-debut`,
+          id: `${key}-debut`,
           title: debut.title,
           message: debut.message,
         });
@@ -870,14 +1042,14 @@ export function GameScreen({
       if (last.missionResult === 'success') {
         entries.push({
           kind: 'event',
-          id: `${next.cycle}-${last.turn}-mission-result`,
+          id: `${key}-mission-result`,
           tone: 'success',
           text: `🎉 ミッション達成!! 全ステータス +${last.bonus}`,
         });
       } else if (last.missionResult === 'failure') {
         entries.push({
           kind: 'event',
-          id: `${next.cycle}-${last.turn}-mission-result`,
+          id: `${key}-mission-result`,
           tone: 'failure',
           text: 'ミッション失敗… 次のチャンスに期待！',
         });
@@ -885,30 +1057,39 @@ export function GameScreen({
       if (issued) {
         entries.push({
           kind: 'event',
-          id: `${next.cycle}-${last.turn}-mission-issued`,
+          id: `${key}-mission-issued`,
           tone: 'issued',
           text: `✨ 特別ミッション発生：${missionText(issued, nameOf(next.weak))}`,
         });
       }
       if (kakuhen) {
-        entries.push({ kind: 'event', id: `${next.cycle}-${last.turn}-kakuhen`, tone: 'kakuhen', text: kakuhenLogText(kakuhen) });
+        entries.push({ kind: 'event', id: `${key}-kakuhen`, tone: 'kakuhen', text: kakuhenLogText(kakuhen) });
       }
-      if (isGoal(next)) {
-        entries.push({
-          kind: 'goal',
-          id: `${next.cycle}-goal`,
-          text: '🎉 30歳、ゴール！ 0歳からこんなに垢抜けた！',
-        });
-      }
-      setLogs((prev) => [...prev, ...entries]);
+      const goalLog: LogEntry = { kind: 'goal', id: `${next.cycle}-goal`, text: '🎉 30歳、ゴール！ 0歳からこんなに垢抜けた！' };
+      // タイムスリップ抽選の結果のログ（抽選を見せる回は、カーテンが開いてから足す）
+      const lotteryLogs: LogEntry[] =
+        slipGrade === null
+          ? []
+          : slipGrade === 'red'
+            ? [goalLog]
+            : [{ kind: 'event', id: `${next.cycle}-slip`, tone: 'slip', text: timeSlipLogText(slipGrade) }];
+      if (isGoal(next) && slipGrade === null) entries.push(goalLog);
+      setLogs((prev) => [...prev, ...entries, ...(lotteryShown ? [] : lotteryLogs)]);
+      lottery.current = lotteryShown ? { slipped, logs: lotteryLogs } : null;
+      // 抽選を見せない（instant）ときは、すぐ戻った年齢にする
+      if (!lotteryShown && slipped !== null) setGame(slipped);
 
       // 演出：（プレミアム）→ 擬似連 → 左から停止 →（後告知）→ お祝い（カットイン・シェイク・紙吹雪・バーの光・ランクアップ）
       const party = cutIn !== null || rarities.includes('rainbow');
       // 演出が終わったあとのステージ：確変が続いていれば炎のステージ、それ以外は年代のステージ
-      const stageAfter: StageId = next.kakuhen !== null ? 'kakuhen' : lifeStageIdOf(next.turn);
-      const rolling = rollingShow(current, p, develop, shutter, summaryBefore, buildup);
+      // 覚醒ゾーンが続いていれば覚醒ゾーンのステージ（ゾーンの回は確変より優先）。抽選を見せずに戻ったら、戻った年代のステージ
+      const settledTurn = !lotteryShown && slipped !== null ? slipped.turn : next.turn;
+      const stageAfter: StageId = awakeningShown(next) ? 'awakening' : next.kakuhen !== null ? 'kakuhen' : lifeStageIdOf(settledTurn);
+      const rolling = rollingShow(current, p, develop, shutter, summaryBefore, buildup, awakeningIntro);
       const saved: Show = {
         ...rolling,
+        slipGrade,
+        slipDone: !lotteryShown,
         // instant では、チャンスゾーンの回はチャンスステージのまま、それ以外はすぐ新しい年代のステージ
         stage: instant && current.chance === null ? stageAfter : rolling.stage,
         stageAfter,
@@ -927,8 +1108,8 @@ export function GameScreen({
         dud: comeback,
       };
       if (skipRequested.current) {
-        // 保存中にスキップされていたら、待たずに最終状態
-        setShow(finalShow(saved, categories.length));
+        // 保存中にスキップされていたら、待たずに最終状態（タイムスリップ抽選も結果だけ反映する）
+        setShow(slippedShow(finalShow(saved, categories.length), settleLottery() ?? null));
         return;
       }
       // 回したあとの表示。押してから保存までに進んだ溜め（ステップアップの段・PUSH）は引き継ぐ
@@ -944,6 +1125,10 @@ export function GameScreen({
               battlePhase: s.battlePhase,
               curtainPhase: s.curtainPhase,
               curtainGrade: s.curtainGrade,
+              // 画面が割れる演出は押した時点から進めている（ロゴが出たら覚醒ゾーンのステージ）
+              awakeningPhase: s.awakeningPhase,
+              stage: awakeningIntro && (s.awakeningPhase === 'logo' || s.awakeningPhase === 'none') ? 'awakening' : saved.stage,
+              premiumVisible: awakeningIntro ? s.premiumVisible : saved.premiumVisible,
             },
       );
       /** 停止・お祝いの時間割りを組んで、タイマーに入れる（delay は最初のマスが止まり始められるまで） */
@@ -952,7 +1137,8 @@ export function GameScreen({
           premium: p.premium,
           pseudo: p.pseudo,
           promote,
-          cutIn: cutIn !== null,
+          // タイムスリップ抽選の回は、ゴールのカットインを抽選のあとに出す
+          cutIn: cutIn !== null && !lotteryShown,
           mission: missionEvent !== null,
           shutter,
           develop: develop !== null,
@@ -976,7 +1162,7 @@ export function GameScreen({
 
         if (isLeadBuildup(buildup)) {
           // 溜めが明けたら、プレミアム・シャッター（あれば）。確変突入のカーテンは、開くと炎のステージ
-          const toKakuhen = buildup.reveal !== null && 'title' in buildup.reveal;
+          const toKakuhen = buildup.reveal !== null && 'title' in buildup.reveal && !awakeningShown(next);
           schedule(t.buildupEnd, () => {
             setShow(
               (s) =>
@@ -1048,8 +1234,9 @@ export function GameScreen({
           });
           schedule(pr.end, () => setShow((s) => s && { ...s, promote: 'none' }));
         }
-        // instant では重ねて出すのは 1 つだけ（プレミアム ＞ 昇格 ＞ カットイン）
-        const showCutIn = cutIn !== null && (!instant || (!p.premium && !promote));
+        // instant では重ねて出すのは 1 つだけ（プレミアム ＞ 昇格 ＞ カットイン）。タイムスリップ抽選の回は抽選のあと
+        const showCutIn = cutIn !== null && !lotteryShown && (!instant || (!p.premium && !promote));
+        const celebrateParty = party && !lotteryShown;
         schedule(t.celebrate, () => {
           setShow(
             (s) =>
@@ -1059,8 +1246,8 @@ export function GameScreen({
                 celebrated: true,
                 promoted: true,
                 cutInVisible: showCutIn,
-                shake: party,
-                confetti: party,
+                shake: celebrateParty,
+                confetti: celebrateParty,
                 barFlash: debut !== null,
               },
           );
@@ -1100,7 +1287,8 @@ export function GameScreen({
                 s && {
                   ...s,
                   kakuhenPhase: kakuhenScreen === 'enter' ? 'result' : 'tease',
-                  stage: kakuhenScreen === 'enter' ? 'kakuhen' : s.stage,
+                  // 覚醒ゾーンの間に確変に入ったら、ゾーンが終わるまで覚醒ゾーンのステージのまま
+                  stage: kakuhenScreen === 'enter' && !awakeningShown(next) ? 'kakuhen' : s.stage,
                   shake: kakuhenScreen === 'enter' ? true : s.shake,
                 },
             );
@@ -1123,6 +1311,8 @@ export function GameScreen({
           setShow((s) => s && { ...s, auraVisible: true, stage: instant ? s.stage : s.stageAfter });
           if (next.chance !== null && soundOn && !(instant && showMissionBanner)) sound.cue('omen');
         });
+        // 30 歳のタイムスリップ抽選：演出がすべて終わってから、カーテンが赤で閉まり、結果の色まで昇格して開く
+        if (lotteryShown && slipGrade !== null) runLottery(t.end + TIME_SLIP_LEAD, slipGrade);
       };
       if (buildup?.kind === 'push' && !push.current.done) {
         // PUSH はロゴが飛び出して閉じてから止め始める（押した回数で長さが変わる）
@@ -1145,7 +1335,7 @@ export function GameScreen({
     setAlbum({ status: 'loading' });
     try {
       const saved = await active.game.loadAlbum();
-      const currentLife = goal ? lifeRecordOf(current, resultOf(current, categories), null) : null;
+      const currentLife = finished ? lifeRecordOf(current, resultOf(current, categories), null) : null;
       setAlbum({ status: 'list', lives: albumOf(saved, currentLife) });
     } catch (e) {
       setAlbum({ status: 'error', message: errorMessage(e) });
@@ -1180,7 +1370,7 @@ export function GameScreen({
   }
 
   async function handleRestart() {
-    if (busy || !goal) return;
+    if (busy || !finished) return;
     setBusy(true);
     setOpError(null);
     try {
@@ -1274,8 +1464,8 @@ export function GameScreen({
     : { total, peerRank: rank, previous };
   const shownLogs = held ? logs.slice(0, show.logsBefore) : logs;
   const playing = inProgress(show, categories.length);
-  // ゴールの回は、お祝いの時刻になってからリザルトを出す
-  const showResult = goal && (show === null || show.celebrated);
+  // ゴールの回は、お祝いの時刻（タイムスリップ抽選のある回は、抽選で赤が出たあと）になってからリザルトを出す
+  const showResult = finished && (show === null || (show.celebrated && show.slipDone));
   const result = showResult ? resultOf(current, categories) : null;
   const resultText = result
     ? resultShareText(
@@ -1292,13 +1482,16 @@ export function GameScreen({
   const missionState = show !== null && !show.missionSettled ? show.before : current;
   const activeMission = missionState.mission;
   // 演出がなければ、確変中は炎のステージ、それ以外は年代のステージ（再読み込みしても確変は残る）
-  const stage = show ? show.stage : stageOf(current.turn, false, current.kakuhen !== null);
+  const stage = show ? show.stage : stageOf(current.turn, false, current.kakuhen !== null, awakeningShown(current));
   // 年齢の帯の立ち絵：光のカーテンで新しいステージに切り替わるまでは、前の年代のまま（ネタばらししない）
   const charaTurn =
     show && animation === 'full' && show.debut !== null && show.stage !== show.debut && !show.auraVisible ? show.before.turn : current.turn;
   const lastSpin = current.lastSpin;
   // 確変の帯：回している間は回す前の残りの回数、演出が終わったら新しい残りの回数
   const kakuhenNow = show !== null && !show.auraVisible ? show.before.kakuhen : current.kakuhen;
+  // 覚醒ゾーンの帯：回している間は回す前の残りの回数（その回を含む）、演出が終わったら新しい残りの回数
+  const awakeningNow = show !== null && !show.auraVisible ? show.before.awakening : current.awakening;
+  const awakeningOn = stage === 'awakening';
   // この人生のヒロインの絵
   const heroineArt = catalogOf(art, current.heroine);
 
@@ -1324,6 +1517,7 @@ export function GameScreen({
       lamp={!showResult && (show?.presentation.lamp ?? false)}
       overlay={
         <>
+          {awakeningOn && <AwakeningFrame />}
           {aura !== null && <ChanceAura level={aura} />}
           {show && show.zone !== null && !show.celebrated && animation === 'full' && <ZoneStrip level={show.zone} />}
           {show?.confetti && <Confetti seed={show.seed} />}
@@ -1360,6 +1554,19 @@ export function GameScreen({
               onPush={pushTap}
             />
           )}
+          {show && show.awakeningPhase !== 'none' && <AwakeningIntro phase={show.awakeningPhase} onSkip={skipShow} />}
+          {show?.slipCurtain && show.slipGrade && (
+            <CurtainOverlay
+              plan={timeSlipCurtainOf(show.slipGrade)}
+              phase={show.slipCurtain.phase}
+              grade={show.slipCurtain.grade}
+              text={TIME_SLIP_TEXT}
+              reveal={TIME_SLIP_REVEAL[show.slipGrade]}
+              logoUrl={null}
+              onSkip={skipShow}
+            />
+          )}
+          {show?.slipVisible && current.timeSlip && <TimeSlipOverlay slip={current.timeSlip} onSkip={skipShow} />}
           {show && show.comebackPhase !== 'none' && <ComebackOverlay phase={show.comebackPhase} text={COMEBACK_TEXT} onSkip={skipShow} />}
           {monsterCurtain && MONSTER_BUILDUP.curtain && (
             <CurtainOverlay
@@ -1427,7 +1634,12 @@ export function GameScreen({
           flash={show?.barFlash ?? false}
           art={charaArt(heroineArt, charaTurn, current.heroine)}
         />
-        <StageLabel stage={stage} route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null} />
+        <StageLabel
+          stage={stage}
+          route={isMonster(current.heroine) ? MONSTER_ROUTE_LABEL : null}
+          slip={current.timeSlip ? TIME_SLIP_BADGE[current.timeSlip] : null}
+        />
+        {awakeningOn && awakeningNow !== null && !goal && <AwakeningStrip text={awakeningStatusText(awakeningNow)} />}
         {kakuhenNow && !goal && <KakuhenStrip text={kakuhenStatusText(kakuhenNow)} />}
 
         <div className="relative">
