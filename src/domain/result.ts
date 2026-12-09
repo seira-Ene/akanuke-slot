@@ -20,15 +20,15 @@ export function starsLabel(stars: number, scale: number = STAR_SCALE): string {
  * 総合値は最後の 30 歳の値（タイムスリップした人生は 2 回目の 30 歳）なので、タイムスリップ・覚醒ゾーンの人生ほど上の★に届きやすい
  */
 export const RESULT_TIERS = [
-  { stars: 10, minTotal: 2695, title: '頂点に立つ伝説の垢抜け女神' },
-  { stars: 9, minTotal: 2475, title: '世紀の垢抜け女神' },
-  { stars: 8, minTotal: 2260, title: '時代をつくるトップアイコン' },
-  { stars: 7, minTotal: 2070, title: '光をまとうカリスマ美人' },
-  { stars: 6, minTotal: 1885, title: '洗練された大人のヒロイン' },
-  { stars: 5, minTotal: 1690, title: '街で噂の垢抜けヒロイン' },
-  { stars: 4, minTotal: 1530, title: 'みんなの憧れお姉さん' },
-  { stars: 3, minTotal: 1410, title: '笑顔がまぶしいナチュラル美人' },
-  { stars: 2, minTotal: 1310, title: '自分らしさ輝くおしゃれさん' },
+  { stars: 10, minTotal: 2690, title: '頂点に立つ伝説の垢抜け女神' },
+  { stars: 9, minTotal: 2465, title: '世紀の垢抜け女神' },
+  { stars: 8, minTotal: 2255, title: '時代をつくるトップアイコン' },
+  { stars: 7, minTotal: 2055, title: '光をまとうカリスマ美人' },
+  { stars: 6, minTotal: 1865, title: '洗練された大人のヒロイン' },
+  { stars: 5, minTotal: 1665, title: '街で噂の垢抜けヒロイン' },
+  { stars: 4, minTotal: 1500, title: 'みんなの憧れお姉さん' },
+  { stars: 3, minTotal: 1380, title: '笑顔がまぶしいナチュラル美人' },
+  { stars: 2, minTotal: 1280, title: '自分らしさ輝くおしゃれさん' },
   { stars: 1, minTotal: 0, title: 'これから咲くつぼみ美人' },
 ] as const;
 

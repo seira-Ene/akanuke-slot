@@ -1,5 +1,6 @@
 import {
   CURTAIN_GRADE_LABEL,
+  GLITCH_REBOOT,
   PUSH_COLORS,
   STEP_LABELS,
   type Buildup,
@@ -207,6 +208,7 @@ export function ComebackOverlay({ phase, text, onSkip }: { phase: 'crack' | 'ret
  * 溜め（予兆）の全画面の演出。
  * - 暗転：真っ暗とスポットライト → 光ってロゴ（ガセは「……」のまま明るく戻る）
  * - フリーズ：何も出さない（画面の後ろを止める）→ 2 秒後に虹の閃光
+ * - システムバグ：画面がガクガク揺れて色がずれ、ノイズの横線と「ERROR」がちらつく → 電源が落ちて真っ暗 →「REBOOT…」→ 閃光とロゴ
  * タップで閉じる（演出スキップ）。「これは…？」・ステップアップは BuildupBand、PUSH は PushOverlay
  */
 export function BuildupOverlay({ buildup, logoUrl, onSkip }: Props) {
@@ -245,6 +247,37 @@ export function BuildupOverlay({ buildup, logoUrl, onSkip }: Props) {
           <span aria-hidden="true" className="absolute inset-0 animate-blackout-flash bg-white motion-reduce:hidden" />
         )}
         <Reveal buildup={buildup} logoUrl={logoUrl} className="relative animate-blackout-reveal motion-reduce:animate-none" />
+      </button>
+    );
+  }
+  if (buildup.kind === 'glitch') {
+    return (
+      <button
+        type="button"
+        data-testid="buildup"
+        data-kind="glitch"
+        onClick={onSkip}
+        aria-label="システムバグ演出（タップで閉じる）"
+        className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center overflow-hidden"
+      >
+        <span aria-hidden="true" className="glitch-screen absolute inset-0" />
+        <span aria-hidden="true" className="glitch-noise absolute inset-0" />
+        <span aria-hidden="true" className="glitch-bars absolute inset-x-0 -inset-y-1/4" />
+        <span aria-hidden="true" className="glitch-error absolute flex flex-col items-center gap-2 px-4 text-center">
+          <span data-text="ERROR" className="glitch-text text-6xl font-black tracking-[0.2em] text-white">
+            ERROR
+          </span>
+          <span className="font-mono text-base font-bold text-rose-300">{buildup.text}</span>
+          <span className="font-mono text-[10px] tracking-wider text-emerald-300/80">FATAL 0x0A4E-KNK / SYSTEM HALTED</span>
+        </span>
+        <span aria-hidden="true" className="glitch-reboot absolute flex w-48 flex-col items-center gap-2 font-mono text-emerald-300">
+          <span className="text-xl font-bold tracking-widest">{GLITCH_REBOOT}</span>
+          <span className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-950 ring-1 ring-emerald-400/50">
+            <span className="glitch-load block h-full bg-emerald-300" />
+          </span>
+        </span>
+        <span aria-hidden="true" className="glitch-flash absolute inset-0 bg-white" />
+        <Reveal buildup={buildup} logoUrl={logoUrl} className="glitch-reveal relative" />
       </button>
     );
   }

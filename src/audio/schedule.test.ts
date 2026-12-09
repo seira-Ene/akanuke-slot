@@ -17,6 +17,7 @@ import {
   type Note,
 } from './schedule';
 import {
+  BUILDUP_DURATION,
   DEBUT_DURATION,
   DEVELOP_OPEN,
   DEVELOP_TEASE,
@@ -134,6 +135,7 @@ describe('音の安全性', () => {
         'comeback-return',
         'vs',
         'glass',
+        'glitch',
         'awakening',
         'time-slip',
       ] as const
@@ -189,6 +191,15 @@ describe('演出の合図の音', () => {
       (c) => cueNotes(c).length,
     );
     for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1] ?? Infinity);
+  });
+
+  it('システムバグの音は、演出の長さ（2.2 秒）に収まり、電源が落ちたあと（1.2 秒〜）に再起動とロゴの音が鳴る', () => {
+    const notes = cueNotes('glitch');
+    expect(Math.max(...notes.map((n) => n.at + n.dur))).toBeLessThanOrEqual(BUILDUP_DURATION.glitch + 0.2);
+    // 乱れたノイズは電源が落ちる前まで
+    expect(notes.filter((n) => n.type === 'noise' && n.at < 1.2).length).toBeGreaterThanOrEqual(6);
+    // ロゴの和音は閃光（1.65 秒）から
+    expect(notes.filter((n) => n.type === 'triangle').every((n) => n.at >= 1.65)).toBe(true);
   });
 
   it('キュイン音は高く滑り上がる', () => {

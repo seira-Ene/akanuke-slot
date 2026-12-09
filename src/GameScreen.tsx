@@ -436,6 +436,8 @@ function buildupCueOf(b: Buildup): Cue {
       return 'comeback';
     case 'battle':
       return 'curtain';
+    case 'glitch':
+      return 'glitch';
   }
 }
 

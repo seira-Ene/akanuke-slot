@@ -1,4 +1,4 @@
-import { formatDelta } from '../domain/growth';
+import { formatDelta, toneOf, type GainTone } from '../domain/growth';
 import type { Navi } from '../domain/presentation';
 import type { Rank } from '../domain/rank';
 import type { Category, Rarity, StatGain } from '../domain/types';
@@ -50,9 +50,11 @@ const RANK_STYLE: Record<Rank, string> = {
 
 export const RARITY_LABEL: Record<Rarity, string> = { bad: 'BAD', normal: 'NORMAL', gold: 'GOLD', rainbow: 'RAINBOW' };
 
-const RARITY_STYLE: Record<Rarity, string> = {
+/** マスの色は値で決める：+0〜9 青・+10〜19 赤・+20〜29 ゴールド・+30 以上 虹（BAD は黒×紫） */
+const TONE_STYLE: Record<GainTone, string> = {
   bad: 'bg-black/70 text-violet-200 ring-1 ring-violet-400/80 shadow-[0_0_10px_rgba(139,92,246,0.6)]',
-  normal: 'bg-sky-400/20 text-sky-200',
+  blue: 'bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/40',
+  red: 'bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/60',
   gold: 'bg-amber-400/25 text-amber-200 ring-1 ring-amber-300/70',
   rainbow: 'bg-[linear-gradient(90deg,#ff6b9a,#ffb800,#4ade80,#38bdf8,#a78bfa)] text-white shadow',
 };
@@ -141,7 +143,8 @@ export function StatPanel({
             <span
               key={fresh ? 'fresh' : 'stale'}
               data-testid="gain"
-              className={`inline-flex min-w-16 flex-col items-center rounded-2xl px-2.5 pt-1 pb-0.5 leading-none font-extrabold max-w-full lg:min-w-20 lg:px-2 xl:min-w-24 xl:px-3 lg:pt-1.5 lg:pb-1 ${RARITY_STYLE[gain.rarity]} ${
+              data-tone={toneOf(gain)}
+              className={`inline-flex min-w-16 flex-col items-center rounded-2xl px-2.5 pt-1 pb-0.5 leading-none font-extrabold max-w-full lg:min-w-20 lg:px-2 xl:min-w-24 xl:px-3 lg:pt-1.5 lg:pb-1 ${TONE_STYLE[toneOf(gain)]} ${
                 fresh ? 'animate-pop' : 'opacity-70'
               }`}
             >

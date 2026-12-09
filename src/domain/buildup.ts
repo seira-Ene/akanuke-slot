@@ -17,10 +17,12 @@ import { STAT_IDS, type GameState, type Rng } from './types';
  * - freeze：PREMIUM 専用。押してもリールも画面も動かない完全硬直のあと、虹の閃光で SUPER PREMIUM
  * - battle：カーテンが開くと「😈 誘惑 VS ✨ 垢抜け」の対決。押し合いと火花のあと、勝てば大当たり・確変へ（負け・引き分けもある）
  * - comeback：逆転復活。一度ハズレ目で全部止まったあと、ヒビ・「まだ終わらない…！」「RETURN」で回り直して本当の結果へ
+ * - glitch：システムバグ。画面がガクガク揺れて色がずれ、ノイズと「ERROR」「システムに異常発生…」がちらつく
+ *   → 電源が落ちたように真っ暗 →「REBOOT…」→ 閃光とロゴ。大当たり・確変突入だけ（出たら当たり確定。ガセはない）
  * ロゴ・文字（reveal）と確定のしるし（虹のオーラ・虹の枠・フリーズ）は本当の結果のときだけ出す
  * （うそをつかない。buildup.test.ts の 10 万回の抽選で保証）
  */
-export type BuildupKind = 'kore' | 'blackout' | 'curtain' | 'battle' | 'stepup' | 'push' | 'freeze' | 'comeback';
+export type BuildupKind = 'kore' | 'blackout' | 'curtain' | 'battle' | 'stepup' | 'push' | 'freeze' | 'comeback' | 'glitch';
 
 /** 対決の結末：win は大当たり・確変だけ、draw は小当たり、lose はガセ */
 export type BattleOutcome = 'win' | 'draw' | 'lose';
@@ -215,18 +217,20 @@ export function heatOf(h: HeatInput): BuildupHeat {
  * 目安（20 万回）：溜めは全スピンの約 12%、ガセは約 1.5%（演出が出るのがふつうに見えないよう、外れ・小当たりの回は控えめ）。
  * 30 歳のゴールの回は押したときの溜めを出さず、止まったあとにタイムスリップ抽選のカーテン（timeslip.ts）が必ず閉まる。
  * ステップアップの赤以上は大半が大当たり・確変、虹は 100%。PUSH 約 1.1%・逆転復活 約 0.9%・フリーズ 約 0.1%。
+ * システムバグ（glitch）は大当たり・確変突入だけ（出たら当たり確定）で、全スピンの約 0.6%（10 人生に 1 回くらい）。
+ * 抽選の順（KIND_ORDER）の最後に置いているので、ほかの溜めの当たりの範囲は変わらない
  */
 export const BUILDUP_TABLE: Readonly<Record<BuildupHeat, Readonly<Partial<Record<BuildupKind, number>>>>> = {
   premium: { curtain: 0.2, freeze: 0.3, blackout: 0.5 },
   goal: {},
-  kakuhen: { curtain: 0.2, battle: 0.08, push: 0.12, comeback: 0.08, stepup: 0.2, kore: 0.12 },
-  jackpot: { curtain: 0.024, blackout: 0.04, battle: 0.048, push: 0.052, comeback: 0.048, stepup: 0.096, kore: 0.092 },
+  kakuhen: { curtain: 0.2, battle: 0.08, push: 0.12, comeback: 0.08, stepup: 0.2, kore: 0.12, glitch: 0.08 },
+  jackpot: { curtain: 0.024, blackout: 0.04, battle: 0.048, push: 0.052, comeback: 0.048, stepup: 0.096, kore: 0.092, glitch: 0.03 },
   small: { curtain: 0.003, battle: 0.0085, stepup: 0.02, kore: 0.0285 },
   cold: { curtain: 0.0005, blackout: 0.004, battle: 0.002, stepup: 0.015, kore: 0.016 },
 };
 
 /** 抽選で当たりを見る順（上の表の合計を 1 から下へ積み上げる） */
-const KIND_ORDER: readonly BuildupKind[] = ['curtain', 'freeze', 'blackout', 'push', 'comeback', 'stepup', 'kore', 'battle'];
+const KIND_ORDER: readonly BuildupKind[] = ['curtain', 'freeze', 'blackout', 'push', 'comeback', 'stepup', 'kore', 'battle', 'glitch'];
 
 /**
  * ステップアップで最後に届くオーラ（熱さごと。虹は PREMIUM・確変突入だけ＝確定。赤は大半が大当たり・確変）。
@@ -339,8 +343,13 @@ function levelOf(kind: BuildupKind, heat: BuildupHeat, r: number): number {
   return 1;
 }
 
+/** システムバグの文字（ちらつく警告と、電源が落ちたあとの再起動） */
+export const GLITCH_TEXT = 'システムに異常発生…';
+export const GLITCH_REBOOT = 'REBOOT…';
+
 function textOf(kind: BuildupKind, heat: BuildupHeat, r: number): string {
   if (kind === 'blackout') return '……';
+  if (kind === 'glitch') return GLITCH_TEXT;
   if (kind === 'freeze') return '';
   if (kind === 'push') return 'PUSH!!';
   if (kind === 'comeback') return COMEBACK_TEXT;

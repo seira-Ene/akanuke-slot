@@ -361,14 +361,33 @@ describe('豪華演出（instant：待ちなしでも結果とお祝いが出る
     expect(screen.queryAllByTestId('reel')).toHaveLength(0);
   });
 
-  it('ゴールドのマスは黄金に光るが、カットイン・紙吹雪・シェイクは出ない', async () => {
-    // 0.1：全マス GOLD。合計 +129 で大成長の基準（160）に届かない
-    const { user } = await setup(fakeSupabase(), { rng: () => 0.1 });
+  it('マスの色は値で決まる：+0〜9 は青、+10〜19 は赤（どちらも NORMAL）', async () => {
+    // 0.5：得意はファッション・苦手はメイク。全マスでノーマル（+12）を引き、苦手のメイクは ×0.7 で +8（青）、得意のファッションは ×1.5 で +18（赤）
+    const { user } = await setup(fakeSupabase(), { rng: () => 0.5 });
+    await user.click(spinButton());
+    expect(within(panel('メイク')).getByTestId('gain')).toHaveAttribute('data-tone', 'blue');
+    expect(within(panel('メイク')).getByTestId('gain')).toHaveTextContent('+8NORMAL');
+    expect(within(panel('ファッション')).getByTestId('gain')).toHaveAttribute('data-tone', 'red');
+    expect(within(panel('ファッション')).getByTestId('gain')).toHaveTextContent('+18NORMAL');
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveAttribute('data-tone', 'red');
+  });
+
+  it('ゴールドのマスは黄金に光るが、カットイン・紙吹雪・シェイクは出ない。色は値で決まる（+10〜19 は赤）', async () => {
+    // 0.1：ゴールドを引く（+20）。得意のスキンケアだけノーマルを引いて ×1.5 で +13（赤）、苦手のヘアはゴールドでも ×0.7 で +14（赤）。
+    // 虹のマスがなく、合計も大成長の基準（160）に届かない
+    let i = 0;
+    const { user } = await setup(fakeSupabase(), { rng: () => (i++ === NEW_GAME_DRAWS ? 0.5 : 0.1) });
     await user.click(spinButton());
 
-    for (const p of within(screen.getByRole('list', { name: 'ステータス' })).getAllByRole('listitem')) {
-      expect(p).toHaveAttribute('data-glow', 'gold');
+    for (const name of ['メイク', 'ファッション', 'ボディ', '生活習慣']) {
+      expect(panel(name)).toHaveAttribute('data-glow', 'gold');
+      expect(within(panel(name)).getByTestId('gain')).toHaveAttribute('data-tone', 'gold');
     }
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveAttribute('data-tone', 'red');
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('+13NORMAL');
+    expect(panel('ヘア')).not.toHaveAttribute('data-glow');
+    expect(within(panel('ヘア')).getByTestId('gain')).toHaveAttribute('data-tone', 'red');
+    expect(within(panel('ヘア')).getByTestId('gain')).toHaveTextContent('+14NORMAL');
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
     expect(screen.queryByTestId('confetti')).not.toBeInTheDocument();
     expect(screen.getByRole('main')).not.toHaveAttribute('data-shake');
@@ -616,7 +635,7 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
 
   it('予告：押した回の予告の色が鳴り、しるしに出る。ナビは対象のマスに「激アツ！」', async () => {
     const { player, calls } = recordingSound();
-    // 全マス虹（格 3）。予告 0.5 → 赤、ナビ 0.9 → 激アツ！
+    // 虹 5 マス（苦手のヘアは +22 のゴールド。格 3）。予告 0.5 → 赤、ナビ 0.9 → 虹のマスに激アツ！
     const { user } = await setup(fakeSupabase(), {
       sound: player,
       settingsStorage: bgmOff(),
@@ -627,7 +646,8 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
     expect(calls).toContain('cue:flash-red');
     expect(marks()).toHaveTextContent('予告：赤');
     expect(within(panel('スキンケア')).getByTestId('navi')).toHaveTextContent('激アツ！');
-    expect(within(grid()).getAllByTestId('navi')).toHaveLength(6);
+    expect(within(grid()).getAllByTestId('navi')).toHaveLength(5);
+    expect(within(panel('ヘア')).queryByTestId('navi')).not.toBeInTheDocument();
   });
 
   it('擬似連：instant では帯を出さず、しるしに「擬似連 ×3」', async () => {
@@ -677,7 +697,7 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
     expect(marks()).toHaveTextContent('昇格!!');
     // instant では重ねて出すのは 1 つだけ（昇格 ＞ カットイン）
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
-    expect(calls).toContain(`reveal:gold,${Array(5).fill('rainbow').join(',')}:noRankUp`);
+    expect(calls).toContain(`reveal:gold,gold,${Array(4).fill('rainbow').join(',')}:noRankUp`);
     expect(calls).toContain('cue:promote');
     expect(calls).not.toContain('cutIn');
   });
@@ -800,7 +820,7 @@ describe('スロットの期待度演出の時間割り（full：偽のタイマ
     // 1 マスずつの停止音は鳴らさない
     expect(calls.some((c) => c.startsWith('reveal:'))).toBe(false);
     advance(300); // 4.36 秒：決めの文字
-    expect(screen.getByTestId('develop-finish')).toHaveTextContent('虹×6!!');
+    expect(screen.getByTestId('develop-finish')).toHaveTextContent('虹×5!!');
     advance(1700); // 6.06 秒：まだ決めの文字が出ている
     expect(screen.getByTestId('develop-finish')).toBeInTheDocument();
     advance(200); // 6.26 秒：閉じる
@@ -1035,20 +1055,21 @@ describe('前兆・チャンスゾーンと特別ミッション（instant）', 
 });
 
 describe('マイナス成長（BAD のマス。第 8 週 ステップ 3 の受入基準）', () => {
-  /** 新しい人生は 0（全ステータス 5）。1 回目だけスキンケアが BAD の最大（−15）、ほかは 0（虹） */
+  /** 新しい人生は 0（全ステータス 5）。1 回目だけスキンケア（得意）が BAD の最大（得意は半分で −8）、ほかは 0（虹） */
   function badFirstRng(): Rng {
     const draws = [...Array<number>(NEW_GAME_DRAWS).fill(0), 0.99, 0.9999];
     let i = 0;
     return () => draws[i++] ?? 0;
   }
 
-  it('BAD のマスは黒×紫の枠で「−15 BAD」と出て、ステータスは 0 で止まる。成長ログにアクシデントの行が出る', async () => {
+  it('BAD のマスは黒×紫の枠で「−8 BAD」（得意は下がる量が半分）と出て、ステータスは 0 で止まる。成長ログにアクシデントの行が出る', async () => {
     const { user } = await setup(fakeSupabase(), { rng: badFirstRng() });
     await user.click(spinButton());
     const skin = panel('スキンケア');
     expect(skin).toHaveAttribute('data-rarity', 'bad');
-    expect(within(skin).getByTestId('gain')).toHaveTextContent('−15BAD');
-    // 5 − 15 → 0（下限）。ランクアップの印は出ない
+    expect(within(skin).getByTestId('gain')).toHaveTextContent('−8BAD');
+    expect(within(skin).getByTestId('gain')).toHaveAttribute('data-tone', 'bad');
+    // 5 − 8 → 0（下限）。ランクアップの印は出ない
     expect(within(skin).getByTestId('value')).toHaveTextContent('0');
     expect(within(skin).getByTestId('rank')).toHaveTextContent('G');
     expect(within(skin).queryByTestId('rank-up')).not.toBeInTheDocument();
@@ -1064,7 +1085,7 @@ describe('マイナス成長（BAD のマス。第 8 週 ステップ 3 の受�
     first.unmount();
     await setup(fakeSupabase(storage));
     expect(within(panel('スキンケア')).getByTestId('value')).toHaveTextContent('0');
-    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('−15');
+    expect(within(panel('スキンケア')).getByTestId('gain')).toHaveTextContent('−8');
   });
 });
 
@@ -1487,7 +1508,8 @@ function recordingSound() {
 const bgmOff = () => memoryStorage({ [BGM_SETTING_KEY]: 'off' });
 
 describe('効果音', () => {
-  const sixRainbow = 'rainbow,rainbow,rainbow,rainbow,rainbow,rainbow';
+  // 乱数 0：全マスで虹を引くが、苦手のヘアは ×0.7 で +22 のゴールド
+  const sixRainbow = 'rainbow,gold,rainbow,rainbow,rainbow,rainbow';
 
   it('回す → スタート音、結果 → 6 マスの停止音（レアリティつき）。カットインの回はファンファーレの代わりにカットインの音', async () => {
     const { player, calls } = recordingSound();
@@ -1502,10 +1524,11 @@ describe('効果音', () => {
 
   it('カットインがない回でランクアップしたら、ファンファーレつきの停止音だけ', async () => {
     const { player, calls } = recordingSound();
-    // 0.1：全マス GOLD（+21、得意 31・苦手 14）。合計 129 でカットインなし、スキンケアが F に上がる。前兆には入らない（0.1 ≥ 8%）
+    // 0.1：全マスでゴールドを引く（得意のスキンケアは +30 以上で虹、苦手のヘアは +14 でノーマル）。虹 1 マス・合計も届かずカットインなし、
+    // スキンケアが F に上がる。前兆には入らない（0.1 ≥ 8%）
     const { user } = await setup(fakeSupabase(), { sound: player, settingsStorage: bgmOff(), rng: () => 0.1 });
     await user.click(spinButton());
-    expect(calls).toEqual(['unlock', 'startSpin', `reveal:${Array(6).fill('gold').join(',')}:rankUp`]);
+    expect(calls).toEqual(['unlock', 'startSpin', `reveal:rainbow,normal,${Array(4).fill('gold').join(',')}:rankUp`]);
   });
 
   it('OFF にすると鳴らさず、設定が端末に保存されて次に開いたときも OFF', async () => {
@@ -2078,6 +2101,36 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     advance(3000);
     expect(stoppedCount()).toBe(6);
     expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('システムバグ：画面がバグって「ERROR」「システムに異常発生…」→「REBOOT…」→ ロゴ「JACKPOT」。明けてからリールが止まる（出たら当たり確定）', async () => {
+    const { player, calls } = recordingSound();
+    await setupFull({ buildup: 0.58 }, { art: WITH_LOGOS, sound: player });
+    await click(spinButton());
+    expect(buildup()).toHaveAttribute('data-kind', 'glitch');
+    expect(buildup()).toHaveTextContent('ERROR');
+    expect(buildup()).toHaveTextContent('システムに異常発生…');
+    expect(buildup()).toHaveTextContent('REBOOT…');
+    expect(within(buildup() ?? document.body).getByRole('img', { name: 'JACKPOT!!' })).toHaveAttribute('src', '/art/logo-jackpot.webp');
+    expect(calls).toContain('cue:glitch');
+    advance(2150);
+    expect(buildup()).toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(50); // 2.2 秒：明ける
+    expect(buildup()).not.toBeInTheDocument();
+    expect(stoppedCount()).toBe(0);
+    advance(3500);
+    expect(stoppedCount()).toBe(6);
+    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+  });
+
+  it('システムバグはタップで飛ばせる', async () => {
+    await setupFull({ buildup: 0.58 });
+    await click(spinButton());
+    const b = buildup();
+    expect(b).toHaveAttribute('data-kind', 'glitch');
+    if (b) await click(b);
+    expect(buildup()).not.toBeInTheDocument();
   });
 
   it('ロゴの画像がなければ、文字のロゴを出す', async () => {

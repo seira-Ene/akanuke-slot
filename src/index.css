@@ -1249,6 +1249,232 @@ body {
   animation-play-state: paused !important;
 }
 
+/*
+ * 溜めのシステムバグ（2.2 秒。timeline.ts の BUILDUP_DURATION.glitch と同じ）：
+ * 0〜1.25 秒（〜57%）エラーのちらつき → 電源が落ちて真っ暗 → 1.35〜1.65 秒（61〜75%）REBOOT… → 閃光とロゴ
+ */
+.glitch-screen {
+  background: #05000a;
+  animation: glitch-screen 2.2s linear both;
+}
+@keyframes glitch-screen {
+  0% {
+    opacity: 0;
+  }
+  3%,
+  96% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* エラーのちらつきの間だけ見せる */
+@keyframes glitch-chaos {
+  0%,
+  2% {
+    opacity: 0;
+  }
+  3%,
+  55% {
+    opacity: 1;
+  }
+  57%,
+  100% {
+    opacity: 0;
+  }
+}
+.glitch-noise {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 3px),
+    radial-gradient(circle at 50% 50%, rgba(255, 0, 80, 0.18), transparent 60%);
+  animation:
+    glitch-noise 0.2s steps(2) infinite,
+    glitch-chaos 2.2s linear both;
+}
+@keyframes glitch-noise {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+  100% {
+    transform: translateY(4px);
+  }
+}
+.glitch-bars {
+  background: linear-gradient(
+    transparent 0 20%,
+    rgba(255, 0, 80, 0.4) 20% 23%,
+    transparent 23% 52%,
+    rgba(0, 240, 255, 0.35) 52% 54%,
+    transparent 54% 78%,
+    rgba(255, 255, 255, 0.3) 78% 79%,
+    transparent 79%
+  );
+  animation:
+    glitch-bars 0.35s steps(3) infinite,
+    glitch-chaos 2.2s linear both;
+}
+@keyframes glitch-bars {
+  0% {
+    transform: translateY(-20%) skewX(0deg);
+  }
+  33% {
+    transform: translateY(8%) skewX(-8deg);
+  }
+  66% {
+    transform: translateY(30%) skewX(6deg);
+  }
+  100% {
+    transform: translateY(-6%) skewX(0deg);
+  }
+}
+.glitch-error {
+  animation:
+    glitch-jitter 0.12s steps(2) infinite,
+    glitch-chaos 2.2s linear both;
+}
+@keyframes glitch-jitter {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-5px, 2px);
+  }
+  50% {
+    transform: translate(4px, -3px) skewX(10deg);
+  }
+  75% {
+    transform: translate(-2px, 1px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+/* 色ずれ：赤と青緑の切れ端が左右にずれて重なる */
+.glitch-text {
+  position: relative;
+  text-shadow:
+    -3px 0 #ff0050,
+    3px 0 #00f0ff;
+}
+.glitch-text::before,
+.glitch-text::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.glitch-text::before {
+  color: #ff0050;
+  animation: glitch-slice 0.3s steps(2) infinite;
+}
+.glitch-text::after {
+  color: #00f0ff;
+  animation: glitch-slice 0.25s steps(2) infinite reverse;
+}
+@keyframes glitch-slice {
+  0% {
+    clip-path: inset(10% 0 60% 0);
+    transform: translateX(-6px);
+  }
+  50% {
+    clip-path: inset(50% 0 20% 0);
+    transform: translateX(6px);
+  }
+  100% {
+    clip-path: inset(80% 0 5% 0);
+    transform: translateX(-3px);
+  }
+}
+.glitch-reboot {
+  animation: glitch-reboot 2.2s linear both;
+}
+@keyframes glitch-reboot {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  62%,
+  74% {
+    opacity: 1;
+  }
+  76%,
+  100% {
+    opacity: 0;
+  }
+}
+.glitch-load {
+  animation: glitch-load 2.2s linear both;
+}
+@keyframes glitch-load {
+  0%,
+  61% {
+    width: 0;
+  }
+  74%,
+  100% {
+    width: 100%;
+  }
+}
+.glitch-flash {
+  animation: glitch-flash 2.2s linear both;
+}
+@keyframes glitch-flash {
+  0%,
+  74% {
+    opacity: 0;
+  }
+  75% {
+    opacity: 0.95;
+  }
+  83%,
+  100% {
+    opacity: 0;
+  }
+}
+.glitch-reveal {
+  animation: glitch-reveal 2.2s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes glitch-reveal {
+  0%,
+  75% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  85%,
+  95% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+/* 視差効果を減らす設定：揺れ・ノイズ・色ずれは出さず、文字の切り替えと閃光なしのロゴだけ */
+@media (prefers-reduced-motion: reduce) {
+  .glitch-noise,
+  .glitch-bars,
+  .glitch-flash {
+    display: none;
+  }
+  .glitch-error {
+    animation: glitch-chaos 2.2s linear both;
+  }
+  .glitch-text::before,
+  .glitch-text::after {
+    animation: none;
+    display: none;
+  }
+}
+
 /* 溜めの暗転：真ん中だけうっすら明るいスポットライト */
 .blackout-spot {
   background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.14) 0, rgba(0, 0, 0, 0.97) 40%);

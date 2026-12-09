@@ -55,9 +55,10 @@ export const DEVELOP_FINISH_LEAD = 0.3;
 export const DEVELOP_CLOSE = 0.4;
 /**
  * 溜め（予兆）の長さ（「回す」を押した時点から。この間リールは回り続け、溜めが終わってから止まり始める）。
- * index.css の kore・blackout・curtain のアニメーションの長さと同じ。暗転は 0.9 秒の闇と無音のあと、ロゴが光る
+ * index.css の kore・blackout・curtain・glitch のアニメーションの長さと同じ。暗転は 0.9 秒の闇と無音のあと、ロゴが光る。
+ * システムバグは 1.25 秒のエラーのちらつき → 0.1 秒の電源断 → 0.3 秒の REBOOT… → 閃光とロゴ
  */
-export const BUILDUP_DURATION = { kore: 1.6, blackout: 1.8, curtain: 2.4 } as const;
+export const BUILDUP_DURATION = { kore: 1.6, blackout: 1.8, curtain: 2.4, glitch: 2.2 } as const;
 /** 暗転のあと、ロゴが光って出る時刻（溜めの始まりから） */
 export const BLACKOUT_REVEAL = 0.9;
 /** ステップアップ：1 段ごとの長さと、最後の段を見せておく長さ */
@@ -150,6 +151,7 @@ export function buildupLeadOf(b: Buildup | null): number {
   switch (b.kind) {
     case 'kore':
     case 'blackout':
+    case 'glitch':
       return BUILDUP_DURATION[b.kind];
     case 'curtain':
       return b.curtain ? curtainDurationOf(b.curtain) : BUILDUP_DURATION.curtain;

@@ -1,5 +1,5 @@
 import type { Art } from '../domain/art';
-import { formatDelta } from '../domain/growth';
+import { formatDelta, toneOf, type GainTone } from '../domain/growth';
 import { DEVELOP_TITLES, type DevelopKind } from '../domain/stage';
 import { ArtImage } from './ArtImage';
 import type { Category, Rarity, SpinGains } from '../domain/types';
@@ -26,9 +26,11 @@ const BACKGROUND: Record<DevelopKind, string> = {
   hot: 'bg-[radial-gradient(circle_at_50%_35%,rgba(251,146,60,0.5),transparent_55%),linear-gradient(160deg,#450a0a,#9f1239_55%,#1c0a0a)]',
 };
 
-const TILE: Record<Rarity, string> = {
+/** マスの色は値で決める（青 +0〜9・赤 +10〜19・ゴールド・虹。BAD は黒×紫） */
+const TILE: Record<GainTone, string> = {
   bad: 'bg-gradient-to-b from-violet-950 to-black text-violet-200 ring-2 ring-violet-500',
-  normal: 'bg-night-800 text-ink ring-1 ring-white/20',
+  blue: 'bg-sky-500/30 text-sky-100 ring-1 ring-sky-300/60',
+  red: 'bg-rose-600/40 text-rose-100 ring-1 ring-rose-300/60',
   gold: 'bg-gradient-to-b from-amber-300 to-amber-500 text-plum-900 ring-2 ring-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.8)]',
   rainbow: 'rainbow-ring animate-rainbow text-white ring-2 ring-white shadow-[0_0_22px_rgba(255,255,255,0.9)] motion-reduce:animate-none',
 };
@@ -78,9 +80,10 @@ export function DevelopView({ kind, phase, categories, gains, finish, art, onSki
             <li
               key={c.id}
               data-rarity={revealed ? g.rarity : undefined}
+              data-tone={revealed ? toneOf(g) : undefined}
               aria-label={revealed ? `${c.name}：${RARITY_LABEL[g.rarity]} ${formatDelta(g.delta)}` : `${c.name}：？`}
               className={`flex h-20 flex-col items-center justify-center rounded-xl text-center font-extrabold ${
-                revealed ? `${TILE[g.rarity]} animate-promote motion-reduce:animate-none` : 'bg-white/10 text-white/70 ring-1 ring-white/25'
+                revealed ? `${TILE[toneOf(g)]} animate-promote motion-reduce:animate-none` : 'bg-white/10 text-white/70 ring-1 ring-white/25'
               }`}
             >
               <span aria-hidden="true" className="text-lg leading-none">

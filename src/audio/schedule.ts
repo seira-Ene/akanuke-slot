@@ -158,6 +158,7 @@ export type Cue =
   | 'comeback-return'
   | 'vs'
   | 'glass'
+  | 'glitch'
   | 'awakening'
   | 'time-slip';
 
@@ -446,6 +447,32 @@ export function cueNotes(cue: Cue): Note[] {
           type: 'triangle',
           gain: 0.04,
         })),
+      ];
+    case 'glitch':
+      // システムバグ：「ジジッ」というノイズと音程の狂ったビープの乱れ（1.25 秒）→「ブツッ」と電源が落ちて無音
+      // →「ピッ…ピッ」と再起動 → 閃光とロゴで駆け上がる和音（timeline.ts の BUILDUP_DURATION.glitch と同じ 2.2 秒）
+      return [
+        ...[0, 0.18, 0.31, 0.52, 0.6, 0.79, 0.93, 1.08].map((at, k): Note => ({
+          at,
+          freq: 2500 + ((k * 1700) % 4200),
+          dur: 0.07,
+          type: 'noise',
+          gain: 0.05,
+          slideTo: 600,
+        })),
+        ...[880, 1245, 622, 1661, 740, 1109, 494, 1480, 932].map((f, k): Note => ({
+          at: 0.05 + k * 0.125,
+          freq: f,
+          dur: 0.05,
+          type: 'square',
+          gain: 0.03,
+        })),
+        { at: 1.2, freq: 400, dur: 0.12, type: 'sawtooth', gain: 0.06, slideTo: 30 },
+        { at: 1.38, freq: 1568, dur: 0.06, type: 'sine', gain: 0.04 },
+        { at: 1.52, freq: 1568, dur: 0.06, type: 'sine', gain: 0.04 },
+        { at: 1.62, freq: 300, dur: 0.3, type: 'noise', gain: 0.07, slideTo: 6000 },
+        ...arpeggio(C5, [0, 4, 7, 12, 16, 19], 1.65, 0.04, 'square', 0.04, 0.1),
+        ...[12, 16, 19].map((n): Note => ({ at: 1.9, freq: semitone(C5, n), dur: 0.5, type: 'triangle', gain: 0.045 })),
       ];
     case 'awakening':
       // 覚醒ゾーン突入：稲妻の「バチッ」と、一気に駆け上がるアルペジオ・力強い和音

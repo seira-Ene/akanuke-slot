@@ -143,8 +143,11 @@ describe('spin（結果の乱数で決める）', () => {
     }
     const cells = spins * STAT_IDS.length;
     expect(counts.bad).toBe(0);
-    expect(counts.gold / cells).toBeCloseTo(KAKUHEN_ODDS.gold, 1);
-    expect(counts.rainbow / cells).toBeCloseTo(KAKUHEN_ODDS.rainbow, 1);
+    // マスのレアリティは最後の値で決まる（得意のゴールドは虹に、苦手のゴールドはノーマルに）ので、抽選の確率から少しずれる。
+    // ふだん（虹 5%・ゴールド以上 30%）よりずっと出やすい
+    expect(counts.rainbow / cells).toBeGreaterThan(KAKUHEN_ODDS.rainbow - 0.03);
+    expect(counts.rainbow / cells).toBeLessThan(KAKUHEN_ODDS.rainbow + 0.08);
+    expect((counts.gold + counts.rainbow) / cells).toBeGreaterThan(KAKUHEN_ODDS.gold + KAKUHEN_ODDS.rainbow - 0.08);
   });
 
   it('PREMIUM の回は必ず確変に突入する', () => {

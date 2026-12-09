@@ -5,6 +5,7 @@ import {
   BUILDUP_TABLE,
   buildupOf,
   COMEBACK_TEXT,
+  GLITCH_TEXT,
   heatInputOf,
   heatOf,
   isFullScreenBuildup,
@@ -79,6 +80,26 @@ describe('溜めの抽選表', () => {
     expect(buildupOf({ ...COLD, premium: true }, zero)).toEqual({ kind: 'blackout', text: '……', reveal: null, level: 0 });
     expect(buildupOf({ ...COLD, goal: true }, zero)).toBeNull();
     expect(buildupOf({ ...COLD, goal: true }, () => 0.99)).toBeNull();
+  });
+
+  it('システムバグは大当たり・確変突入だけで、出たら必ずロゴ（抽選の順の最後なので、ほかの溜めの範囲は変わらない）', () => {
+    // 大当たり：対決 [0.6, 0.648) の下の [0.57, 0.6) がシステムバグ
+    expect(buildupOf(JACKPOT, sequenceRng([0.58, 0, 0]))).toEqual({
+      kind: 'glitch',
+      text: GLITCH_TEXT,
+      reveal: { logo: 'jackpot' },
+      level: 0,
+    });
+    // 確変突入：対決 [0.2, 0.28) の下の [0.12, 0.2) がシステムバグ
+    expect(buildupOf(KAKUHEN, sequenceRng([0.15, 0, 0]))).toEqual({ kind: 'glitch', text: GLITCH_TEXT, reveal: KAKUHEN_REVEAL, level: 0 });
+    // 小当たり・何もない回・PREMIUM には出ない
+    for (let k = 0; k < 1000; k++) {
+      const r = k / 1000;
+      expect(buildupOf({ ...COLD, small: true }, sequenceRng([r, 0, 0]))?.kind).not.toBe('glitch');
+      expect(buildupOf(COLD, sequenceRng([r, 0, 0]))?.kind).not.toBe('glitch');
+      expect(buildupOf({ ...COLD, premium: true }, sequenceRng([r, 0, 0]))?.kind).not.toBe('glitch');
+    }
+    expect(isFullScreenBuildup({ kind: 'glitch', text: GLITCH_TEXT, reveal: { logo: 'jackpot' }, level: 0 })).toBe(true);
   });
 
   it('PREMIUM の一部はフリーズ（完全硬直のあと SUPER PREMIUM）', () => {
@@ -188,6 +209,7 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     freeze: 0,
     comeback: 0,
     battle: 0,
+    glitch: 0,
     none: 0,
   };
   const outcomes = { win: 0, draw: 0, lose: 0 };
@@ -240,6 +262,9 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     if (b?.kind === 'push' && !hot) violations.push(`${i}: 大当たりでないのに PUSH`);
     if (b?.kind === 'push' && b.level === 4 && !h.kakuhenEnter) violations.push(`${i}: 確変でないのに虹の枠`);
     if (b?.kind === 'comeback' && !hot) violations.push(`${i}: 大当たりでないのに逆転復活`);
+    // システムバグは出たら当たり確定（大当たり・確変突入だけ。ガセはなく、必ずロゴ・文字が出る）
+    if (b?.kind === 'glitch' && heat !== 'jackpot' && heat !== 'kakuhen') violations.push(`${i}: 大当たりでないのにシステムバグ`);
+    if (b?.kind === 'glitch' && b.reveal === null) violations.push(`${i}: システムバグなのにロゴがない`);
     if (b?.kind === 'comeback' && !comebackOk) violations.push(`${i}: 発展ビュー・後告知の回に逆転復活`);
     if (b?.battle) {
       outcomes[b.battle.outcome]++;
@@ -265,7 +290,7 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
   });
 
   it('どの溜めも出て、ガセもまれに混ざる（溜めは全スピンの 8〜18%、ガセは 0.7〜3%）', () => {
-    for (const kind of ['kore', 'blackout', 'curtain', 'battle', 'stepup', 'push', 'freeze', 'comeback'] as const) {
+    for (const kind of ['kore', 'blackout', 'curtain', 'battle', 'stepup', 'push', 'freeze', 'comeback', 'glitch'] as const) {
       expect(kinds[kind]).toBeGreaterThan(0);
     }
     const any = (N - kinds.none) / N;
