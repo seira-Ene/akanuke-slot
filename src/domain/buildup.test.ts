@@ -93,23 +93,23 @@ describe('溜めの抽選表', () => {
       level: 0,
       curtain: { grades: ['gold'], fake: false },
     });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.65, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: KAKUHEN_REVEAL, level: 4 });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.52, 0, 0]))).toEqual({ kind: 'comeback', text: COMEBACK_TEXT, reveal: null, level: 0 });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.3, 0, 0.9]))).toEqual({ kind: 'stepup', text: '', reveal: null, level: 4 });
-    expect(buildupOf(KAKUHEN, sequenceRng([0.15, 0.9, 0]))).toEqual({ kind: 'kore', text: 'まさか…！？', reveal: null, level: 0 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.74, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: KAKUHEN_REVEAL, level: 4 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.64, 0, 0]))).toEqual({ kind: 'comeback', text: COMEBACK_TEXT, reveal: null, level: 0 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.5, 0, 0.9]))).toEqual({ kind: 'stepup', text: '', reveal: null, level: 4 });
+    expect(buildupOf(KAKUHEN, sequenceRng([0.33, 0.9, 0]))).toEqual({ kind: 'kore', text: 'まさか…！？', reveal: null, level: 0 });
   });
 
   it('大当たり：暗転で JACKPOT のロゴ・PUSH（赤まで）・逆転復活・ステップアップ（虹にはならない）', () => {
     expect(buildupOf(JACKPOT, sequenceRng([0.95, 0, 0]))).toEqual({ kind: 'blackout', text: '……', reveal: { logo: 'jackpot' }, level: 0 });
-    expect(buildupOf(JACKPOT, sequenceRng([0.88, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: { logo: 'jackpot' }, level: 3 });
-    expect(buildupOf(JACKPOT, sequenceRng([0.8, 0, 0]))?.kind).toBe('comeback');
-    expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0.99]))).toMatchObject({ kind: 'stepup', level: 3 });
-    expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0.3]))).toMatchObject({ kind: 'stepup', level: 2 });
-    expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0]))).toMatchObject({ kind: 'stepup', level: 1 });
+    expect(buildupOf(JACKPOT, sequenceRng([0.9, 0, 0]))).toEqual({ kind: 'push', text: 'PUSH!!', reveal: { logo: 'jackpot' }, level: 3 });
+    expect(buildupOf(JACKPOT, sequenceRng([0.86, 0, 0]))?.kind).toBe('comeback');
+    expect(buildupOf(JACKPOT, sequenceRng([0.8, 0, 0.99]))).toMatchObject({ kind: 'stepup', level: 3 });
+    expect(buildupOf(JACKPOT, sequenceRng([0.8, 0, 0.3]))).toMatchObject({ kind: 'stepup', level: 2 });
+    expect(buildupOf(JACKPOT, sequenceRng([0.8, 0, 0]))).toMatchObject({ kind: 'stepup', level: 1 });
   });
 
   it('誘惑 VS 垢抜け：大当たり・確変は勝ってロゴ、小当たりは引き分け、何もない回は負け。誘惑と決意は年代に合わせる', () => {
-    expect(buildupOf({ ...JACKPOT, age: 16 }, sequenceRng([0.52, 0, 0]))).toEqual({
+    expect(buildupOf({ ...JACKPOT, age: 16 }, sequenceRng([0.62, 0, 0]))).toEqual({
       kind: 'battle',
       text: 'なにかが始まる…！？',
       reveal: { logo: 'jackpot' },
@@ -117,17 +117,17 @@ describe('溜めの抽選表', () => {
       battle: { outcome: 'win', ...BATTLE_LINES.teen[0] },
       curtain: { grades: ['red'], fake: false },
     });
-    expect(buildupOf({ ...KAKUHEN, age: 24 }, sequenceRng([0.05, 0.99, 0]))).toMatchObject({
+    expect(buildupOf({ ...KAKUHEN, age: 24 }, sequenceRng([0.24, 0.99, 0]))).toMatchObject({
       kind: 'battle',
       reveal: KAKUHEN_REVEAL,
       battle: { outcome: 'win', ...BATTLE_LINES.adult[2] },
     });
-    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.88, 0, 0]))).toMatchObject({
+    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.945, 0, 0]))).toMatchObject({
       kind: 'battle',
       reveal: null,
       battle: { outcome: 'draw', ...BATTLE_LINES.child[0] },
     });
-    expect(buildupOf({ ...COLD, age: 2 }, sequenceRng([0.927, 0.5, 0]))).toMatchObject({
+    expect(buildupOf({ ...COLD, age: 2 }, sequenceRng([0.963, 0.5, 0]))).toMatchObject({
       kind: 'battle',
       reveal: null,
       battle: { outcome: 'lose', ...BATTLE_LINES.baby[1] },
@@ -138,7 +138,7 @@ describe('溜めの抽選表', () => {
   it('誘惑と垢抜けの対抗アクションは 1 対 1 の組：どの年代・どの乱数でも、出る 2 つは同じ組のもの', () => {
     for (const age of [0, 2, 6, 8, 12, 16, 18, 20, 22, 26, 30]) {
       for (let k = 0; k < 20; k++) {
-        const b = buildupOf({ ...JACKPOT, age }, sequenceRng([0.52, k / 20, 0]))?.battle;
+        const b = buildupOf({ ...JACKPOT, age }, sequenceRng([0.62, k / 20, 0]))?.battle;
         expect(b).toBeDefined();
         const pairs = Object.values(BATTLE_LINES).flat();
         expect(pairs).toContainEqual({ temptation: b?.temptation, resolve: b?.resolve });
@@ -151,17 +151,17 @@ describe('溜めの抽選表', () => {
   });
 
   it('逆転復活を使えない回（発展ビュー・後告知）は「これは…？」にする', () => {
-    expect(buildupOf(JACKPOT, sequenceRng([0.8, 0, 0]), false)?.kind).toBe('kore');
+    expect(buildupOf(JACKPOT, sequenceRng([0.86, 0, 0]), false)?.kind).toBe('kore');
   });
 
   it('ガセ（何もない回）の暗転は、何も浮かばずに明ける', () => {
-    expect(buildupOf(COLD, sequenceRng([0.995, 0, 0]))).toEqual({ kind: 'blackout', text: '……', reveal: null, level: 0 });
+    expect(buildupOf(COLD, sequenceRng([0.997, 0, 0]))).toEqual({ kind: 'blackout', text: '……', reveal: null, level: 0 });
   });
 
   it('「これは…？」の文字は 3 種類から選ぶ', () => {
-    expect(buildupOf(COLD, sequenceRng([0.95, 0, 0]))?.text).toBe(KORE_TEXTS[0]);
-    expect(buildupOf(COLD, sequenceRng([0.95, 0.7, 0]))?.text).toBe(KORE_TEXTS[1]);
-    expect(buildupOf(COLD, sequenceRng([0.95, 0.99, 0]))?.text).toBe(KORE_TEXTS[2]);
+    expect(buildupOf(COLD, sequenceRng([0.97, 0, 0]))?.text).toBe(KORE_TEXTS[0]);
+    expect(buildupOf(COLD, sequenceRng([0.97, 0.7, 0]))?.text).toBe(KORE_TEXTS[1]);
+    expect(buildupOf(COLD, sequenceRng([0.97, 0.99, 0]))?.text).toBe(KORE_TEXTS[2]);
   });
 
   it('画面全体を覆うのは暗転・カーテン・PUSH・フリーズ・逆転復活。逆転復活は止まったあと', () => {
@@ -264,15 +264,15 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     expect(violations.slice(0, 5)).toEqual([]);
   });
 
-  it('どの溜めも出て、ガセもまれに混ざる（溜めは全スピンの 15〜28%、ガセは 1〜4%）', () => {
+  it('どの溜めも出て、ガセもまれに混ざる（溜めは全スピンの 8〜18%、ガセは 0.7〜3%）', () => {
     for (const kind of ['kore', 'blackout', 'curtain', 'battle', 'stepup', 'push', 'freeze', 'comeback'] as const) {
       expect(kinds[kind]).toBeGreaterThan(0);
     }
     const any = (N - kinds.none) / N;
-    expect(any).toBeGreaterThan(0.15);
-    expect(any).toBeLessThan(0.28);
-    expect(gase / N).toBeGreaterThan(0.01);
-    expect(gase / N).toBeLessThan(0.04);
+    expect(any).toBeGreaterThan(0.08);
+    expect(any).toBeLessThan(0.18);
+    expect(gase / N).toBeGreaterThan(0.007);
+    expect(gase / N).toBeLessThan(0.03);
   });
 
   it('カーテンは赤・金・虹の幕と（対決の前の）昇格、半分で開き直すガセがどれも出る', () => {

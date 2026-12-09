@@ -2087,7 +2087,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('「これは…？」：画面は止めずに 6 マスの真ん中に文字だけ出て（ミッションのカードと重ならない）、1.6 秒で消える', async () => {
-    await setupFull({ buildup: 0.6, buildupText: 0.99 });
+    await setupFull({ buildup: 0.7, buildupText: 0.99 });
     await click(spinButton());
     expect(buildup()).toHaveAttribute('data-kind', 'kore');
     expect(buildup()).toHaveTextContent('まさか…！？');
@@ -2133,7 +2133,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
 
   it('ステップアップ：青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」とオーラと文字が昇格し、明けてからリールが止まる', async () => {
     const { player, calls } = recordingSound();
-    await setupFull({ buildup: 0.7, buildupLevel: 0.99 }, { sound: player });
+    await setupFull({ buildup: 0.8, buildupLevel: 0.99 }, { sound: player });
     await click(spinButton());
     const aura = () => screen.queryByTestId('step-aura');
     expect(buildup()).toHaveAttribute('data-step', '1');
@@ -2159,7 +2159,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
 
   it('PUSH!!：押すたびに枠が 白 → 青 → 緑 → 赤 と昇格し、ロゴが飛び出してから止まり始める', async () => {
     const { player, calls } = recordingSound();
-    await setupFull({ buildup: 0.88 }, { art: WITH_LOGOS, sound: player });
+    await setupFull({ buildup: 0.9 }, { art: WITH_LOGOS, sound: player });
     await click(spinButton());
     const pushEl = () => screen.queryByTestId('push');
     const pushButton = () => screen.getByRole('button', { name: 'PUSH!!（連打）' });
@@ -2188,7 +2188,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('PUSH!! は 2.5 秒放っておくと自動で進む', async () => {
-    await setupFull({ buildup: 0.88 });
+    await setupFull({ buildup: 0.9 });
     await click(spinButton());
     advance(2450);
     expect(screen.queryByTestId('push-reveal')).not.toBeInTheDocument();
@@ -2202,7 +2202,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('PUSH!! は「演出スキップ ▶▶」ですぐ結果が出る', async () => {
-    await setupFull({ buildup: 0.88 });
+    await setupFull({ buildup: 0.9 });
     await click(spinButton());
     await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
     expect(screen.queryByTestId('push')).not.toBeInTheDocument();
@@ -2214,7 +2214,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
 
   it('逆転復活：ハズレ目（+??）で全部止まったあと、ヒビ「まだ終わらない…！」→「RETURN」で回り直し、本当の結果で止まる', async () => {
     const { player, calls } = recordingSound();
-    await setupFull({ buildup: 0.8 }, { sound: player });
+    await setupFull({ buildup: 0.86 }, { sound: player });
     const valueBefore = within(panel('スキンケア')).getByTestId('value').textContent ?? '';
     await click(spinButton());
     expect(buildup()).not.toBeInTheDocument();
@@ -2242,7 +2242,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('逆転復活はタップで飛ばせる', async () => {
-    await setupFull({ buildup: 0.8 });
+    await setupFull({ buildup: 0.86 });
     await click(spinButton());
     advance(1600);
     await click(screen.getByTestId('comeback'));
@@ -2274,7 +2274,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
 
   it('誘惑 VS 垢抜け：カーテンが閉まって開くと誘惑とヒロインが対峙し、押し合いのあと「誘惑に打ち勝った！！」でロゴ → リールが止まる', async () => {
     const { player, calls } = recordingSound();
-    await setupFull({ buildup: 0.52 }, { sound: player });
+    await setupFull({ buildup: 0.62 }, { sound: player });
     await click(spinButton());
     const battle = () => screen.queryByTestId('battle');
     const curtain = () => screen.queryByTestId('curtain');
@@ -2311,7 +2311,7 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
   });
 
   it('誘惑 VS 垢抜けはタップで飛ばせる', async () => {
-    await setupFull({ buildup: 0.52 });
+    await setupFull({ buildup: 0.62 });
     await click(spinButton());
     advance(2500);
     await click(screen.getByTestId('battle'));

@@ -225,11 +225,13 @@ describe('確定演出はうそをつかない（10 万回の抽選で確かめ�
     }
   });
 
-  it('出現率は計画の目安どおり（予告 約 4 割・擬似連 約 2 割・先告知 約 3%・昇格 約 4%・プレミアム 1% 未満）', () => {
-    expect(rate(all, (s) => s.p.flash !== null)).toBeGreaterThan(0.3);
-    expect(rate(all, (s) => s.p.flash !== null)).toBeLessThan(0.5);
-    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeGreaterThan(0.12);
-    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeLessThan(0.28);
+  it('出現率は計画の目安どおり（演出が出るのがふつうに見えないよう控えめ：予告 約 25%・擬似連 約 12%・ナビ 約 34%・先告知 約 3%・昇格 約 4%・プレミアム 1% 未満）', () => {
+    expect(rate(all, (s) => s.p.flash !== null)).toBeGreaterThan(0.18);
+    expect(rate(all, (s) => s.p.flash !== null)).toBeLessThan(0.32);
+    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeGreaterThan(0.07);
+    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeLessThan(0.17);
+    expect(rate(all, (s) => STAT_IDS.some((id) => s.p.navi[id] !== null))).toBeGreaterThan(0.25);
+    expect(rate(all, (s) => STAT_IDS.some((id) => s.p.navi[id] !== null))).toBeLessThan(0.42);
     expect(rate(all, (s) => s.p.lamp)).toBeGreaterThan(0.015);
     expect(rate(all, (s) => s.p.lamp)).toBeLessThan(0.05);
     expect(rate(all, (s) => hasPromotion(s.p))).toBeGreaterThan(0.02);

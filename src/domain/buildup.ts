@@ -212,18 +212,17 @@ export function heatOf(h: HeatInput): BuildupHeat {
 /**
  * 熱さごとの溜めの出やすさ（1 回の抽選で、上から順に当たりを見る。合計が 1 を超えないこと）。
  * ガセ（cold の溜め）は少しだけ混ぜて期待感を出す。画面全体が切り替わる暗転・カーテンは熱い回が中心。
- * 目安（20 万回）：溜めは全スピンの約 16%、ガセは約 3%。30 歳のゴールの回は押したときの溜めを出さず、
- * 止まったあとにタイムスリップ抽選のカーテン（timeslip.ts）が必ず閉まる。
- * ステップアップの赤以上は約 93% が大当たり・確変、虹は 100%。PUSH 約 1.3%・逆転復活 約 0.7%・フリーズ 約 0.1%。
- * ゴールの回を除くと、画面全体を覆う回は溜めで約 2.3 ポイント増える
+ * 目安（20 万回）：溜めは全スピンの約 12%、ガセは約 1.5%（演出が出るのがふつうに見えないよう、外れ・小当たりの回は控えめ）。
+ * 30 歳のゴールの回は押したときの溜めを出さず、止まったあとにタイムスリップ抽選のカーテン（timeslip.ts）が必ず閉まる。
+ * ステップアップの赤以上は大半が大当たり・確変、虹は 100%。PUSH 約 1.1%・逆転復活 約 0.9%・フリーズ 約 0.1%。
  */
 export const BUILDUP_TABLE: Readonly<Record<BuildupHeat, Readonly<Partial<Record<BuildupKind, number>>>>> = {
   premium: { curtain: 0.2, freeze: 0.3, blackout: 0.5 },
   goal: {},
-  kakuhen: { curtain: 0.25, battle: 0.1, push: 0.15, comeback: 0.1, stepup: 0.25, kore: 0.15 },
-  jackpot: { curtain: 0.03, blackout: 0.05, battle: 0.06, push: 0.065, comeback: 0.06, stepup: 0.12, kore: 0.115 },
-  small: { curtain: 0.006, battle: 0.017, stepup: 0.04, kore: 0.057 },
-  cold: { curtain: 0.001, blackout: 0.008, battle: 0.004, stepup: 0.03, kore: 0.032 },
+  kakuhen: { curtain: 0.2, battle: 0.08, push: 0.12, comeback: 0.08, stepup: 0.2, kore: 0.12 },
+  jackpot: { curtain: 0.024, blackout: 0.04, battle: 0.048, push: 0.052, comeback: 0.048, stepup: 0.096, kore: 0.092 },
+  small: { curtain: 0.003, battle: 0.0085, stepup: 0.02, kore: 0.0285 },
+  cold: { curtain: 0.0005, blackout: 0.004, battle: 0.002, stepup: 0.015, kore: 0.016 },
 };
 
 /** 抽選で当たりを見る順（上の表の合計を 1 から下へ積み上げる） */

@@ -24,24 +24,27 @@ export type Pseudo = 1 | 2 | 3;
 /** 抽選表（重みは足して 1。左から弱い順） */
 type Table<T> = readonly (readonly [T, number])[];
 
-/** 予告フラッシュ（格ごと） */
+/**
+ * 予告フラッシュ（格ごと）。演出が出るのがふつうに見えないよう、外れ寄りの回（格 0・1）はほとんど出さない。
+ * 予告が出るのは全スピンの約 25%（赤の信頼度は約 7 割）
+ */
 export const FLASH_TABLE: Readonly<Record<Grade, Table<FlashColor | null>>> = {
   0: [
-    [null, 0.8],
-    ['blue', 0.17],
-    ['yellow', 0.03],
+    [null, 0.9],
+    ['blue', 0.08],
+    ['yellow', 0.02],
   ],
   1: [
-    [null, 0.4],
-    ['blue', 0.3],
-    ['yellow', 0.22],
-    ['red', 0.08],
+    [null, 0.7],
+    ['blue', 0.12],
+    ['yellow', 0.12],
+    ['red', 0.06],
   ],
   2: [
-    [null, 0.1],
-    ['blue', 0.15],
-    ['yellow', 0.3],
-    ['red', 0.4],
+    [null, 0.25],
+    ['blue', 0.1],
+    ['yellow', 0.25],
+    ['red', 0.35],
     ['rainbow', 0.05],
   ],
   3: [
@@ -52,21 +55,21 @@ export const FLASH_TABLE: Readonly<Record<Grade, Table<FlashColor | null>>> = {
   ],
 };
 
-/** 擬似連（格ごと） */
+/** 擬似連（格ごと）。全スピンの約 12% */
 export const PSEUDO_TABLE: Readonly<Record<Grade, Table<Pseudo>>> = {
   0: [
-    [1, 0.97],
-    [2, 0.03],
+    [1, 0.99],
+    [2, 0.01],
   ],
   1: [
-    [1, 0.7],
-    [2, 0.25],
-    [3, 0.05],
+    [1, 0.9],
+    [2, 0.08],
+    [3, 0.02],
   ],
   2: [
-    [1, 0.25],
-    [2, 0.45],
-    [3, 0.3],
+    [1, 0.4],
+    [2, 0.35],
+    [3, 0.25],
   ],
   3: [
     [1, 0.1],
@@ -75,26 +78,26 @@ export const PSEUDO_TABLE: Readonly<Record<Grade, Table<Pseudo>>> = {
   ],
 };
 
-/** ターゲットナビ（そのマスのレアリティごと） */
+/** ターゲットナビ（そのマスのレアリティごと）。どこかのマスに出るのは全スピンの約 34% */
 export const NAVI_TABLE: Readonly<Record<Rarity, Table<Navi | null>>> = {
   // BAD のマスには「激アツ！」を出さない（「注目！」のガセはまれにある）
   bad: [
-    [null, 0.98],
-    ['focus', 0.02],
+    [null, 0.99],
+    ['focus', 0.01],
   ],
   normal: [
-    [null, 0.97],
-    ['focus', 0.03],
+    [null, 0.99],
+    ['focus', 0.01],
   ],
   gold: [
-    [null, 0.77],
-    ['focus', 0.2],
-    ['hot', 0.03],
+    [null, 0.91],
+    ['focus', 0.08],
+    ['hot', 0.01],
   ],
   rainbow: [
-    [null, 0.35],
-    ['focus', 0.25],
-    ['hot', 0.4],
+    [null, 0.55],
+    ['focus', 0.15],
+    ['hot', 0.3],
   ],
 };
 
