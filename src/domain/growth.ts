@@ -35,8 +35,8 @@ export interface RarityOdds {
   readonly bad: number;
 }
 
-/** ふだんのレアリティの確率（チャンスゾーンの確率は chance.ts）。BAD は 1 マス 6%（10 回に約 3 回、どこか 1 マスに出る） */
-export const RARITY_ODDS: RarityOdds = { rainbow: 0.08, gold: 0.22, bad: 0.06 };
+/** ふだんのレアリティの確率（チャンスゾーンの確率は chance.ts）。BAD は 1 マス 10%（スピンの約 37% で、どこかのマスに出る。1 人生で約 7 マス） */
+export const RARITY_ODDS: RarityOdds = { rainbow: 0.08, gold: 0.22, bad: 0.1 };
 
 export const STRONG_MULTIPLIER = 1.5;
 export const WEAK_MULTIPLIER = 0.7;
@@ -60,7 +60,7 @@ export function applyAffinity(base: number, id: StatId, strong: StatId, weak: St
 /**
  * 6 マスの成長を抽選する。
  * 乱数は STAT_IDS の順に「レアリティ → 値」の順で使う（テストで結果を固定できるように順番を固定）。
- * multiplier：伸びの倍率（覚醒ゾーンは ×1.5。得意・苦手の補正のあとにかけて端数は切り捨て。BAD にはかけない）
+ * multiplier：伸びの倍率（覚醒ゾーンは ×1.2。得意・苦手の補正のあとにかけて端数は切り捨て。BAD にはかけない）
  */
 export function rollGains(
   state: Pick<GameState, 'strong' | 'weak'>,

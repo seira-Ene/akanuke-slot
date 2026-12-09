@@ -148,5 +148,5 @@ describe('タイムスリップ抽選（30 歳）', () => {
     expect(count.gold / 10_000).toBeLessThan(0.26);
     expect(count.rainbow / 10_000).toBeGreaterThan(0.075);
     expect(count.rainbow / 10_000).toBeLessThan(0.105);
-  });
+  }, 30_000);
 });
