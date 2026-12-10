@@ -80,6 +80,7 @@
 - BAD（マイナス）のマスを増やした：1 マス 6% → 10%・チャンスゾーン 3% → 5%（`RARITY_ODDS`・`CHANCE_ODDS`）。BAD が出るスピンは約 24% → 約 37%、1 人生で約 4 マス → 約 7 マス。30 歳の総合値が下がるぶん、★のしきい値（`RESULT_TIERS`。★の割合は前と同じ山なり）と同世代モデル（伸び 89.1 → 83.5・ばらつき 17 → 18）を合わせ直した。30 歳の順位は中央値 約 6.4 万位・上位 10% 約 1,300 位・1 位 約 0.25%。
 - マスの色は値で決める：+0〜9 青・+10〜19 赤（どちらも NORMAL）・+20〜29 ゴールド・+30 以上 虹・マイナスは BAD（`growth.ts` の `rarityOfDelta`・`toneOf`。表示は `StatPanel`・`DevelopView` の `data-tone`）。抽選したレアリティは値の範囲を決めるだけで、マスのレアリティは得意 ×1.5・苦手 ×0.7・覚醒 ×1.2 をかけた最後の値で決め直す（得意のゴールドは必ず虹、苦手の虹はゴールド）。なので虹の予告・先告知・「虹 2 マス」のカットイン・ミッション・確変突入（虹 3 マス）と色が必ず一致する。虹が増えすぎないよう、ふだんの確率を 虹 8% → 5%・ゴールド 22% → 25% にした（確変に入る人生 約 42%）。得意のステータスは崩れにくく、BAD で下がる量は半分（切り上げ。−3〜−8）。★のしきい値と同世代モデル（伸び 80.5・ばらつき 18.5）を合わせ直した（★5 が最頻の山なり・中央値 約 6 万位・1 位 約 0.3%）。
 - バグる演出「システムバグ」（buildup の kind `glitch`。`BuildupOverlay`・index.css の `.glitch-*`・音 `glitch`）：画面がガクガク揺れて色がずれ、ノイズの横線と「ERROR」「システムに異常発生…」がちらつく（1.25 秒）→ 電源が落ちて真っ暗 →「REBOOT…」と読み込みのバー → 閃光とロゴ（合わせて 2.2 秒 `BUILDUP_DURATION.glitch`。明けてからリールが止まる）。大当たり（3%）・確変突入（8%）だけで、出たら当たり確定（ガセなし。全スピンの約 0.6%・10 人生に 1 回くらい。`buildup.test.ts` の 10 万回の抽選で保証）。抽選の順 `KIND_ORDER` の最後に置いたので、ほかの溜めの当たりの範囲は変わらない。PREMIUM の溜め（暗転・フリーズ・カーテン）はそのまま。視差効果を減らす設定では揺れ・ノイズ・閃光を出さない。タップ・「演出スキップ ▶▶」で飛ばせる。
+- メンテナンス（演出ギャラリー）：画面下の「データ：」を 2 秒以内に 5 回タップ（隠しコマンド。見た目はただの文字）→ 管理者コードの入力画面（`AdminCodeDialog`）→ 正しければ「🔧 メンテナンス｜演出ギャラリー」（`App` がゲームと切り替える。`DemoScreen`）。コードはソースにもドキュメントにも書かず、SHA-256 のハッシュ（`src/domain/admin.ts` の `ADMIN_CODE_HASH`。照合は外部パッケージなしの `sha256Hex`）だけを置く。ブラウザで動くので本当の鍵ではないが、メンテナンスの中は保存データ・DB に触れないので害はない。テストは別のコードのハッシュを `adminCodeHash` で渡す。ギャラリーは演出 25 種（`src/demo/scenarios.ts` の `DEMO_SCENARIOS`：予告・擬似連・先告知・後告知・カットイン・溜め 8 種・確変突入と継続・PREMIUM・フリーズ・シャッター・ミッション・覚醒ゾーン・BAD・タイムスリップ金／虹・30 歳のゴール・モンスター娘）。選ぶと、見せるスピンの直前の状態をメモリの保存先（`createMemoryStorage`）に用意し、結果と演出の乱数を決まった並びにした本物の `GameScreen` を開く（「回す」で流れる。並びを使い切ったらふつうの乱数）。下の帯の「↺ もう一度」「◀ 一覧へ」。それぞれの並びで本当にその演出が出ることは `scenarios.test.ts` で確かめる（乱数の順番を変えたらシナリオも直す）。DB の変更はなし。
 
 マイグレーションは `20261226000000_peer_million.sql` まで Supabase で実行済み（第 8 週のステップ 1〜6 はすべて公開済み）。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
@@ -145,7 +146,8 @@ src/
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
   components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・BuildupOverlay（溜め）・AwakeningOverlay（画面が割れる突入・ゾーンのふちと帯）・TimeSlipOverlay（TIME SLIP のカットイン）・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に。演出では `bustClassName` の枠で全身の立ち絵を肩から上だけに切り抜く（見せる割合は art.ts の `bustShowOf`）。年齢の帯の横・リザルト・アルバムは全身）
-  GameScreen.tsx  画面全体。状態を持つのはここだけ。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
+  App.tsx         ゲームの画面とメンテナンス（演出ギャラリー）の切り替え。DemoScreen.tsx は演出ギャラリー（一覧と、選んだ演出の画面）。demo/scenarios.ts は演出ごとの開始状態と乱数の並び
+  GameScreen.tsx  画面全体。ゲームの状態を持つのはここだけ（App・DemoScreen は開いている画面だけを持つ）。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
   migrations/  スキーマ変更 SQL（追記のみ。適用済みのファイルは書き換えない）
