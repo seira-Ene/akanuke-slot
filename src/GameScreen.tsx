@@ -20,6 +20,8 @@ import { LifeDetail } from './components/LifeDetail';
 import { MonsterIntroOverlay } from './components/MonsterIntro';
 import { countAdminTap } from './domain/admin';
 import { InquiryCenter } from './InquiryCenter';
+import { InstallCenter } from './InstallCenter';
+import { noopInstaller, type Installer } from './install/installer';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
@@ -153,6 +155,8 @@ interface Props {
    * 省略時は隠しコマンドなし（演出ギャラリーの中の画面など）
    */
   onSecretCommand?: () => void;
+  /** 「📲 アプリとして保存」（ホーム画面・デスクトップに追加）。省略時はボタンを出さない */
+  installer?: Installer;
 }
 
 /** 成長アルバムの画面（closed：ゲームの画面） */
@@ -533,6 +537,7 @@ export function GameScreen({
   sharer = noopSharer,
   art = NO_ART,
   onSecretCommand,
+  installer = noopInstaller,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
   /** 隠しコマンド（「データ：」のタップの時刻） */
@@ -1521,11 +1526,15 @@ export function GameScreen({
             type="button"
             onClick={() => void openAlbum()}
             disabled={busy}
-            className="rounded-full bg-night-800 px-3 py-1.5 text-xs font-extrabold text-amber-200 shadow-[0_2px_8px_rgba(0,0,0,0.3)] ring-1 ring-amber-300/40 disabled:opacity-50"
+            aria-label="📖 アルバム"
+            title="アルバム"
+            className="shrink-0 rounded-full bg-night-800 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap text-amber-200 shadow-[0_2px_8px_rgba(0,0,0,0.3)] ring-1 ring-amber-300/40 disabled:opacity-50"
           >
-            📖 アルバム
+            {/* PC の狭い右の列（lg〜xl）ではボタンの並びが 1 行に入るよう「📖」だけ */}
+            📖<span className="lg:max-xl:hidden"> アルバム</span>
           </button>
           <InquiryCenter repo={active.inquiries} storage={settingsStorage} />
+          <InstallCenter installer={installer} />
           {toggle}
         </>
       }
@@ -1826,7 +1835,7 @@ function Shell({
           className={`mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-3 pb-8 short:gap-2.5 short:pt-2 md:my-3 md:min-h-0 md:gap-3 md:max-w-[30rem] md:px-7 md:pt-7 md:pb-8 lg:my-3 lg:grid lg:h-[calc(100dvh-1.5rem)] lg:max-w-[78rem] lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-6 lg:gap-y-3 xl:gap-x-8 lg:overflow-hidden lg:px-8 lg:pt-6 xl:px-10 lg:pb-5 lg-short:gap-y-2 lg-short:pt-5 lg-short:pb-4 cabinet ${shake ? 'animate-shake motion-reduce:animate-none' : ''}`}
         >
           {/* PC（lg 以上）は 1 画面に収める横広の筐体：上の段にタイトル（左）とボタン（右）、下の段は 2 列（columns）か全幅 */}
-          <div className="flex justify-end gap-2 lg:col-start-2 lg:row-start-1 lg:items-center">{toggle}</div>
+          <div className="flex flex-wrap justify-end gap-2 lg:col-start-2 lg:row-start-1 lg:items-center">{toggle}</div>
           <header className="-mt-2 text-center lg:col-start-1 lg:row-start-1 lg:mt-0 lg:flex lg:items-center lg:gap-4 lg:text-left">
             <p className="text-xs font-extrabold tracking-wider text-pink-300 short:text-[10px] lg:order-2">
               0歳から30歳まで、垢抜け人生シミュレーション

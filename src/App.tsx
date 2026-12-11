@@ -11,6 +11,7 @@ import { MAINTENANCE_OFF, type MaintenanceSettings } from './domain/maintenance'
 import type { AnimationMode } from './effects/timeline';
 import { GameScreen } from './GameScreen';
 import type { Sharer } from './share/sharer';
+import type { Installer } from './install/installer';
 
 interface Props {
   backend: Backend;
@@ -20,6 +21,8 @@ interface Props {
   animation?: AnimationMode;
   sharer?: Sharer;
   art?: ArtLibrary;
+  /** 「📲 アプリとして保存」（ブラウザ版は main.tsx で作る） */
+  installer?: Installer;
 }
 
 /** メンテナンスの設定を読む。読めなかったときは遊べるようにする（くわしくはコンソールだけ） */
@@ -40,7 +43,7 @@ type Mode = 'checking' | 'game' | 'maintenance' | 'admin';
  * メンテナンスは起動したときと、画面に戻ってきたときに確かめる（管理者としてログイン中はメンテナンス中でもゲームを出す）。
  * 管理者の通行証は、このコンポーネントのメモリだけに持つ（端末には保存しない）
  */
-export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art }: Props) {
+export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art, installer }: Props) {
   const [mode, setMode] = useState<Mode>('checking');
   const [settings, setSettings] = useState<MaintenanceSettings>(MAINTENANCE_OFF);
   const [token, setToken] = useState<string | null>(null);
@@ -165,7 +168,7 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
   }
   return (
     <>
-      <GameScreen backend={backend} fallback={fallback} {...shared} onSecretCommand={openLogin} />
+      <GameScreen backend={backend} fallback={fallback} {...shared} {...(installer ? { installer } : {})} onSecretCommand={openLogin} />
       {dialog}
     </>
   );

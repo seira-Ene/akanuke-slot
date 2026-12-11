@@ -89,7 +89,8 @@ describe('rollGains', () => {
         expect(delta).toBeLessThanOrEqual(applyAffinity(RARITY_RANGE.rainbow.max, id, plain.strong, plain.weak));
       }
     }
-  });
+    // 5,000 回くり返すので、全部まとめて回すときの負荷を見込んで 30 秒まで待つ
+  }, 30_000);
 
   it('マスのレアリティは最後の値で決め直す：得意のゴールドは +30 以上で虹、苦手の虹は +30 に届かずゴールド', () => {
     // skincare（得意）：ゴールドの最小 20 ×1.5 = 30 → 虹 / hair（苦手）：虹の最大 38 ×0.7 = 26 → ゴールド

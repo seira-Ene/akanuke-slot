@@ -10,6 +10,7 @@ import type { SettingsRepository } from './data/settingsRepository';
 import type { Inquiry } from './domain/inquiry';
 import { DEFAULT_MAINTENANCE_MESSAGE, type MaintenanceSettings } from './domain/maintenance';
 import { INQUIRY_SEEN_KEY } from './InquiryCenter';
+import type { Installer } from './install/installer';
 import { memoryStorage } from './test/helpers';
 
 /** テスト用の管理者パスワード（本番のパスワードはサーバーにハッシュだけがあり、ソースには置かない） */
@@ -107,6 +108,7 @@ function setup(
     settingsStorage?: ReturnType<typeof memoryStorage>;
     animation?: 'instant' | 'full';
     local?: boolean;
+    installer?: Installer;
   } = {},
 ) {
   const server = opts.server ?? fakeServer();
@@ -118,7 +120,13 @@ function setup(
   const user = userEvent.setup();
   const settingsStorage = opts.settingsStorage ?? memoryStorage();
   const utils = render(
-    <App backend={backend} fallback={createLocalBackend(memoryStorage())} animation={opts.animation ?? 'instant'} settingsStorage={settingsStorage} />,
+    <App
+      backend={backend}
+      fallback={createLocalBackend(memoryStorage())}
+      animation={opts.animation ?? 'instant'}
+      settingsStorage={settingsStorage}
+      {...(opts.installer ? { installer: opts.installer } : {})}
+    />,
   );
   return { user, storage, server, settingsStorage, unmount: utils.unmount };
 }
@@ -380,6 +388,34 @@ describe('お問い合わせ（利用者が送る → 管理者が返信 → 利
     await user.click(inquiryButton());
     expect(screen.getByRole('alert')).toHaveTextContent('データベースにつながっていないため');
     expect(screen.queryByRole('button', { name: '送信する' })).not.toBeInTheDocument();
+  });
+});
+
+describe('📲 アプリとして保存（ホーム画面・デスクトップに追加）', { timeout: 30_000 }, () => {
+  it('上のボタンの並びに「📲」があり、iPhone では押すと追加の手順が出る', async () => {
+    // 本物と同じく、状態が変わらない間は同じオブジェクトを返す
+    const state = { standalone: false, installed: false, canPrompt: false, platform: 'ios' } as const;
+    const installer: Installer = {
+      state: () => state,
+      prompt: () => Promise.resolve('unavailable'),
+      subscribe: () => () => {},
+    };
+    const { user } = setup({ installer });
+    await screen.findByRole('button', { name: '回す' });
+    await user.click(screen.getByRole('button', { name: 'アプリとして保存（ホーム画面・デスクトップに追加）' }));
+    expect(screen.getByRole('dialog', { name: '📲 ホーム画面に追加する' })).toHaveTextContent('「ホーム画面に追加」');
+  });
+
+  it('アプリとして開いているときは「📲」を出さない', async () => {
+    const state = { standalone: true, installed: false, canPrompt: true, platform: 'android' } as const;
+    const installer: Installer = {
+      state: () => state,
+      prompt: () => Promise.resolve('unavailable'),
+      subscribe: () => () => {},
+    };
+    setup({ installer });
+    await screen.findByRole('button', { name: '回す' });
+    expect(screen.queryByRole('button', { name: /アプリとして保存/ })).not.toBeInTheDocument();
   });
 });
 

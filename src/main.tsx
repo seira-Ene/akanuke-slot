@@ -5,6 +5,7 @@ import { createWebAudioPlayer } from './audio/soundPlayer';
 import { App } from './App';
 import { createBackendFromEnv, createLocalBackend } from './data/backend';
 import { createBrowserSharer } from './share/sharer';
+import { createBrowserInstaller, registerServiceWorker } from './install/installer';
 import './index.css';
 
 const root = document.getElementById('root');
@@ -15,6 +16,9 @@ const fallback = createLocalBackend(window.localStorage);
 const sound = createWebAudioPlayer();
 // 「視差効果を減らす」設定の利用者には、待ちやシェイクのない演出にする
 const animation = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'full';
+// 「📲 アプリとして保存」：ブラウザのインストールの案内（beforeinstallprompt）を早めに受け取っておく
+const installer = createBrowserInstaller(window);
+if (import.meta.env.PROD) registerServiceWorker(window);
 
 createRoot(root).render(
   <StrictMode>
@@ -26,6 +30,7 @@ createRoot(root).render(
       animation={animation}
       sharer={createBrowserSharer()}
       art={artLibrary}
+      installer={installer}
     />
   </StrictMode>,
 );
