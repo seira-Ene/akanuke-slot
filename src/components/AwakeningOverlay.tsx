@@ -49,7 +49,7 @@ function logoLines(title: string): string[] {
  * ⚡ 覚醒ゾーンの突入：「ガシャン！バリン！！」と画面にヒビが走り、ガラスの破片が飛び散って割れる → 割れた奥から光があふれ、
  * 「⚡ 覚醒ゾーン突入!! ⚡」のロゴがドカンと出る。タップで飛ばせる（演出スキップ）
  */
-export function AwakeningIntro({ phase, onSkip }: { phase: AwakeningPhase; onSkip: () => void }) {
+export function AwakeningIntro({ phase, onSkip, logoUrl = null }: { phase: AwakeningPhase; onSkip: () => void; logoUrl?: string | null }) {
   return (
     <button
       type="button"
@@ -87,14 +87,23 @@ export function AwakeningIntro({ phase, onSkip }: { phase: AwakeningPhase; onSki
           <span aria-hidden="true" className="awaken-burst absolute size-[160vmax] animate-awaken-light rounded-full motion-reduce:hidden" />
           <span className="relative flex animate-awaken-logo flex-col items-center px-6 py-8 text-center motion-reduce:animate-none">
             <span aria-hidden="true" className="awaken-halo absolute -inset-x-6 inset-y-0 rounded-full" />
-            {/* 「⚡ 覚醒ゾーン」「突入!! ⚡」の 2 行（スマホの幅でも途中で折り返さない） */}
-            <span className="relative flex flex-col text-[44px] leading-tight font-extrabold text-white italic [text-shadow:0_0_4px_#22d3ee,0_0_14px_#6366f1,0_2px_0_#1e1b4b] short:text-[38px]">
-              {logoLines(AWAKENING_LOGO.title).map((line) => (
-                <span key={line} className="whitespace-nowrap">
-                  {line}
-                </span>
-              ))}
-            </span>
+            {logoUrl !== null ? (
+              <img
+                src={logoUrl}
+                alt={AWAKENING_LOGO.title}
+                data-testid="awakening-logo"
+                className="relative block h-auto w-[86vw] max-w-[26rem] drop-shadow-[0_0_18px_rgba(34,211,238,0.8)]"
+              />
+            ) : (
+              /* 「⚡ 覚醒ゾーン」「突入!! ⚡」の 2 行（スマホの幅でも途中で折り返さない） */
+              <span className="relative flex flex-col text-[44px] leading-tight font-extrabold text-white italic [text-shadow:0_0_4px_#22d3ee,0_0_14px_#6366f1,0_2px_0_#1e1b4b] short:text-[38px]">
+                {logoLines(AWAKENING_LOGO.title).map((line) => (
+                  <span key={line} className="whitespace-nowrap">
+                    {line}
+                  </span>
+                ))}
+              </span>
+            )}
             <span className="relative mt-2 rounded-full bg-black/60 px-5 py-1 text-lg font-extrabold tracking-[0.35em] text-cyan-200 ring-2 ring-cyan-300/80">
               {AWAKENING_LOGO.sub}
             </span>

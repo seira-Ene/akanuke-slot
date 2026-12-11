@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   ART_KEYS,
+  bustArt,
   bustShowOf,
+  isBustArt,
+  LOGO_KEYS,
+  logoUrlOf,
+  specialBustArt,
   catalogFromFiles,
   catalogOf,
   charaArt,
@@ -69,6 +74,23 @@ describe('カットインとリザルトの画像（なければ次の候補 →
     expect(cutInArt(NONE, 'premium', ADULT)).toEqual(expect.objectContaining({ key: null, emoji: '👩' }));
   });
 
+  it('17 歳までの大当たりは、その年代の胸から上の絵、PREMIUM は特別な絵（なければ年代の絵 → 立ち絵）', () => {
+    const busts: ArtCatalog = {
+      'cutin-jackpot': 'j',
+      'bust-1-child': 'b1',
+      'bust-3-high': 'b3',
+      'bust-6-special': 'b6',
+      'chara-3-junior': 'junior',
+    };
+    expect(cutInArt(busts, 'jackpot', turnOfAge(2)).key).toBe('bust-1-child');
+    expect(cutInArt(busts, 'jackpot', turnOfAge(16)).key).toBe('bust-3-high');
+    expect(cutInArt(busts, 'premium', turnOfAge(16)).key).toBe('bust-6-special');
+    // 胸から上の絵がない年代は立ち絵
+    expect(cutInArt(busts, 'jackpot', turnOfAge(12)).key).toBe('chara-3-junior');
+    // 18 歳からはカードのまま
+    expect(cutInArt(busts, 'jackpot', ADULT).key).toBe('cutin-jackpot');
+  });
+
   it('17 歳までの大当たり・PREMIUM は、カード（大人の姿）ではなく、その年代の立ち絵（年齢に合わせる）', () => {
     const cards: ArtCatalog = { 'cutin-jackpot': 'j', 'cutin-premium': 'p', 'chara-2-elementary': 'kid', 'chara-4-high': 'high' };
     expect(cutInArt(cards, 'jackpot', turnOfAge(8))).toEqual(expect.objectContaining({ key: 'chara-2-elementary', url: 'kid' }));
@@ -110,6 +132,40 @@ describe('カットインとリザルトの画像（なければ次の候補 →
   });
 });
 
+describe('演出の胸から上の絵（bustArt・specialBustArt）', () => {
+  const all: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/img/${k}.webp`]));
+
+  it.each([
+    [0, 'bust-1-child'],
+    [8, 'bust-1-child'],
+    [12, 'bust-2-junior'],
+    [16, 'bust-3-high'],
+    [20, 'bust-4-college'],
+    [28, 'bust-5-adult'],
+  ] as const)('%i 歳は %s（乳幼児と小学生は同じ 1 枚目）', (age, key) => {
+    const art = bustArt(all, turnOfAge(age));
+    expect(art.key).toBe(key);
+    expect(isBustArt(art)).toBe(true);
+    // 胸から上の絵は切り抜かない
+    expect(bustShowOf(art)).toBeNull();
+  });
+
+  it('special なら特別な絵を先に探す。胸から上の絵がなければ全身の立ち絵（切り抜く）→ 絵文字', () => {
+    expect(bustArt(all, turnOfAge(20), undefined, true).key).toBe('bust-6-special');
+    const charaOnly: ArtCatalog = { 'chara-5-college': 'c5' };
+    const fallback = bustArt(charaOnly, turnOfAge(20), undefined, true);
+    expect(fallback.key).toBe('chara-5-college');
+    expect(isBustArt(fallback)).toBe(false);
+    expect(bustShowOf(fallback)).toBe(0.3);
+    expect(bustArt(NONE, turnOfAge(20))).toEqual(expect.objectContaining({ key: null, emoji: '🎓' }));
+  });
+
+  it('PREMIUM・確変の全画面に添える特別な絵は、あるときだけ（なければ null で絵を出さない）', () => {
+    expect(specialBustArt(all, 0)).toEqual(expect.objectContaining({ key: 'bust-6-special', url: '/img/bust-6-special.webp' }));
+    expect(specialBustArt(NONE, 0)).toBeNull();
+  });
+});
+
 describe('演出で肩から上だけ見せる割合（bustShowOf）', () => {
   const all: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/img/${k}.webp`]));
 
@@ -140,6 +196,13 @@ describe('ヒロインごとのカタログとロゴ', () => {
     expect(catalogOf(library, 'pink')).toEqual({ 'chara-1-baby': '/pink/baby.webp' });
     expect(catalogOf(library, 'green')).toEqual({});
     expect(catalogOf(NO_ART, 'monster')).toEqual({});
+  });
+
+  it('ロゴは 8 種類（大当たり・PREMIUM・ゴール・確変突入・継続・覚醒ゾーン・タイムスリップ・ミッション達成）。名前で探せる', () => {
+    expect(LOGO_KEYS).toHaveLength(8);
+    const library = { heroines: {}, logos: { 'logo-kakuhen': '/k.webp' } };
+    expect(logoUrlOf(library, 'logo-kakuhen')).toBe('/k.webp');
+    expect(logoUrlOf(library, 'logo-mission')).toBeNull();
   });
 
   it('ロゴはあれば URL、なければ null（画面は今までの文字）', () => {

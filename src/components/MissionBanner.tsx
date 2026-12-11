@@ -9,10 +9,12 @@ interface Props {
   issued: string | null;
   /** タップで残りの演出を飛ばす */
   onSkip: () => void;
+  /** 達成のロゴ（MISSION CLEAR!!）。なければ文字 */
+  logoUrl?: string | null;
 }
 
 /** ミッションの帯：発生／達成／失敗（判定と新しい発生が同じ回なら、判定を先に並べる） */
-export function MissionBanner({ result, bonus, issued, onSkip }: Props) {
+export function MissionBanner({ result, bonus, issued, onSkip, logoUrl = null }: Props) {
   const tone =
     result === 'success'
       ? 'from-amber-400 via-pink-500 to-amber-400'
@@ -30,7 +32,16 @@ export function MissionBanner({ result, bonus, issued, onSkip }: Props) {
     >
       {result === 'success' && (
         <span className="block">
-          <span className="block text-[28px] leading-tight">🎉 ミッション達成!!</span>
+          {logoUrl !== null ? (
+            <img
+              src={logoUrl}
+              alt="🎉 ミッション達成!!"
+              data-testid="mission-logo"
+              className="mx-auto -my-2 block h-auto w-[88vw] max-w-[26rem] drop-shadow-[0_0_12px_rgba(255,255,255,0.8)]"
+            />
+          ) : (
+            <span className="block text-[28px] leading-tight">🎉 ミッション達成!!</span>
+          )}
           <span className="block text-base">全ステータス +{bonus}</span>
         </span>
       )}

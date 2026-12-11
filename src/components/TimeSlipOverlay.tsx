@@ -5,7 +5,7 @@ import type { TimeSlip } from '../domain/types';
  * タイムスリップのカットイン：時空の渦が逆回りして、「⏳ TIME SLIP!! 6年前の24歳へ!!」（虹は「🌈 MIRACLE TIME SLIP!!」）。
  * 後ろでは年齢が戻っている（ステータスはそのまま）。タップで閉じる
  */
-export function TimeSlipOverlay({ slip, onSkip }: { slip: TimeSlip; onSkip: () => void }) {
+export function TimeSlipOverlay({ slip, onSkip, logoUrl = null }: { slip: TimeSlip; onSkip: () => void; logoUrl?: string | null }) {
   const r = TIME_SLIP_REVEAL[slip];
   const rainbow = slip === 'rainbow';
   return (
@@ -25,7 +25,19 @@ export function TimeSlipOverlay({ slip, onSkip }: { slip: TimeSlip; onSkip: () =
       />
       <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
       <span className="relative flex animate-slip-text flex-col items-center px-4 text-center motion-reduce:animate-none">
+        {logoUrl !== null && (
+          <>
+            {rainbow && <span className="step-text-rainbow text-xl font-extrabold tracking-[0.3em] italic">MIRACLE</span>}
+            <img
+              src={logoUrl}
+              alt={r.title}
+              data-testid="time-slip-logo"
+              className="block h-auto w-[86vw] max-w-[26rem] drop-shadow-[0_0_18px_rgba(255,255,255,0.7)]"
+            />
+          </>
+        )}
         <span
+          hidden={logoUrl !== null}
           className={`text-[40px] leading-tight font-extrabold italic short:text-[32px] ${
             rainbow
               ? 'step-text-rainbow'

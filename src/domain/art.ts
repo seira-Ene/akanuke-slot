@@ -27,8 +27,22 @@ export const CHARA_KEYS = [
   'chara-6-adult',
 ] as const;
 
-/** 画像のファイル名（拡張子なし）。必須 8 枚・任意 2 枚（cutin-premium・cutin-goal はなければ cutin-jackpot） */
-export const ART_KEYS = [...CHARA_KEYS, 'cutin-jackpot', 'result-best', 'cutin-premium', 'cutin-goal'] as const;
+/**
+ * 演出用の胸から上の絵（正方形・背景あり）。年代ごとの 5 枚（乳幼児と小学生は 1 枚目）と、PREMIUM・確変の特別な 1 枚。
+ * なければ全身の立ち絵を肩から上に切り抜いて出す
+ */
+export const BUST_KEYS = [
+  'bust-1-child',
+  'bust-2-junior',
+  'bust-3-high',
+  'bust-4-college',
+  'bust-5-adult',
+  'bust-6-special',
+] as const;
+export type BustKey = (typeof BUST_KEYS)[number];
+
+/** 画像のファイル名（拡張子なし）。必須 8 枚・任意（cutin-premium・cutin-goal はなければ cutin-jackpot、胸から上の絵はなければ立ち絵の切り抜き） */
+export const ART_KEYS = [...CHARA_KEYS, 'cutin-jackpot', 'result-best', 'cutin-premium', 'cutin-goal', ...BUST_KEYS] as const;
 export type ArtKey = (typeof ART_KEYS)[number];
 
 /** 使える画像の拡張子（同じ名前で両方あれば .webp を使う） */
@@ -37,8 +51,20 @@ export const ART_EXTENSIONS = ['webp', 'png'] as const;
 /** ヒロイン 1 人ぶんの、キー → 画像の URL（ある画像だけ） */
 export type ArtCatalog = Readonly<Partial<Record<ArtKey, string>>>;
 
-/** 演出のロゴ（全員共通。PREMIUM の全画面・大当たりのカットイン・30 歳ゴールのカットインの文字の代わり） */
-export const LOGO_KEYS = ['logo-jackpot', 'logo-premium', 'logo-goal'] as const;
+/**
+ * 演出のロゴ（全員共通。なければ今までの文字）。大当たりのカットイン・PREMIUM の全画面・30 歳ゴールのカットイン、
+ * 確変突入（とカーテンの SUPER KAKUHEN）・確変の継続・覚醒ゾーン突入・タイムスリップ・特別ミッション達成
+ */
+export const LOGO_KEYS = [
+  'logo-jackpot',
+  'logo-premium',
+  'logo-goal',
+  'logo-kakuhen',
+  'logo-continue',
+  'logo-awakening',
+  'logo-timeslip',
+  'logo-mission',
+] as const;
 export type LogoKey = (typeof LOGO_KEYS)[number];
 
 /** 置かれている画像のすべて（ヒロインごとのカタログと、ロゴ） */
@@ -59,6 +85,11 @@ export function logoOf(library: ArtLibrary, kind: CutInArtKind): string | null {
   return library.logos[`logo-${kind}`] ?? null;
 }
 
+/** ロゴの URL（名前で。なければ null） */
+export function logoUrlOf(library: ArtLibrary, key: LogoKey): string | null {
+  return library.logos[key] ?? null;
+}
+
 const CHARA_OF_LIFE: Readonly<Record<LifeStageName, (typeof CHARA_KEYS)[number]>> = {
   乳幼児: 'chara-1-baby',
   小学生: 'chara-2-elementary',
@@ -66,6 +97,16 @@ const CHARA_OF_LIFE: Readonly<Record<LifeStageName, (typeof CHARA_KEYS)[number]>
   高校生: 'chara-4-high',
   大学生: 'chara-5-college',
   社会人: 'chara-6-adult',
+};
+
+/** 年代 → 胸から上の絵（乳幼児と小学生は同じ 1 枚目） */
+const BUST_OF_LIFE: Readonly<Record<LifeStageName, BustKey>> = {
+  乳幼児: 'bust-1-child',
+  小学生: 'bust-1-child',
+  中学生: 'bust-2-junior',
+  高校生: 'bust-3-high',
+  大学生: 'bust-4-college',
+  社会人: 'bust-5-adult',
 };
 
 /** 年代の範囲（立ち絵の alt に使う）。年齢は 2 歳ずつ進むので、仕様の表（3-2）の書き方に合わせて表にする */
@@ -103,6 +144,11 @@ const BUST_SHOW: Readonly<Record<(typeof CHARA_KEYS)[number], number>> = {
 
 const isCharaKey = (key: ArtKey): key is (typeof CHARA_KEYS)[number] => CHARA_KEYS.some((k) => k === key);
 
+/** 胸から上の絵か（演出の枠にそのまま入れる。切り抜きはしない） */
+export function isBustArt(art: Art): boolean {
+  return art.url !== null && art.key !== null && BUST_KEYS.some((k) => k === art.key);
+}
+
 /** 全身の立ち絵なら、肩から上に切り抜くときに見せる割合（0〜1）。カットインのカードなど立ち絵でない絵・絵文字は null */
 export function bustShowOf(art: Art): number | null {
   if (art.url === null || art.key === null || !isCharaKey(art.key)) return null;
@@ -127,6 +173,24 @@ export function charaArt(catalog: ArtCatalog, turn: number, heroine: HeroineId =
   return pickArt(catalog, [CHARA_OF_LIFE[stage.name]], heroineEmojiOf(heroine, turn), `${AGE_RANGE[stage.name]}のわたし`);
 }
 
+/**
+ * 演出に出す胸から上の絵（その回数の年代の絵。special なら PREMIUM・確変の特別な絵を先に探す）。
+ * なければ全身の立ち絵（演出の枠で肩から上に切り抜く）→ 絵文字
+ */
+export function bustArt(catalog: ArtCatalog, turn: number, heroine: HeroineId = DEFAULT_HEROINE, special = false): Art {
+  const stage = lifeStageOf(ageOf(turn));
+  const era: ArtKey[] = [BUST_OF_LIFE[stage.name], CHARA_OF_LIFE[stage.name]];
+  const keys: ArtKey[] = special ? ['bust-6-special', ...era] : era;
+  return pickArt(catalog, keys, heroineEmojiOf(heroine, turn), `${AGE_RANGE[stage.name]}のわたし`);
+}
+
+/** PREMIUM・確変の全画面に添える特別な絵（なければ null：絵なしで今までどおり文字とロゴだけ） */
+export function specialBustArt(catalog: ArtCatalog, turn: number, heroine: HeroineId = DEFAULT_HEROINE): Art | null {
+  const url = catalog['bust-6-special'];
+  if (url === undefined) return null;
+  return { key: 'bust-6-special', url, emoji: heroineEmojiOf(heroine, turn), alt: 'とっておきのわたし' };
+}
+
 /** カットインのカード（大人の姿）を使い始める年齢。それより前の大当たり・PREMIUM は、その年代の立ち絵を大きく出す */
 export const CUTIN_CARD_AGE = 18;
 
@@ -138,7 +202,8 @@ export type CutInArtKind = 'jackpot' | 'premium' | 'goal';
  * turn はカットインを出すときの回数（スピンのあと）。17 歳までの大当たり・PREMIUM は、その年代の立ち絵（年齢に合わせる）
  */
 export function cutInArt(catalog: ArtCatalog, kind: CutInArtKind, turn: number, heroine: HeroineId = DEFAULT_HEROINE): Art {
-  if (kind !== 'goal' && ageOf(turn) < CUTIN_CARD_AGE) return charaArt(catalog, turn, heroine);
+  // 17 歳までは、その年代の胸から上の絵（PREMIUM は特別な絵）。なければ立ち絵の切り抜き
+  if (kind !== 'goal' && ageOf(turn) < CUTIN_CARD_AGE) return bustArt(catalog, turn, heroine, kind === 'premium');
   const keys: readonly ArtKey[] =
     kind === 'premium' ? ['cutin-premium', 'cutin-jackpot'] : kind === 'goal' ? ['cutin-goal', 'cutin-jackpot'] : ['cutin-jackpot'];
   const emoji = isMonster(heroine) ? MONSTER_CUTIN_EMOJI : '👩';

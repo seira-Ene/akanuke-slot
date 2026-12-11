@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bustShowOf, type Art } from '../domain/art';
+import { bustShowOf, isBustArt, type Art } from '../domain/art';
 
 interface Props {
   art: Art;
@@ -10,8 +10,8 @@ interface Props {
   /** 飾りとして重ねるだけなら true（読み上げない） */
   decorative?: boolean;
   /**
-   * 演出用：全身の立ち絵を肩から上だけ見せる枠のクラス（置き場所・幅と高さ・アニメーション・裾のぼかし）。
-   * 立ち絵のときだけこの枠で切り抜き、カットインのカードなど立ち絵でない絵は imageClassName のまま出す
+   * 演出用：肩から上を見せる枠のクラス（置き場所・幅と高さ・アニメーション・裾のぼかし）。
+   * 胸から上の絵はこの枠いっぱいに、全身の立ち絵はこの枠で切り抜き、カットインのカードなどは imageClassName のまま出す
    */
   bustClassName?: string;
 }
@@ -35,6 +35,14 @@ export function ArtImage({ art, imageClassName, emojiClassName, decorative = fal
         style={height === undefined ? undefined : { height }}
       />
     );
+    // 胸から上の絵は、演出の枠いっぱいに（上をそろえて）そのまま出す
+    if (bustClassName !== undefined && isBustArt(art)) {
+      return (
+        <span data-testid="art-bust" className={`flex justify-center overflow-hidden ${bustClassName}`}>
+          {img('h-full w-full object-cover object-top')}
+        </span>
+      );
+    }
     const show = bustShowOf(art);
     if (bustClassName !== undefined && show !== null) {
       // 枠の高さに「見せる割合」だけ入るよう絵を拡大し、上をそろえて下を切る

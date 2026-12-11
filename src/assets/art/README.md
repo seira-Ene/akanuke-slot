@@ -6,10 +6,12 @@
 ```
 src/assets/art/
   logo-jackpot.webp   logo-premium.webp   logo-goal.webp    ← ロゴ（全員共通）
+  logo-kakuhen.webp   logo-continue.webp  logo-awakening.webp  logo-timeslip.webp  logo-mission.webp
   green/   pink/   violet/   silver/   blonde/   brown/       ← ふつうのヒロイン 6 人
   monster/                                                  ← 隠しルートのモンスター娘（人生の 7%）
     chara-1-baby.webp … chara-6-adult.webp
     result-best.webp  cutin-jackpot.webp  cutin-premium.webp  cutin-goal.webp
+    bust-1-child.webp … bust-5-adult.webp  bust-6-special.webp   ← 演出用の胸から上の絵
 ```
 
 | フォルダ（ヒロイン ID） | ヒロイン |
@@ -44,9 +46,22 @@ src/assets/art/
 | `cutin-premium` | PREMIUM のカットイン（花とティアラ） | 横長 | あり | 18 歳からの確定ステージ（なければ `cutin-jackpot`） |
 | `cutin-goal` | 30 歳ゴールのカットイン（両手を上げる） | 横長 | あり | ゴールのカットイン（なければ `cutin-jackpot`） |
 
-カットインのカード 3 枚は大人の姿なので、**17 歳までの大当たり・PREMIUM のカットインは、その年代の立ち絵を大きく出します**（年齢に合わせる）。
+### 演出用の胸から上の絵（任意・ヒロインのフォルダに置く）
 
-演出（カットイン・発展ビュー・誘惑 VS 垢抜け・節目のデビュー帯）では、全身の立ち絵を**肩から上だけ**に切り抜いて出します（絵の上から 3〜4 割。小さい子ほど多め：`src/domain/art.ts` の `BUST_SHOW`）。年齢の帯の横・30 歳のリザルト・アルバムは全身のままです。顔と肩が絵の上から 3〜4 割に収まる構図にしてください。
+| ファイル名 | 内容 | 使う年代・場面 |
+|---|---|---|
+| `bust-1-child` | ランドセル・うさぎ | 乳幼児・小学生（0〜11 歳） |
+| `bust-2-junior` | セーラー服 | 中学生（12〜15 歳） |
+| `bust-3-high` | ブレザー | 高校生（16〜17 歳） |
+| `bust-4-college` | 私服 | 大学生（18〜21 歳） |
+| `bust-5-adult` | 大人 | 社会人（22〜30 歳） |
+| `bust-6-special` | ドレス・ティアラなど、いちばん華やかな絵 | PREMIUM・確変の全画面、17 歳までの PREMIUM のカットイン |
+
+正方形（今は 498 px）・背景あり。モンスター娘は 6 枚とも同じ衣装で表情だけ違う絵を、同じ順に置いています。
+
+カットインのカード 3 枚は大人の姿なので、**17 歳までの大当たり・PREMIUM のカットインは、その年代の胸から上の絵を出します**（年齢に合わせる。PREMIUM は `bust-6-special`）。18 歳からはカードのままです。
+
+演出（17 歳までのカットイン・発展ビュー・誘惑 VS 垢抜け・節目のデビュー帯）では、胸から上の絵を枠いっぱいに出します。胸から上の絵がない年代は、全身の立ち絵を**肩から上だけ**に切り抜いて出します（絵の上から 3〜4 割。小さい子ほど多め：`src/domain/art.ts` の `BUST_SHOW`）。年齢の帯の横・30 歳のリザルト・アルバムは全身のままです。
 
 ## ロゴ（直下に置く・全員共通）
 
@@ -55,8 +70,15 @@ src/assets/art/
 | `logo-jackpot` | 大当たりのカットイン（虹・S 到達・大成長）の見出し |
 | `logo-premium` | PREMIUM の全画面の「👑 PREMIUM」 |
 | `logo-goal` | 30 歳ゴールのカットインの見出し |
+| `logo-kakuhen` | 「🔥 確変突入!!」の全画面と、確変のカーテン・溜めが開いたときの「SUPER KAKUHEN」 |
+| `logo-continue` | 確変の「継続!!」 |
+| `logo-awakening` | 覚醒ゾーンの、画面が割れたあとのロゴ（下の AWAKENING ZONE の札は残す） |
+| `logo-timeslip` | タイムスリップのカーテンが金・虹で開いたとき・TIME SLIP の全画面（下に戻る年齢、虹は上に MIRACLE） |
+| `logo-mission` | 特別ミッション達成の帯 |
 
-背景は透過で、横長（約 2:1）。
+背景は透過で、横長（約 2:1〜3:1）。
+
+第 8 週の仕上げで、ロゴ 5 枚（確変・継続・覚醒ゾーン・タイムスリップ・ミッション達成）は 1 枚の透過のシートから、胸から上の絵は 1 人 1 枚のシート（3 列 × 2 段）から切り出しました（区切りの線を避けて内側を切り、不透明にしています）。
 
 ## 今の画像の作り方
 

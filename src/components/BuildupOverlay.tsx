@@ -53,9 +53,13 @@ function Reveal({
   }
   return (
     <span data-testid="buildup-reveal" className={`${className} text-center`}>
-      <span className="block text-[34px] leading-tight font-extrabold text-white [text-shadow:0_3px_0_#c2410c,0_0_20px_rgba(251,146,60,0.95)]">
-        {r.title}
-      </span>
+      {logoUrl !== null ? (
+        <img src={logoUrl} alt={r.title} className="mx-auto block h-auto w-[80vw] max-w-96 drop-shadow-[0_0_22px_rgba(255,255,255,0.85)]" />
+      ) : (
+        <span className="block text-[34px] leading-tight font-extrabold text-white [text-shadow:0_3px_0_#c2410c,0_0_20px_rgba(251,146,60,0.95)]">
+          {r.title}
+        </span>
+      )}
       <span className="mt-2 inline-block rounded-full bg-white/90 px-4 py-1 text-sm font-extrabold text-orange-700 shadow">{r.sub}</span>
     </span>
   );

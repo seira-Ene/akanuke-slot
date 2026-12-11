@@ -1620,9 +1620,12 @@ describe('BGM', () => {
   });
 });
 
-/** 7 人とも 10 枚すべての画像がある（URL は仮。どのヒロインも同じ URL）。ロゴはなし */
+/** 7 人ともすべての画像（立ち絵・カード・胸から上の絵）がある（URL は仮。どのヒロインも同じ URL）。ロゴはなし */
 const ONE_HEROINE: ArtCatalog = Object.fromEntries(ART_KEYS.map((k) => [k, `/art/${k}.webp`]));
 const ALL_ART: ArtLibrary = { heroines: Object.fromEntries(HEROINE_IDS.map((h) => [h, ONE_HEROINE])), logos: {} };
+/** 胸から上の絵がない（第 8 週までの 10 枚だけ）。演出では立ち絵を肩から上に切り抜く */
+const CHARA_ONLY: ArtCatalog = Object.fromEntries(ART_KEYS.filter((k) => !k.startsWith('bust-')).map((k) => [k, `/art/${k}.webp`]));
+const CHARA_ONLY_ART: ArtLibrary = { heroines: Object.fromEntries(HEROINE_IDS.map((h) => [h, CHARA_ONLY])), logos: {} };
 /** ロゴもある */
 const WITH_LOGOS: ArtLibrary = { ...ALL_ART, logos: Object.fromEntries(LOGO_KEYS.map((k) => [k, `/art/${k}.webp`])) };
 
@@ -1652,13 +1655,14 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
     expect(within(chara()).getByRole('img', { name: '0〜5歳のわたし' })).toHaveTextContent('👶');
   });
 
-  it('カットインは、17 歳まではその年代の立ち絵、18 歳からは大当たりの画像（画像がなければ文字だけのカットイン）', async () => {
+  it('カットインは、17 歳まではその年代の胸から上の絵、18 歳からは大当たりの画像（画像がなければ文字だけのカットイン）', async () => {
     const withArt = await setup(fakeSupabase(), { art: ALL_ART });
     await withArt.user.click(spinButton());
-    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-1-baby');
+    // 乳幼児・小学生は 1 枚目（ランドセル）の胸から上の絵
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'bust-1-child');
     await spinTimes(withArt.user, 7);
     expect(screen.getByTestId('period')).toHaveTextContent('16歳');
-    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-4-high');
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'bust-3-high');
     // 演出の立ち絵は肩から上だけ。年齢の帯の横は全身のまま
     expect(within(screen.getByTestId('cut-in')).getByTestId('art-bust')).toContainElement(
       within(screen.getByTestId('cut-in')).getByTestId('art-image'),
@@ -1669,6 +1673,13 @@ describe('女の子のイラスト（画像あり／なし・壊れた画像。�
     expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'cutin-jackpot');
     expect(within(screen.getByTestId('cut-in')).queryByTestId('art-bust')).not.toBeInTheDocument();
     withArt.unmount();
+
+    // 胸から上の絵がなければ、その年代の立ち絵を肩から上に切り抜く（第 8 週までの画像のまま）
+    const charaOnly = await setup(fakeSupabase(), { art: CHARA_ONLY_ART });
+    await charaOnly.user.click(spinButton());
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-1-baby');
+    expect(within(screen.getByTestId('cut-in')).getByTestId('art-bust')).toBeInTheDocument();
+    charaOnly.unmount();
 
     const without = await setup();
     await without.user.click(spinButton());
@@ -1711,11 +1722,11 @@ describe('女の子のイラスト（full：発展ビューとデビュー帯）
   }
   const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-  it('激アツ発展のビューの煽りに、その年代の立ち絵（2 歳は赤ちゃん）が出る', async () => {
+  it('激アツ発展のビューの煽りに、その年代の胸から上の絵（2 歳は 1 枚目）が出る', async () => {
     await setupFull({ pseudo: 0.5 });
     await click(spinButton());
     advance(1860);
-    expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'chara-1-baby');
+    expect(within(screen.getByTestId('develop')).getByTestId('art-image')).toHaveAttribute('data-art', 'bust-1-child');
     expect(within(screen.getByTestId('develop')).getByTestId('art-bust')).toBeInTheDocument();
   });
 

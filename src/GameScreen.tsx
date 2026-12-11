@@ -9,7 +9,7 @@ import { AwakeningFrame, AwakeningIntro, AwakeningStrip, type AwakeningPhase } f
 import { BattleOverlay, type BattlePhase } from './components/BattleOverlay';
 import { BuildupBand, BuildupOverlay, ComebackOverlay, CurtainOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
-import { catalogOf, charaArt, cutInArt, logoOf, NO_ART, resultArt, type ArtLibrary } from './domain/art';
+import { bustArt, catalogOf, charaArt, cutInArt, logoOf, logoUrlOf, NO_ART, resultArt, specialBustArt, type ArtLibrary } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
@@ -40,6 +40,7 @@ import {
   COMEBACK_TEXT,
   heatInputOf,
   isLeadBuildup,
+  KAKUHEN_REVEAL,
   MONSTER_BUILDUP,
   STEP_LEVELS,
   type Buildup,
@@ -483,7 +484,10 @@ const NO_PUSH: PushRun = { level: 0, final: 0, revealed: true, done: true, resum
 
 /** 溜めに浮かび上がるロゴの画像（ロゴを出さない溜め・画像がないときは null） */
 function buildupLogoOf(art: ArtLibrary, b: Buildup): string | null {
-  return b.reveal !== null && 'logo' in b.reveal ? logoOf(art, b.reveal.logo) : null;
+  if (b.reveal === null) return null;
+  if ('logo' in b.reveal) return logoOf(art, b.reveal.logo);
+  // 確変突入の「🔥 SUPER KAKUHEN」は確変のロゴ
+  return b.reveal.title === KAKUHEN_REVEAL.title ? logoUrlOf(art, 'logo-kakuhen') : null;
 }
 
 /** 経過時間の計測用（クリックの処理の中だけで使う） */
@@ -1556,7 +1560,7 @@ export function GameScreen({
             <BattleOverlay
               buildup={show.buildup}
               phase={show.battlePhase}
-              art={charaArt(heroineArt, charaTurn, current.heroine)}
+              art={bustArt(heroineArt, charaTurn, current.heroine)}
               logoUrl={buildupLogoOf(art, show.buildup)}
               onSkip={skipShow}
             />
@@ -1570,7 +1574,9 @@ export function GameScreen({
               onPush={pushTap}
             />
           )}
-          {show && show.awakeningPhase !== 'none' && <AwakeningIntro phase={show.awakeningPhase} onSkip={skipShow} />}
+          {show && show.awakeningPhase !== 'none' && (
+            <AwakeningIntro phase={show.awakeningPhase} onSkip={skipShow} logoUrl={logoUrlOf(art, 'logo-awakening')} />
+          )}
           {show?.slipCurtain && show.slipGrade && (
             <CurtainOverlay
               plan={timeSlipCurtainOf(show.slipGrade)}
@@ -1578,11 +1584,13 @@ export function GameScreen({
               grade={show.slipCurtain.grade}
               text={TIME_SLIP_TEXT}
               reveal={TIME_SLIP_REVEAL[show.slipGrade]}
-              logoUrl={null}
+              logoUrl={show.slipGrade === 'red' ? null : logoUrlOf(art, 'logo-timeslip')}
               onSkip={skipShow}
             />
           )}
-          {show?.slipVisible && current.timeSlip && <TimeSlipOverlay slip={current.timeSlip} onSkip={skipShow} />}
+          {show?.slipVisible && current.timeSlip && (
+            <TimeSlipOverlay slip={current.timeSlip} onSkip={skipShow} logoUrl={logoUrlOf(art, 'logo-timeslip')} />
+          )}
           {show && show.comebackPhase !== 'none' && <ComebackOverlay phase={show.comebackPhase} text={COMEBACK_TEXT} onSkip={skipShow} />}
           {monsterCurtain && MONSTER_BUILDUP.curtain && (
             <CurtainOverlay
@@ -1596,7 +1604,12 @@ export function GameScreen({
             />
           )}
           {show?.premiumVisible && (
-            <PremiumOverlay onSkip={skipShow} logo={logoOf(art, 'premium')} superPremium={show.buildup?.kind === 'freeze'} />
+            <PremiumOverlay
+              onSkip={skipShow}
+              logo={logoOf(art, 'premium')}
+              superPremium={show.buildup?.kind === 'freeze'}
+              art={specialBustArt(heroineArt, current.turn, current.heroine)}
+            />
           )}
           {show && show.pseudoStep > 0 && <PseudoBanner key={show.pseudoStep} step={show.pseudoStep === 3 ? 3 : 2} onSkip={skipShow} />}
           {show && show.promote !== 'none' && <PromoteOverlay phase={show.promote} onSkip={skipShow} />}
@@ -1616,7 +1629,7 @@ export function GameScreen({
             <DebutBanner
               stage={show.debut}
               title={debutOf(show.before.turn, current.turn)?.title ?? stageLabel(show.debut)}
-              art={charaArt(heroineArt, current.turn, current.heroine)}
+              art={bustArt(heroineArt, current.turn, current.heroine)}
             />
           )}
           {show?.cutIn && show.cutInVisible && (
@@ -1628,7 +1641,13 @@ export function GameScreen({
             />
           )}
           {show?.kakuhen && show.kakuhenPhase !== 'none' && (
-            <KakuhenOverlay event={show.kakuhen} phase={show.kakuhenPhase} onSkip={skipShow} />
+            <KakuhenOverlay
+              event={show.kakuhen}
+              phase={show.kakuhenPhase}
+              onSkip={skipShow}
+              logos={{ enter: logoUrlOf(art, 'logo-kakuhen'), continue: logoUrlOf(art, 'logo-continue') }}
+              art={specialBustArt(heroineArt, current.turn, current.heroine)}
+            />
           )}
           {monsterIntro && <MonsterIntroOverlay onClose={() => setMonsterIntro(false)} />}
           {show?.mission && show.missionVisible && (
@@ -1637,6 +1656,7 @@ export function GameScreen({
               bonus={show.mission.bonus}
               issued={show.mission.issued && missionText(show.mission.issued, nameOf(current.weak))}
               onSkip={skipShow}
+              logoUrl={logoUrlOf(art, 'logo-mission')}
             />
           )}
         </>

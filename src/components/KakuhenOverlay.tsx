@@ -1,4 +1,6 @@
+import type { Art } from '../domain/art';
 import { KAKUHEN_TRIGGER_TEXT, type KakuhenEvent } from '../domain/kakuhen';
+import { ArtImage } from './ArtImage';
 
 /** 全画面に出す文字（見出し・小見出し・補足） */
 export function kakuhenOverlayText(event: KakuhenEvent, phase: 'tease' | 'result'): { title: string; sub: string; note: string } {
@@ -20,12 +22,19 @@ interface Props {
   phase: 'tease' | 'result';
   /** タップで残りの演出を飛ばす */
   onSkip: () => void;
+  /** ロゴ（突入：SUPER KAKUHEN 確変突入!!／継続：継続!!）。なければ文字 */
+  logos?: { readonly enter: string | null; readonly continue: string | null };
+  /** 突入・継続に添える特別な絵（胸から上）。なければ出さない */
+  art?: Art | null;
 }
 
 /** 確変の全画面：突入!!／継続の抽選 → 継続!! か 終了（炎の帯が下から燃え上がる） */
-export function KakuhenOverlay({ event, phase, onSkip }: Props) {
+export function KakuhenOverlay({ event, phase, onSkip, logos, art = null }: Props) {
   const { title, sub, note } = kakuhenOverlayText(event, phase);
   const ended = event.kind === 'end' && phase === 'result';
+  // 突入はいつも、継続は「継続!!」が出たときだけロゴと特別な絵
+  const logo = event.kind === 'enter' ? (logos?.enter ?? null) : event.kind === 'continue' && phase === 'result' ? (logos?.continue ?? null) : null;
+  const showArt = art !== null && (event.kind === 'enter' || (event.kind === 'continue' && phase === 'result'));
   return (
     <button
       type="button"
@@ -53,16 +62,41 @@ export function KakuhenOverlay({ event, phase, onSkip }: Props) {
         <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
       )}
       <span key={phase} className="relative animate-pop px-4 text-center motion-reduce:animate-none">
-        <span
-          className={`block text-[38px] leading-tight font-extrabold tracking-wider ${ended ? 'text-zinc-300' : 'text-white [text-shadow:0_3px_0_#b91c1c,0_0_22px_rgba(251,146,60,0.95)]'}`}
-        >
-          {title}
-        </span>
-        <span
-          className={`mt-1 inline-block rounded-full px-4 py-1 text-lg font-extrabold tracking-[0.2em] ${ended ? 'bg-white/10 text-zinc-200' : 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white shadow-[0_0_20px_rgba(249,115,22,0.8)]'}`}
-        >
-          {sub}
-        </span>
+        {showArt && art !== null && (
+          <ArtImage
+            art={art}
+            decorative
+            imageClassName="mx-auto h-[min(24vh,10rem)] w-auto"
+            emojiClassName={null}
+            bustClassName="mx-auto mb-1 h-[min(24vh,10rem)] w-[min(24vh,10rem)] rounded-3xl ring-2 ring-amber-300/80 shadow-[0_0_24px_rgba(251,146,60,0.9)]"
+          />
+        )}
+        {logo !== null ? (
+          <img
+            src={logo}
+            alt={`${title} ${sub}`}
+            data-testid="kakuhen-logo"
+            className="mx-auto block h-auto w-[86vw] max-w-[26rem] drop-shadow-[0_0_18px_rgba(251,146,60,0.85)]"
+          />
+        ) : (
+          <>
+            <span
+              className={`block text-[38px] leading-tight font-extrabold tracking-wider ${ended ? 'text-zinc-300' : 'text-white [text-shadow:0_3px_0_#b91c1c,0_0_22px_rgba(251,146,60,0.95)]'}`}
+            >
+              {title}
+            </span>
+            <span
+              className={`mt-1 inline-block rounded-full px-4 py-1 text-lg font-extrabold tracking-[0.2em] ${ended ? 'bg-white/10 text-zinc-200' : 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 text-white shadow-[0_0_20px_rgba(249,115,22,0.8)]'}`}
+            >
+              {sub}
+            </span>
+          </>
+        )}
+        {logo !== null && event.kind === 'continue' && (
+          <span className="mt-1 inline-block rounded-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 px-4 py-1 text-lg font-extrabold tracking-[0.2em] text-white shadow-[0_0_20px_rgba(249,115,22,0.8)]">
+            {sub}
+          </span>
+        )}
         <span className="mt-3 block text-sm font-extrabold text-amber-100">{note}</span>
       </span>
     </button>

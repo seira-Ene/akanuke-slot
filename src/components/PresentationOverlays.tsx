@@ -1,4 +1,6 @@
+import type { Art } from '../domain/art';
 import type { Pseudo } from '../domain/presentation';
+import { ArtImage } from './ArtImage';
 
 interface SkipProps {
   /** タップで残りの演出を飛ばす */
@@ -11,8 +13,11 @@ export function PremiumOverlay({
   onSkip,
   logo = null,
   superPremium = false,
+  art = null,
 }: SkipProps & {
   logo?: string | null;
+  /** 添える特別な絵（胸から上）。なければ出さない */
+  art?: Art | null;
   /** フリーズのあとの SUPER PREMIUM（虹の文字を重ねる） */
   superPremium?: boolean;
 }) {
@@ -31,6 +36,15 @@ export function PremiumOverlay({
       <span aria-hidden="true" className="cutin-lines absolute -inset-1/2 animate-cutin-lines motion-reduce:animate-none" />
       <span aria-hidden="true" className="absolute inset-0 animate-cutin-flash bg-white motion-reduce:hidden" />
       <span className="relative animate-pop text-center">
+        {art !== null && (
+          <ArtImage
+            art={art}
+            decorative
+            imageClassName="mx-auto h-[min(24vh,10rem)] w-auto"
+            emojiClassName={null}
+            bustClassName="mx-auto mb-2 h-[min(24vh,10rem)] w-[min(24vh,10rem)] rounded-3xl ring-2 ring-white/90 shadow-[0_0_26px_rgba(255,255,255,0.9)]"
+          />
+        )}
         {superPremium && (
           <span className="step-text-rainbow mb-1 block text-[44px] leading-none font-extrabold tracking-[0.2em] text-white italic">
             SUPER
