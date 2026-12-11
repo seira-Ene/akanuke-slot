@@ -1538,3 +1538,214 @@ body {
     display: none;
   }
 }
+
+/*
+ * テーマカラー（👗 着せ替え。src/domain/unlock.ts）。GameScreen の一番外の [data-theme] で、アクセントの pink-* を差し替える。
+ * ナチュラル・ローズ（brown）は今までのピンクのまま。マスの色（青・赤・ゴールド・虹・BAD）は pink を使わないので変わらない。
+ * 白い文字をのせる 500・600 は、明るい色のテーマでも読めるよう濃いめにする
+ */
+[data-theme='violet'] {
+  --color-pink-100: #f3e8ff;
+  --color-pink-200: #e9d5ff;
+  --color-pink-300: #d8b4fe;
+  --color-pink-400: #c084fc;
+  --color-pink-500: #9b4dea;
+  --color-pink-600: #7e22ce;
+}
+[data-theme='green'] {
+  --color-pink-100: #d1fae5;
+  --color-pink-200: #a7f3d0;
+  --color-pink-300: #6ee7b7;
+  --color-pink-400: #34d399;
+  --color-pink-500: #0f9f75;
+  --color-pink-600: #047857;
+}
+[data-theme='silver'] {
+  --color-pink-100: #dbeafe;
+  --color-pink-200: #bfdbfe;
+  --color-pink-300: #93c5fd;
+  --color-pink-400: #60a5fa;
+  --color-pink-500: #2f6fe8;
+  --color-pink-600: #1d4ed8;
+}
+[data-theme='pink'] {
+  --color-pink-100: #ffe4dc;
+  --color-pink-200: #fed0c4;
+  --color-pink-300: #fdab97;
+  --color-pink-400: #fb8a72;
+  --color-pink-500: #ea5a40;
+  --color-pink-600: #c9432c;
+}
+[data-theme='blonde'] {
+  --color-pink-100: #e0f7fb;
+  --color-pink-200: #c4eef7;
+  --color-pink-300: #a5e4f3;
+  --color-pink-400: #67d3ea;
+  --color-pink-500: #0891b2;
+  --color-pink-600: #0e7490;
+}
+[data-theme='aurora'] {
+  --color-pink-100: #fef9c3;
+  --color-pink-200: #fde68a;
+  --color-pink-300: #fcd34d;
+  --color-pink-400: #fbbf24;
+  --color-pink-500: #d97706;
+  --color-pink-600: #b45309;
+}
+
+/* オーロラのテーマ：ステージの背景（-z-10）と画面の間で、ゆっくり揺れるオーロラの光（押せない飾り） */
+.aurora-veil {
+  position: fixed;
+  inset: 0;
+  z-index: -5;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 35% at 20% 0%, rgba(110, 231, 183, 0.22), transparent 70%),
+    radial-gradient(ellipse 55% 30% at 80% 5%, rgba(192, 132, 252, 0.2), transparent 70%),
+    radial-gradient(ellipse 70% 30% at 50% 100%, rgba(251, 191, 36, 0.16), transparent 70%);
+  animation: aurora-drift 9s ease-in-out infinite alternate;
+}
+@keyframes aurora-drift {
+  from {
+    filter: hue-rotate(0deg);
+    transform: translateY(0);
+  }
+  to {
+    filter: hue-rotate(60deg);
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aurora-veil {
+    animation: none;
+  }
+}
+
+/*
+ * シークレットキャラの解放（UnlockDialog）：虹の幕が両側から閉まる（0〜0.7 秒）→「？？？」が光る（〜2.1 秒）
+ * → 幕が開き（2.1〜2.8 秒）、オーロラの中から正体のカードが出る。.secret-instant は最後の姿だけ（演出なし）
+ */
+.secret-curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 51%;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 6px, transparent 6px 22px),
+    linear-gradient(180deg, #f472b6, #fbbf24 25%, #34d399 50%, #60a5fa 75%, #a78bfa);
+}
+.secret-curtain-left {
+  left: 0;
+  animation: secret-curtain-left 2.8s cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+.secret-curtain-right {
+  right: 0;
+  animation: secret-curtain-right 2.8s cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+.secret-question {
+  text-shadow: 0 0 24px #fde68a, 0 0 48px #f472b6;
+  animation: secret-question 2.8s ease-in-out both;
+}
+.secret-reveal {
+  animation: secret-reveal 3.4s ease-out both;
+}
+.secret-aurora {
+  background:
+    radial-gradient(ellipse 70% 45% at 30% 20%, rgba(110, 231, 183, 0.35), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 75% 30%, rgba(192, 132, 252, 0.35), transparent 70%),
+    radial-gradient(ellipse 80% 40% at 50% 95%, rgba(251, 191, 36, 0.3), transparent 70%);
+  animation: aurora-drift 6s ease-in-out infinite alternate;
+}
+.secret-title {
+  background: linear-gradient(90deg, #fde68a, #f9a8d4, #a7f3d0, #a5f3fc, #fde68a);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: secret-title 3s linear infinite;
+}
+@keyframes secret-curtain-left {
+  0% {
+    transform: translateX(-100%);
+  }
+  25%,
+  75% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+@keyframes secret-curtain-right {
+  0% {
+    transform: translateX(100%);
+  }
+  25%,
+  75% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+@keyframes secret-question {
+  0%,
+  22% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  50%,
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+@keyframes secret-reveal {
+  0%,
+  70% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes secret-title {
+  to {
+    background-position: 200% 0;
+  }
+}
+.secret-instant .secret-curtain,
+.secret-instant .secret-question {
+  display: none;
+}
+.secret-instant .secret-reveal,
+.secret-instant .secret-aurora,
+.secret-instant .secret-title {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .secret-curtain,
+  .secret-question {
+    display: none;
+  }
+  .secret-reveal,
+  .secret-aurora,
+  .secret-title {
+    animation: none;
+  }
+}

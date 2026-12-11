@@ -11,9 +11,15 @@ import type { Rng } from './types';
 /** ふつうのヒロイン（抽選で等しく選ぶ。この順番で乱数を割り当てる） */
 export const NORMAL_HEROINES = ['green', 'pink', 'violet', 'silver', 'blonde', 'brown'] as const;
 
-/** すべてのヒロイン（DB の players.heroine・lives.heroine の制約と同じ 7 つ） */
-export const HEROINE_IDS = [...NORMAL_HEROINES, 'monster'] as const;
+/**
+ * すべてのヒロイン（DB の players.heroine・lives.heroine の制約と同じ 8 つ）。
+ * aurora は全キャラをそろえると選べるシークレットキャラ（抽選では出ない。unlock.ts）
+ */
+export const HEROINE_IDS = [...NORMAL_HEROINES, 'aurora', 'monster'] as const;
 export type HeroineId = (typeof HEROINE_IDS)[number];
+
+/** 着せ替えで選べるキャラ（モンスター娘は選べない。どのキャラでも人生の 7% で隠しルートになる） */
+export type CharacterId = Exclude<HeroineId, 'monster'>;
 
 /** 第 7 週までの人生・ヒロインの記録がないデータの女の子（茶色のロング） */
 export const DEFAULT_HEROINE: HeroineId = 'brown';
@@ -34,12 +40,13 @@ export function isMonster(heroine: HeroineId): boolean {
 
 /**
  * ヒロインの抽選（乱数を必ず 2 個使う）。1 個目が当たれば（7%）モンスター娘、
- * そうでなければ 2 個目で 6 人から等しく 1 人
+ * そうでなければ着せ替えで選んでいるキャラ（choice）。choice がなければ（演出ギャラリーなど）2 個目で 6 人から等しく 1 人
  */
-export function rollHeroine(rng: Rng): HeroineId {
+export function rollHeroine(rng: Rng, choice?: CharacterId): HeroineId {
   const rMonster = rng();
   const rPick = rng();
   if (wins(rMonster, MONSTER_RATE)) return 'monster';
+  if (choice !== undefined) return choice;
   const index = Math.min(NORMAL_HEROINES.length - 1, Math.floor(rPick * NORMAL_HEROINES.length));
   return NORMAL_HEROINES[index] ?? DEFAULT_HEROINE;
 }

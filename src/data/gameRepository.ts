@@ -25,6 +25,8 @@ export interface GameRepository {
   create(state: GameState): Promise<void>;
   saveSpin(next: GameState): Promise<void>;
   saveTimeSlip(next: GameState): Promise<void>;
+  /** まだ 0 歳（1 回も回していない）人生のヒロインを着せ替える。モンスター娘ルートの人生・回したあとは変えない */
+  saveHeroine(next: GameState): Promise<void>;
   startNewCycle(next: GameState, life: LifeRecord): Promise<void>;
   loadAlbum(): Promise<LifeRecord[]>;
   loadSpins(cycle: number): Promise<SpinRecord[]>;
@@ -150,6 +152,14 @@ export function createLocalGameRepository(
         return Promise.reject(e instanceof Error ? e : new Error(String(e)));
       }
       write(next);
+      return Promise.resolve();
+    },
+    saveHeroine(next) {
+      const current = read();
+      if (current === null || current.cycle !== next.cycle || current.turn !== 0 || next.turn !== 0 || current.heroine === 'monster') {
+        return Promise.reject(new Error('0 歳の人生だけ着せ替えられます'));
+      }
+      write({ ...current, heroine: next.heroine });
       return Promise.resolve();
     },
     startNewCycle(next, life) {
@@ -279,6 +289,20 @@ export function createSupabaseGameRepository(
         p_time_slip: slip,
       });
       if (error) throw new Error(`タイムスリップの保存に失敗しました: ${error.message}`);
+    },
+
+    async saveHeroine(next) {
+      await ensureSignedIn();
+      // 0 歳（turn 0）でモンスター娘ルートでない、この周の人生だけ（RLS で自分の行だけ）
+      const { data, error } = await client
+        .from('players')
+        .update({ heroine: next.heroine, updated_at: new Date().toISOString() })
+        .eq('cycle', next.cycle)
+        .eq('turn', 0)
+        .neq('heroine', 'monster')
+        .select('cycle');
+      if (error) throw new Error(`着せ替えの保存に失敗しました: ${error.message}`);
+      if (data.length !== 1) throw new Error('0 歳の人生だけ着せ替えられます');
     },
 
     async startNewCycle(next, life) {

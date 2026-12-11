@@ -16,8 +16,12 @@ describe('src/assets/art/ の画像', () => {
     for (const key of Object.keys(artLibrary.logos)) expect(LOGO_KEYS).toContain(key);
   });
 
-  it('7 人のヒロインの絵（10 枚ずつ）と、ロゴ 3 つがそろっている', () => {
-    for (const heroine of HEROINE_IDS) expect(Object.keys(artLibrary.heroines[heroine] ?? {}).sort()).toEqual([...ART_KEYS].sort());
+  it('7 人のヒロインの絵（16 枚ずつ）とロゴがそろっている。シークレットキャラ（aurora）は絵を置くまで絵文字でよく、置いたら 16 枚そろえる', () => {
+    for (const heroine of HEROINE_IDS) {
+      const keys = Object.keys(artLibrary.heroines[heroine] ?? {});
+      if (heroine === 'aurora' && keys.length === 0) continue;
+      expect(keys.sort()).toEqual([...ART_KEYS].sort());
+    }
     expect(Object.keys(artLibrary.logos).sort()).toEqual([...LOGO_KEYS].sort());
   });
 });

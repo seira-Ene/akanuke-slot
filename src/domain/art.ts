@@ -184,6 +184,18 @@ export function bustArt(catalog: ArtCatalog, turn: number, heroine: HeroineId = 
   return pickArt(catalog, keys, heroineEmojiOf(heroine, turn), `${AGE_RANGE[stage.name]}のわたし`);
 }
 
+/** 着せ替えの一覧・解放のお祝いに出す姿の年齢（28 歳の turn） */
+const PORTRAIT_TURN = 14;
+
+/**
+ * 着せ替えの一覧・解放のお祝いに出す、その子の大人の姿（胸から上 → 立ち絵 → 絵文字）。
+ * まだ絵のないシークレットキャラ（aurora）は、年代の絵文字の代わりに 🌟
+ */
+export function portraitArt(library: ArtLibrary, heroine: HeroineId): Art {
+  const art = bustArt(catalogOf(library, heroine), PORTRAIT_TURN, heroine);
+  return heroine === 'aurora' ? { ...art, emoji: '🌟' } : art;
+}
+
 /** PREMIUM・確変の全画面に添える特別な絵（なければ null：絵なしで今までどおり文字とロゴだけ） */
 export function specialBustArt(catalog: ArtCatalog, turn: number, heroine: HeroineId = DEFAULT_HEROINE): Art | null {
   const url = catalog['bust-6-special'];

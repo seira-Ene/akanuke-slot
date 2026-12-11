@@ -9,6 +9,7 @@ src/assets/art/
   logo-kakuhen.webp   logo-continue.webp  logo-awakening.webp  logo-timeslip.webp  logo-mission.webp
   green/   pink/   violet/   silver/   blonde/   brown/       ← ふつうのヒロイン 6 人
   monster/                                                  ← 隠しルートのモンスター娘（人生の 7%）
+  aurora/                                                   ← シークレットキャラ（👗 全キャラをそろえると解放。絵を置くまでは絵文字）
     chara-1-baby.webp … chara-6-adult.webp
     result-best.webp  cutin-jackpot.webp  cutin-premium.webp  cutin-goal.webp
     bust-1-child.webp … bust-5-adult.webp  bust-6-special.webp   ← 演出用の胸から上の絵
@@ -23,6 +24,7 @@ src/assets/art/
 | `blonde` | 金髪のツインテール |
 | `brown` | 茶色のロング（第 7 週までの人生もこの子） |
 | `monster` | 銀髪の小悪魔（角・翼・しっぽ）。隠しルート |
+| `aurora` | シークレットキャラ（虹色・オーロラゴールドのテーマ）。まだ絵がない。ほかの子と同じ 16 枚を置くと出る（置くなら 16 枚そろえる。`npm run check` で確かめる） |
 
 ## ファイルの形式
 

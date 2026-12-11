@@ -10,6 +10,10 @@ import type { ArtLibrary } from './domain/art';
 import { MAINTENANCE_OFF, type MaintenanceSettings } from './domain/maintenance';
 import type { AnimationMode } from './effects/timeline';
 import { GameScreen } from './GameScreen';
+import { DemoPlayer } from './DemoScreen';
+import { DEMO_SCENARIOS } from './demo/scenarios';
+import type { EffectId } from './domain/effectBook';
+import type { CharacterId } from './domain/heroine';
 import type { Sharer } from './share/sharer';
 import type { Installer } from './install/installer';
 import type { ArtPreloader } from './art/preload';
@@ -137,6 +141,12 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
     ...(preloader ? { preloader } : {}),
   };
 
+  /** 🎬 演出図鑑：見た演出を、演出ギャラリーと同じしくみ（保存はメモリだけ）でもう一度見る */
+  const replay = (id: EffectId, theme: CharacterId, onBack: () => void) => {
+    const scenario = DEMO_SCENARIOS.find((s) => s.id === id);
+    return scenario === undefined ? null : <DemoPlayer key={id} scenario={scenario} theme={theme} onBack={onBack} {...shared} />;
+  };
+
   const dialog = login !== null && (
     <AdminLoginDialog state={login} onSubmit={(p) => void submitLogin(p)} onCancel={() => setLogin(null)} />
   );
@@ -183,7 +193,14 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
   }
   return (
     <>
-      <GameScreen backend={backend} fallback={fallback} {...shared} {...(installer ? { installer } : {})} onSecretCommand={openLogin} />
+      <GameScreen
+        backend={backend}
+        fallback={fallback}
+        {...shared}
+        {...(installer ? { installer } : {})}
+        onSecretCommand={openLogin}
+        replay={replay}
+      />
       {dialog}
     </>
   );

@@ -8,6 +8,7 @@ import { hasPromotion, presentationOf, type Presentation } from '../domain/prese
 import { developOf, shutterOf } from '../domain/stage';
 import { isAwakeningEntry } from '../domain/awakening';
 import { cutInKindOf } from '../domain/effects';
+import { EFFECT_BOOK, effectsOfGame, effectsOfSpin } from '../domain/effectBook';
 import { STAT_IDS, type GameState } from '../domain/types';
 import { DEMO_SCENARIOS, demoGameDraws, demoStartOf, EFFECT_DRAWS, LIFE_DRAWS, scriptedRng, type DemoScenario } from './scenarios';
 
@@ -80,6 +81,16 @@ describe('演出ギャラリーのシナリオ', () => {
   it.each(DEMO_SCENARIOS.map((s) => [s.label, s] as const))('%s：その並びで本当にその演出が出る', (_label, s) => {
     const check = EXPECT[s.id];
     expect(check?.(outcomeOf(s))).toBe(true);
+  });
+
+  it('演出図鑑（アルバム）は演出ギャラリーと同じ 25 種・同じ順・同じ名前', () => {
+    expect(EFFECT_BOOK.map((e) => [e.id, e.emoji, e.label])).toEqual(DEMO_SCENARIOS.map((s) => [s.id, s.emoji, s.label]));
+  });
+
+  it.each(DEMO_SCENARIOS.map((s) => [s.label, s] as const))('%s：その回を遊ぶと、演出図鑑にその演出が入る', (_label, s) => {
+    const o = outcomeOf(s);
+    const seen = [...effectsOfSpin({ before: o.before, after: o.after, presentation: o.p, buildup: o.b }), ...effectsOfGame(o.before)];
+    expect(seen).toContain(s.id);
   });
 
   it('下準備のスピンでは、見せたい演出の前に確変・覚醒ゾーン・タイムスリップに入らない（そのシナリオのものを除く）', () => {

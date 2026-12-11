@@ -21,6 +21,7 @@
    | 10 | `supabase/migrations/20261227000000_timeslip_awakening.sql` | 第8週の仕上げ：覚醒ゾーン（players.awakening・spins.awakening）と 30 歳のタイムスリップ（players.time_slip・spins.lap と time_slip・lives.time_slip）。スピンの一意を (player_id, cycle, lap, turn) にし、`record_cycle_spin`（17 引数）・`apply_time_slip`・`start_new_cycle` を入れ替える |
    | 11 | `supabase/migrations/20261228000000_inquiries_maintenance.sql` | 第8週の仕上げ：お問い合わせ（`inquiries`。自分の行だけ読める・送るのは `submit_inquiry`）、メンテナンスモード（`app_settings`。誰でも読める）、管理者のログイン（`admin_login`。パスワードのハッシュ・通行証は外から読めない `private` スキーマ）と管理者の関数（`admin_list_inquiries`・`admin_reply_inquiry`・`admin_set_maintenance`・`admin_logout`）。**実行したあと、下の「管理者パスワードを設定する」も行う** |
    | 12 | `supabase/migrations/20261229000000_access_logs.sql` | 第8週の仕上げ：アクセスログ（`access_logs`。開いた日時・匿名プレイヤー ID・スマホ／PC・アプリとして開いたか・どこから来たかのドメインだけ。IP アドレスは残さない。同じ人の 30 分以内の開き直しは数えない・180 日より古い記録は消す）。書くのは `log_visit`、読むのは管理者の `admin_access_stats`（直近 7・30・90 日の日ごとの集計）だけで、表は誰も直接読み書きできない |
+   | 13 | `supabase/migrations/20261230000000_collections.sql` | 第8週の仕上げ：👗 キャラ・テーマカラーの解放と 🎬 演出図鑑（`collections`。1 人 1 行：解放したキャラ・選んでいるキャラ・見た演出・シェアしたか。RLS は自分の行だけ select / insert / update）。シークレットキャラ `aurora` をヒロインの制約（`players.heroine`・`lives.heroine`）に足す |
 
 3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
 
@@ -151,6 +152,16 @@ VITE_SUPABASE_ANON_KEY=（anon public キー）
      ```
 
    - 本番を開いてから、管理画面の「📊 アクセス」で今日の訪問数が 1 以上になっていることを確認する（同じ人が 30 分以内に開き直しても増えない）。
+7. キャラの解放と演出図鑑（13 のあと）：
+   - 3 のクエリで、`collections` は select・insert・update の 3 つだけ（`authenticated`。自分の行）で、delete がないこと。
+   - 通常のウィンドウで「📖 アルバム」→「👗 キャラ」を開いて着せ替え、シークレットウィンドウで開くと、はじめの子（ナチュラル・ローズ）のままであることを確認する（自分の行しか見えない）。
+   - 次のクエリで、ヒロインの制約に `aurora` が入っていることを確認する（`players`・`lives` の 2 行）。
+
+     ```sql
+     select conrelid::regclass, pg_get_constraintdef(oid) from pg_constraint
+      where contype = 'c' and conrelid in ('public.players'::regclass, 'public.lives'::regclass)
+        and pg_get_constraintdef(oid) like '%heroine%';
+     ```
 
 ## 6. スロットの項目を変えたいとき
 

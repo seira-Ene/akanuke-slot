@@ -5,6 +5,7 @@ import { createSupabaseAdminRepository, localAdminRepository, type AdminReposito
 import { createSupabaseSettingsRepository, localSettingsRepository, type SettingsRepository } from './settingsRepository';
 import { createSupabaseInquiryRepository, localInquiryRepository, type InquiryRepository } from './inquiryRepository';
 import { createSupabaseAccessRepository, localAccessRepository, type AccessRepository } from './accessRepository';
+import { createLocalCollectionRepository, createSupabaseCollectionRepository, type CollectionRepository } from './collectionRepository';
 import { createEnsureSignedIn } from './supabaseSession';
 
 /** データの取得元。画面に表示して、本番で DB につながっているか確認できるようにする */
@@ -26,6 +27,8 @@ export interface Backend {
   readonly inquiries: InquiryRepository;
   /** 開いたことの記録（アクセスログ） */
   readonly access: AccessRepository;
+  /** キャラ・テーマカラーの解放と演出図鑑 */
+  readonly collection: CollectionRepository;
 }
 
 export function createSupabaseBackend(url: string, anonKey: string): Backend {
@@ -40,6 +43,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     admin: createSupabaseAdminRepository(client, ensureSignedIn),
     inquiries: createSupabaseInquiryRepository(client, ensureSignedIn),
     access: createSupabaseAccessRepository(client, ensureSignedIn),
+    collection: createSupabaseCollectionRepository(client, ensureSignedIn),
   };
 }
 
@@ -53,6 +57,7 @@ export function createLocalBackend(storage: KeyValueStorage): Backend {
     admin: localAdminRepository,
     inquiries: localInquiryRepository,
     access: localAccessRepository,
+    collection: createLocalCollectionRepository(storage),
   };
 }
 

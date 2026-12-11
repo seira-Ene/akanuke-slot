@@ -85,6 +85,13 @@
   - 管理者ログイン：画面下の「データ：」（メンテナンス中は画面下の「垢抜けスロット」）を 2 秒以内に 5 回タップ（隠しコマンド。見た目はただの文字）→ 管理者パスワード（`AdminLoginDialog`）。**照合も権限の確認もすべてサーバー**（`admin_login` が bcrypt で照合し、2 時間有効の通行証を返す。通行証は `App` のメモリだけに持ち、端末に保存しない。サーバーにはハッシュだけ）。失敗は 1 人 15 分に 5 回・全体で 1 時間に 50 回でロック。パスワードはリポジトリ・ドキュメントに書かない（利用者が SQL Editor で設定。docs/supabase-setup.md）。第 8 週に作った、ブラウザの中で照合する 8 桁のコードはやめた（ハッシュが本番のファイルに入っていて割り出せるため）。データベースにつながっていないときは管理画面に入れない。
   - 管理画面（`AdminScreen`）：タブ「✉ お問い合わせ」（未対応の件数のバッジ。一覧を未対応／返信済み／すべてで絞り込み、1 件ずつ返信を保存すると「返信済み」。`AdminInquiries`）・「📊 アクセス」（`AdminAccess`）・「🛠️ メンテナンス」（ON / OFF と利用者に出す文 1〜300 字）・「🎬 演出ギャラリー」。「◀ ゲームへ」（メンテナンス中でも管理者は動作確認できる）・「ログアウト」。通行証が切れていたらログインし直し（`AdminSessionExpiredError`）。
   - お問い合わせ（利用者）：成長ログの下と、30 歳のリザルトのシェアの並びの「✉ お問い合わせ・ご意見・ご要望」（`components/InquiryButton`。どちらも同じ画面と「●」：`useInquiryCenter`・`InquiryDialog`）。カテゴリ（不具合報告・ご要望・その他）・内容（必須・2000 字まで）・ニックネームや連絡先（任意・100 字まで）。送ったものの状態（未対応／返信済み）と運営からの返信が見られ、まだ見ていない返信があればボタンに「●」（見た返信の id は端末に `INQUIRY_SEEN_KEY`）。送るのはサーバーの関数（10 分に 3 件・1 日 20 件・全体で 1 時間に 200 件まで）。プレイヤー ID（匿名サインインの ID）を自動で記録する。データベースにつながっていないときは送れない。
+- 👗 キャラ・テーマカラーの解放と 🎬 演出図鑑（変更計画は会話で合意。DB は `20261230000000_collections.sql`）：
+  - 7 人（`src/domain/unlock.ts` の `CHARACTERS`。キャラと色は 1 組）：茶色のロング × ナチュラル・ローズ（はじめから・今までのピンク）／紫のボブ × エレガント・パープル（30 歳のゴールに 1 回）／緑の三つ編み × フレッシュ・ミント（𝕏・LINE・共有／コピーのどれかを押す。リザルトでも神引きでも）／銀髪 × 青 × ロイヤル・ブルー（アプリとして開く。匿名サインインだけでアカウントのしくみがないので、ログインの代わり）／ピンクのツインテール × コーラルピンク（お問い合わせを 1 件送る）／金髪のツインテール × スターライト・プラチナ（演出図鑑 25 種をそろえる）／シークレット aurora × 虹色・オーロラゴールド（ほかの 6 人がそろう。新しいヒロインで、絵は `src/assets/art/aurora/` に置くまで絵文字）。
+  - 人生のヒロインは着せ替えで選んでいる子（`newGame(rng, cycle, choice)`・`rollHeroine(rng, choice)`。乱数は今までどおり 2 個で、7% のモンスター娘ルートはどの子でも入る）。はじめは茶色の子だけなので、6 人がランダムに出るのは choice がないとき（演出ギャラリー）だけ。テーマカラーはすぐ、キャラは次の人生から。いまの人生が 0 歳（まだ回していない・モンスター娘でない）ならこの人生の子もすぐ変える（`GameRepository.saveHeroine`）。
+  - テーマカラー：`Shell` の一番外の `[data-theme]`（index.css）でアクセントの `pink-100〜600` を差し替える（マスの色は変わらない）。オーロラは `.aurora-veil` のゆれる光も。演出ギャラリー・見返しの画面は `GameScreen` の `theme`。
+  - 判定（`useCollection`・`src/CollectionCenter.tsx`）：開いたとき（アルバムの人生の数・いま終えている人生・アプリとして開いているか・モンスター娘ルート）、30 歳で人生を終えた回、シェアを押したとき、お問い合わせの数が分かったとき（`useInquiryCenter` の onCount）、回した回（`effectsOfSpin`）。新しく解放した子はお祝いの順番待ちに並び、回した演出がすべて終わって手が空いてから（instant ではカットインを閉じてから）1 つずつ出す（`UnlockDialog`：「🎉 新しいキャラ＆テーマカラーが解放されました！」「👗 今すぐ着せ替える」「あとで」・「ほかにも あと N 件」。シークレットは全画面で、虹の幕 → ？？？ → 幕が開いてオーロラの中から。instant・視差効果を減らす設定では最後の姿だけ）。出したらオートを止める。音は mission-success、シークレットは premium。
+  - 保存は見た目だけのデータなので、画面をすぐ進めて保存は後ろで順に行う（失敗はコンソールだけ。次の保存で丸ごと書き直す）。読み込みに失敗したら、その間は保存しない（上書きして消さない）。端末内は `LOCAL_COLLECTION_KEY`。
+  - アルバムのタブ「📖 人生」「👗 キャラ」（`CharacterBook`：解放 n/7、未解放は「？？？ 🔒」で押すと条件と進み具合「演出 18/25」「キャラ 5/6」）「🎬 演出図鑑」（`EffectBook`：演出ギャラリーと同じ 25 種・同じ順・同じ名前（`src/domain/effectBook.ts` の `EFFECT_BOOK`。`scenarios.test.ts` でそろっているか、それぞれのシナリオを遊ぶと図鑑に入るかを確かめる）。見たものは「▶ 見る」で、演出ギャラリーと同じしくみ（`DemoPlayer`。保存はメモリだけ）で見返す。App が `replay` で渡す）。見たかどうかはその回の演出の抽選で選ばれたか（高速オート・instant で画面に出なかった回も数える）。そろえるのは中央値 約 40 人生（25〜99 人生。いちばん最後に残りやすいのはフリーズ）。
 - アクセスログ（`src/domain/access.ts`・`AdminAccess`。DB は `20261229000000_access_logs.sql`）：開いたときに 1 回だけ `log_visit`（端末の種類 スマホ／PC・アプリとして開いたか・どこから来たかのドメインだけ。IP アドレスや User-Agent の全文は残さない。`main.tsx` で `visit` を作って `App` に渡し、`backend.access.logVisit`。失敗は `console.warn` だけ。端末内では記録しない）。サーバーで、同じ人の 30 分以内の開き直しは数えない・全体で 1 分に 600 件まで・180 日より古い記録は消す。`access_logs` は RLS を有効にしてポリシー・権限なし（誰も直接読み書きできない）。管理画面のタブ「📊 アクセス」（`admin_access_stats`。直近 7・30・90 日、日本時間の日ごと）：合計のタイル（訪問数・訪問した人・新しく始めた人・回した回数・遊び切った人生）、日ごとの訪問数の棒グラフ（重ねると数・表でも見られる）、端末（スマホ・PC・アプリ）、どこから来たかの上位 5。訪問数はこの機能を入れた日から、新しく始めた人・回した回数・人生はそれまでの記録も数える。
 - オートプレイ（`src/domain/autoplay.ts`・`AutoPlayBar`。DB の変更はなし）：「回す」の下の「▶ オート」（演出をぜんぶ見てから次を回す）・「⏩ 高速オート」（その回を演出なし（instant の時間割り）で回し、カットインなどの重ね表示もすぐ片づける）・「🔥で止める」（ON なら熱い回 `hotEventOf`：PREMIUM・確変突入・覚醒ゾーン突入の回・タイムスリップに当たった回でオートを止めて「〇〇！ オートを止めました」。その回の演出は最後まで見せる。設定は端末に `AUTO_STOP_HOT_KEY`、既定は OFF）。押すとすぐ 1 回目を回し、もう一度押すと止まる。前の回の演出が終わってから `AUTO_DELAY`（0.6 秒／高速 0.25 秒）で次を回す（`GameScreen` の effect。「回す」は ref で呼ぶ）。30 歳で人生を終えた・アルバム・お問い合わせ・📲 を開いた・保存に失敗したときに止まる。オートの状態は覚えない（次に開いたときは止まっている）。
 - 画像のラグ対策：その人生のヒロインの絵とロゴを、すきま時間に先読みして decode しておく（`preloadUrlsOf`：ロゴ → 胸から上・カットイン・最高ランク → 立ち絵。ほかの子の絵は読まない。ブラウザを触るのは `src/art/preload.ts` だけ）。`vercel.json` で `/assets/` に `Cache-Control: public, max-age=31536000, immutable`（ファイル名に中身のハッシュが付くので、新しい版は名前が変わる）。
@@ -93,7 +100,7 @@
 - LINE でシェア（DB の変更はなし）：30 歳のリザルトのシェアの並びを 3 つ（「𝕏 でシェア」「LINE で送る」「📤 共有・コピー」。375px では文字を少し小さく）に、神引きの「𝕏 シェア」の横に「LINE」。どちらも 𝕏 と同じ文面で、LINE の公式の送る画面を開く（スマホは LINE のアプリで送る相手を選ぶ、PC は LINE の Web の画面）。開くのは `sharer.open`（クリックの処理の中ですぐ）。
 - 画像を増やした（利用者が作った絵。DB の変更はなし）：ロゴ 5 枚（`logo-kakuhen`・`logo-continue`・`logo-awakening`・`logo-timeslip`・`logo-mission`。確変突入の全画面とカーテンの SUPER KAKUHEN・継続!!・覚醒ゾーン突入・タイムスリップ・ミッション達成で、文字の代わりに出す）と、ヒロイン 7 人の演出用の胸から上の絵（`bust-1-child`〜`bust-5-adult` は年代ごと、`bust-6-special` は PREMIUM・確変の全画面と 17 歳までの PREMIUM のカットイン）。17 歳までのカットイン・発展ビュー・誘惑 VS 垢抜け・デビュー帯は胸から上の絵を枠いっぱいに出す（`bustArt`。なければ今までどおり立ち絵の切り抜き → 絵文字）。18 歳からのカットインはカードのまま、年齢の帯の横・リザルト・アルバムは全身の立ち絵のまま。仕様は `src/assets/art/README.md`。
 
-マイグレーションは `20261227000000_timeslip_awakening.sql` まで Supabase で実行済み（本番のプロジェクトでは `20261222000000_life_age.sql` の列の部分だけ後から実行した）。`20261228000000_inquiries_maintenance.sql` は、利用者が実行して管理者パスワードを設定してから push する。`20261229000000_access_logs.sql` は利用者が Supabase で実行してから push する。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
+マイグレーションは `20261227000000_timeslip_awakening.sql` まで Supabase で実行済み（本番のプロジェクトでは `20261222000000_life_age.sql` の列の部分だけ後から実行した）。`20261228000000_inquiries_maintenance.sql` は、利用者が実行して管理者パスワードを設定してから push する。`20261229000000_access_logs.sql` は利用者が Supabase で実行してから push する。`20261230000000_collections.sql` は利用者が Supabase で実行してから push する。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -123,7 +130,7 @@ src/
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
     buildup.ts   パチスロ風の溜め（「これは…？」・ステップアップ・暗転・カーテン・PUSH・フリーズ・逆転復活・システムバグ）。結果の熱さ（heatInputOf）から演出の乱数で選ぶ（buildupOf。乱数 3 個）。ロゴ・確定のしるしは本当の結果のときだけ
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知（プレミアムは結果の lastSpin.premium をそのまま出す）
-    heroine.ts   ヒロイン 7 人の ID・抽選（rollHeroine。7% でモンスター娘）・モンスター娘の絵文字と文言
+    heroine.ts   ヒロイン 8 人の ID（シークレットの aurora を含む）・抽選（rollHeroine。7% でモンスター娘、それ以外は着せ替えで選んでいる子）・モンスター娘の絵文字と文言
     awakening.ts ⚡ 覚醒ゾーン（突入 nextAwakening・3 回・確率表 AWAKENING_ODDS・伸び ×1.2・画面に出してよいか awakeningShown）
     timeslip.ts  30 歳のタイムスリップ抽選（rollTimeSlip・1 人生 1 回の timeSlipOf・戻る turn slipTurnOf・applyTimeSlip・抽選のカーテン timeSlipCurtainOf・文字）
     kakuhen.ts   確変（突入・継続の抽選 nextKakuhen、その回の出来事 kakuhenEventOf、読み込むときの組み立て直し restoreKakuhen、PREMIUM の抽選の条件）
@@ -142,6 +149,8 @@ src/
     inquiry.ts   お問い合わせの型（カテゴリ・状態）・入力と返信の確認・まだ見ていない返信の数
     maintenance.ts  メンテナンスモードの設定の型・既定の文・文の確認
     access.ts    アクセスログ（この訪問 Visit・端末の種類・どこから来たかのドメイン・集計の型と合計・表示）
+    unlock.ts    👗 キャラ・テーマカラーの解放（7 人の CHARACTERS・条件・進み具合 progressOf・新しく解放する子 newUnlocksOf・保存する Collection）
+    effectBook.ts  🎬 演出図鑑（25 種の EFFECT_BOOK・その回に出会った演出 effectsOfSpin・人生の状態で分かる演出 effectsOfGame）
     random.ts    randomInt / pickOne
   data/        データ取得・保存。外部の値は必ずここで検証してからドメイン型にする
     backend.ts         Backend（カテゴリ取得 + ゲーム保存の組）。Supabase／端末内を環境変数で選ぶ
@@ -149,6 +158,7 @@ src/
     supabaseSession.ts 匿名サインイン（ゲームの保存・管理者・お問い合わせで共有）
     settingsRepository.ts・adminRepository.ts・inquiryRepository.ts  メンテナンスの設定を読む／管理者のログインと操作（サーバーの関数。アクセスの集計 accessStats も）／お問い合わせを送る・自分の分を読む。端末内は「使えない」版
     accessRepository.ts・parseAccessStats.ts  開いたことを記録する（端末内は何もしない）／アクセスの集計の応答を検証して型にする
+    collectionRepository.ts・parseCollection.ts  キャラの解放と演出図鑑の保存（Supabase の collections／localStorage）と検証
     parseInquiry.ts    お問い合わせの行を検証して型にする
     memoryStorage.ts   メモリだけの保存先（演出ギャラリー）
     gameRepository.ts  ゲーム状態とアルバムの保存（Supabase 匿名サインイン／localStorage。端末内ではスピンの記録とアルバムも別のキーに残す）
@@ -167,7 +177,7 @@ src/
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
   components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・BuildupOverlay（溜め）・AwakeningOverlay（画面が割れる突入・ゾーンのふちと帯）・TimeSlipOverlay（TIME SLIP のカットイン）・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に。演出では `bustClassName` の枠で全身の立ち絵を肩から上だけに切り抜く（見せる割合は art.ts の `bustShowOf`）。年齢の帯の横・リザルト・アルバムは全身）
   InstallCenter.tsx「📲」のボタンと追加の手順。install/installer.ts はブラウザのインストールの仕組み（ここだけがブラウザを触る）
-  App.tsx         メンテナンスか確かめて、ゲーム・メンテナンスの画面・管理画面を切り替える。隠しコマンドからの管理者ログイン（通行証はここのメモリだけ）。AdminScreen.tsx は管理画面（タブ）、AdminInquiries.tsx はそのお問い合わせ、AdminAccess.tsx はアクセスの集計、InquiryCenter.tsx は利用者の「✉」と画面。DemoScreen.tsx は演出ギャラリー（一覧と、選んだ演出の画面）。demo/scenarios.ts は演出ごとの開始状態と乱数の並び
+  App.tsx         メンテナンスか確かめて、ゲーム・メンテナンスの画面・管理画面を切り替える。隠しコマンドからの管理者ログイン（通行証はここのメモリだけ）。AdminScreen.tsx は管理画面（タブ）、AdminInquiries.tsx はそのお問い合わせ、AdminAccess.tsx はアクセスの集計、InquiryCenter.tsx は利用者の「✉」と画面。CollectionCenter.tsx は 👗 キャラの解放と 🎬 演出図鑑の状態（useCollection）。DemoScreen.tsx は演出ギャラリー（一覧と、選んだ演出の画面 DemoPlayer。演出図鑑の見返しでも使う）。demo/scenarios.ts は演出ごとの開始状態と乱数の並び
   GameScreen.tsx  画面全体。ゲームの状態を持つのはここだけ（App・DemoScreen は開いている画面だけを持つ）。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -203,6 +213,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション）・kakuhen（確変の残りの回数）・heroine（この人生のヒロイン）・awakening（覚醒ゾーンの残り 1〜3）・time_slip（この人生でタイムスリップした種類 gold／rainbow））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus・awakening（覚醒ゾーンの回）・lap（道のり：0＝1 回目・1＝タイムスリップのあと。`loop` は PL/pgSQL の予約語なので lap）・time_slip（30 歳に届いた回の抽選の色 red／gold／rainbow）。一意は (player_id, cycle, lap, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at・heroine・time_slip。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」、lives は「自分の行だけ select / insert」。delete ポリシーは作らない。
+- キャラの解放と演出図鑑（`20261230000000`）：`collections`（1 人 1 行：player_id（既定 auth.uid()）・unlocked text[]・selected・seen_effects text[]・shared）。RLS は自分の行だけ select / insert / update（delete なし）。判定はアプリ、DB は保存だけ。ヒロインの制約に aurora を足した。
 - アクセスログ（`20261229000000`）：`access_logs`（player_id・visited_at・device mobile／desktop・standalone・referrer（ドメインだけ））。RLS を有効にしてポリシー・権限なし。書くのは `log_visit`（security definer）、読むのは管理者の `admin_access_stats` だけ。
 - お問い合わせとメンテナンス・管理者（`20261228000000`）：`inquiries`（player_id・category・body・contact・status open／replied・reply・created_at・replied_at。RLS は「自分の行だけ select」だけで、insert・update は誰にも許さない。送るのは `submit_inquiry`）、`app_settings`（1 行：maintenance・maintenance_message。誰でも select、変えるのは管理者の関数だけ）、`private` スキーマ（API から見えない：`admin_credentials` の bcrypt のハッシュ・`admin_sessions` の通行証の sha256・`admin_login_attempts`）。管理者の関数（`admin_login`・`admin_logout`・`admin_list_inquiries`・`admin_reply_inquiry`・`admin_set_maintenance`）は `security definer`・`set search_path = ''` で、中で `private.require_admin` が通行証（このサインインの人が発行した期限内のもの）を確かめる。
 - 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`apply_time_slip`：30 歳でまだタイムスリップしていないときだけ、戻った turn・年齢にする／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。

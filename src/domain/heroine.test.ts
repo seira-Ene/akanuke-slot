@@ -47,8 +47,8 @@ describe('ヒロインの抽選', () => {
     expect(restart(finished, sequenceRng([0, 0, 0, 0, 0, 0, 0, 0, 0, 0.7])).heroine).toBe('blonde');
   });
 
-  it('ヒロインの ID は 7 つ（DB の制約と同じ）。第 7 週までの人生は brown', () => {
-    expect(HEROINE_IDS).toEqual(['green', 'pink', 'violet', 'silver', 'blonde', 'brown', 'monster']);
+  it('ヒロインの ID は 8 つ（DB の制約と同じ。aurora はシークレットキャラ）。第 7 週までの人生は brown', () => {
+    expect(HEROINE_IDS).toEqual(['green', 'pink', 'violet', 'silver', 'blonde', 'brown', 'aurora', 'monster']);
     expect(DEFAULT_HEROINE).toBe('brown');
     expect(isHeroineId('monster')).toBe(true);
     expect(isHeroineId('purple')).toBe(false);
@@ -57,5 +57,19 @@ describe('ヒロインの抽選', () => {
   it('画像がないときの絵文字：ふつうのヒロインは年代の絵文字、モンスター娘は進化する絵文字', () => {
     expect(heroineEmojiOf('pink', 3)).toBe('🎒');
     expect(heroineEmojiOf('monster', 3)).toBe('😈');
+  });
+});
+
+describe('着せ替えで選んでいるキャラ', () => {
+  it('選んでいる子で人生が始まる（7% のモンスター娘ルートは選んでいても入る）。乱数は 2 個使う', () => {
+    let calls = 0;
+    const counted = (r: number) => () => {
+      calls++;
+      return r;
+    };
+    expect(rollHeroine(counted(0), 'violet')).toBe('violet');
+    expect(calls).toBe(2);
+    expect(rollHeroine(() => 0.99, 'violet')).toBe('monster');
+    expect(rollHeroine(() => 0.5, 'aurora')).toBe('aurora');
   });
 });

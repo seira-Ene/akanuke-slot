@@ -1,6 +1,6 @@
 import { AWAKENING_MULTIPLIER, AWAKENING_ODDS, nextAwakening } from './awakening';
 import { rarityOddsOf, rollChance } from './chance';
-import { rollHeroine } from './heroine';
+import { rollHeroine, type CharacterId } from './heroine';
 import { GOAL_TURN } from './life';
 import { addStat, rollGains } from './growth';
 import { KAKUHEN_ODDS, nextKakuhen, PREMIUM_RATE, premiumEligible, wins } from './kakuhen';
@@ -14,15 +14,18 @@ export { totalOf } from './types';
 /** 初期ステータスの範囲 */
 export const INITIAL_STAT = { min: 5, max: 15 } as const;
 
-/** 新しい人生（0 歳）を始める。初期値・得意・苦手・ヒロインをランダムに決める（乱数 10 個） */
-export function newGame(rng: Rng, cycle = 0): GameState {
+/**
+ * 新しい人生（0 歳）を始める。初期値・得意・苦手・ヒロインをランダムに決める（乱数 10 個）。
+ * choice：着せ替えで選んでいるキャラ（7% のモンスター娘ルートでなければこの子。なければ 6 人から抽選）
+ */
+export function newGame(rng: Rng, cycle = 0, choice?: CharacterId): GameState {
   const stats = mapStatIds(() => randomInt(INITIAL_STAT.min, INITIAL_STAT.max, rng));
   const strong = pickOne(STAT_IDS, rng);
   const weak = pickOne(
     STAT_IDS.filter((id) => id !== strong),
     rng,
   );
-  const heroine = rollHeroine(rng);
+  const heroine = rollHeroine(rng, choice);
   return {
     cycle,
     turn: 0,
@@ -122,7 +125,7 @@ export function spin(state: GameState, rng: Rng): GameState {
 }
 
 /** ゴール後に、もう一度人生を始める（次の周の新しいゲーム） */
-export function restart(state: GameState, rng: Rng): GameState {
+export function restart(state: GameState, rng: Rng, choice?: CharacterId): GameState {
   if (!isFinished(state)) throw new Error('30 歳でゴールしてから、もう一度人生を始められます');
-  return newGame(rng, state.cycle + 1);
+  return newGame(rng, state.cycle + 1, choice);
 }

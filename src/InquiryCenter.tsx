@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InquiryDialog, type InquirySendState } from './components/InquiryDialog';
 import type { KeyValueStorage } from './data/gameRepository';
 import { InquiryLimitError, type InquiryRepository } from './data/inquiryRepository';
@@ -21,9 +21,18 @@ const EMPTY_DRAFT: InquiryDraft = { category: 'bug', body: '', contact: '' };
 /**
  * お問い合わせの状態（開く・自分の送ったものと返信・まだ見ていない返信・送信）。
  * ボタンは置き場所ごとに出し（成長ログの下・30 歳のリザルトのシェアの並び）、画面と「●」はここで 1 つにまとめる。
- * repo が null（まだ読み込み中）なら何もしない
+ * repo が null（まだ読み込み中）なら何もしない。onCount：送ったお問い合わせの数が分かったとき（キャラの解放に使う）
  */
-export function useInquiryCenter(repo: InquiryRepository | null, storage: KeyValueStorage | null, onOpen?: () => void) {
+export function useInquiryCenter(
+  repo: InquiryRepository | null,
+  storage: KeyValueStorage | null,
+  onOpen?: () => void,
+  onCount?: (count: number) => void,
+) {
+  const countRef = useRef(onCount);
+  useEffect(() => {
+    countRef.current = onCount;
+  });
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<InquiryDraft>(EMPTY_DRAFT);
   const [send, setSend] = useState<InquirySendState>({ status: 'idle' });
@@ -39,7 +48,9 @@ export function useInquiryCenter(repo: InquiryRepository | null, storage: KeyVal
     async function run() {
       try {
         const list = await r.listMine();
-        if (!cancelled) setUnread(unreadReplies(list, readSeen(storage)));
+        if (cancelled) return;
+        setUnread(unreadReplies(list, readSeen(storage)));
+        countRef.current?.(list.length);
       } catch (e) {
         console.warn('お問い合わせの返信を確かめられませんでした', e);
       }
@@ -56,6 +67,7 @@ export function useInquiryCenter(repo: InquiryRepository | null, storage: KeyVal
     try {
       const list = await r.listMine();
       setMine(list);
+      countRef.current?.(list.length);
       const seen = readSeen(storage);
       for (const q of list) if (q.status === 'replied') seen.add(q.id);
       try {

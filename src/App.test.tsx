@@ -366,6 +366,11 @@ describe('お問い合わせ（利用者が送る → 管理者が返信 → 利
     // 送ったあとは入力が空に戻る
     expect(within(dialog).getByLabelText('お問い合わせ内容（必須）')).toHaveValue('');
     await user.click(within(dialog).getByRole('button', { name: '閉じる' }));
+    expect(screen.queryByRole('dialog', { name: '✉ お問い合わせ' })).not.toBeInTheDocument();
+    // 1 件送ったので、サポーター限定のキャラ（コーラルピンク）が解放されてお祝いが出る
+    const unlock = screen.getByRole('dialog', { name: /新しいキャラ＆テーマカラーが解放されました/ });
+    expect(within(unlock).getByTestId('unlock-theme')).toHaveTextContent('コーラルピンク');
+    await user.click(within(unlock).getByRole('button', { name: 'あとで' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

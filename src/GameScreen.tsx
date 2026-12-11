@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BgmTrack } from './audio/bgm';
 import { revealDelay, type Cue } from './audio/schedule';
 import { silentSoundPlayer, type SoundPlayer } from './audio/soundPlayer';
@@ -20,6 +20,12 @@ import { LifeDetail } from './components/LifeDetail';
 import { MonsterIntroOverlay } from './components/MonsterIntro';
 import { countAdminTap } from './domain/admin';
 import { useInquiryCenter } from './InquiryCenter';
+import { useCollection } from './CollectionCenter';
+import { CharacterBook } from './components/CharacterBook';
+import { EffectBook } from './components/EffectBook';
+import { UnlockDialog } from './components/UnlockDialog';
+import { effectsOfGame, effectsOfSpin, type EffectId } from './domain/effectBook';
+import { INITIAL_COLLECTION, type Collection } from './domain/unlock';
 import { InquiryButton } from './components/InquiryButton';
 import { InstallCenter } from './InstallCenter';
 import { AutoPlayBar } from './components/AutoPlayBar';
@@ -57,7 +63,7 @@ import { awakeningLogText, awakeningShown, awakeningStatusText, isAwakeningEntry
 import { CHANCE_AURA } from './domain/chance';
 import { cutInOf, type CutIn } from './domain/effects';
 import { canSpin, isFinished, isGoal, newGame, restart, spin, totalOf } from './domain/game';
-import { isMonster, MONSTER_INTRO, MONSTER_ROUTE_LABEL } from './domain/heroine';
+import { isMonster, MONSTER_INTRO, MONSTER_ROUTE_LABEL, type CharacterId } from './domain/heroine';
 import { kakuhenEventOf, kakuhenLogText, kakuhenStatusText, type KakuhenEvent } from './domain/kakuhen';
 import { ageOf, debutOf } from './domain/life';
 import { missionProgressText, missionText, missionTurnsLeft } from './domain/mission';
@@ -163,7 +169,24 @@ interface Props {
   installer?: Installer;
   /** 画像の先読み（その人生のヒロインの絵とロゴ）。省略時は先読みしない */
   preloader?: ArtPreloader;
+  /**
+   * 👗 キャラの解放・着せ替えと 🎬 演出図鑑を使うか（既定は使う）。演出ギャラリー・演出図鑑の見返しの画面では false
+   * （解放を判定・保存しない。ヒロインは今までどおり 6 人から抽選）
+   */
+  collect?: boolean;
+  /** collect が false のときのテーマカラー（演出図鑑から見るときは着せ替えている子の色） */
+  theme?: CharacterId;
+  /** 演出図鑑で、見た演出をもう一度見る画面（App が演出ギャラリーと同じしくみで作る）。省略時は「▶ 見る」を出さない */
+  replay?: (id: EffectId, theme: CharacterId, onBack: () => void) => ReactNode;
 }
+
+/** アルバムのタブ */
+type AlbumTab = 'lives' | 'chara' | 'effects';
+const ALBUM_TABS: readonly { readonly id: AlbumTab; readonly label: string }[] = [
+  { id: 'lives', label: '📖 人生' },
+  { id: 'chara', label: '👗 キャラ' },
+  { id: 'effects', label: '🎬 演出図鑑' },
+];
 
 /** 成長アルバムの画面（closed：ゲームの画面） */
 type Album =
@@ -510,24 +533,56 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** カテゴリを読み込み、保存済みのゲームを復元する（なければ新しく始める） */
-async function boot(backend: Backend, rng: Rng): Promise<{ categories: Category[]; game: GameState; created: boolean }> {
+/** 起動したときに読み込んだもの */
+interface Booted {
+  readonly categories: Category[];
+  readonly game: GameState;
+  readonly created: boolean;
+  /** キャラの解放と演出図鑑（collect が false なら null） */
+  readonly collection: { readonly value: Collection; readonly writable: boolean; readonly goals: number } | null;
+}
+
+/**
+ * キャラの解放と演出図鑑を読む。読めなかったら最初の状態で遊べるようにし、保存はしない（保存してあるものを消さないため）。
+ * goals：アルバムに残っている人生の数（30 歳のゴールで解放するキャラの判定）
+ */
+async function loadCollection(backend: Backend): Promise<NonNullable<Booted['collection']>> {
+  let value = INITIAL_COLLECTION;
+  let writable = true;
+  try {
+    value = (await backend.collection.load()) ?? INITIAL_COLLECTION;
+  } catch (e) {
+    writable = false;
+    console.warn('キャラの解放・演出図鑑を読み込めませんでした（この間は保存しません）', e);
+  }
+  let goals = 0;
+  try {
+    goals = (await backend.game.loadAlbum()).length;
+  } catch (e) {
+    console.warn('アルバムを読み込めませんでした（キャラの解放の判定）', e);
+  }
+  return { value, writable, goals };
+}
+
+/** カテゴリを読み込み、保存済みのゲームを復元する（なければ新しく始める。ヒロインは着せ替えで選んでいる子） */
+async function boot(backend: Backend, rng: Rng, collect: boolean): Promise<Booted> {
   const categories = requireGameCategories(await backend.menu.fetchCategories());
+  const collection = collect ? await loadCollection(backend) : null;
   let game = await backend.game.load();
   if (game !== null) {
     // タイムスリップ抽選に当たったまま閉じていたら、戻った年齢の状態にしてから始める
     if (pendingTimeSlipOf(game) !== null) {
       const slipped = applyTimeSlip(game);
       await backend.game.saveTimeSlip(slipped);
-      return { categories, game: slipped, created: false };
+      return { categories, game: slipped, created: false, collection };
     }
-    return { categories, game, created: false };
+    return { categories, game, created: false, collection };
   }
-  await backend.game.create(newGame(rng));
+  await backend.game.create(newGame(rng, 0, collection?.value.selected));
   // 同時に作成された場合も、保存されたほうに合わせる
   game = await backend.game.load();
   if (game === null) throw new Error('ゲームの作成に失敗しました');
-  return { categories, game, created: true };
+  return { categories, game, created: true, collection };
 }
 
 /** モンスター娘ルートが始まったときの成長ログの行 */
@@ -546,8 +601,11 @@ export function GameScreen({
   sharer = noopSharer,
   art = NO_ART,
   onSecretCommand,
-  installer = noopInstaller,
+  installer: installerProp,
   preloader = noopPreloader,
+  collect = true,
+  theme,
+  replay,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
   /** 隠しコマンド（「データ：」のタップの時刻） */
@@ -575,6 +633,15 @@ export function GameScreen({
   const copyTimer = useRef<number | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [album, setAlbum] = useState<Album>({ status: 'closed' });
+  const [albumTab, setAlbumTab] = useState<AlbumTab>('lives');
+  /** 演出図鑑で見返している演出 */
+  const [replaying, setReplaying] = useState<EffectId | null>(null);
+  /** 👗 キャラの解放と 🎬 演出図鑑（新しく解放したらオートを止めて、お祝いを見せる） */
+  const col = useCollection(() => setAuto('off'));
+  const { init: initCollection, report } = col;
+  const installer = installerProp ?? noopInstaller;
+  /** アプリとして開いているか（ホーム画面・デスクトップから。開いている間は変わらない。installer がなければ開いていない扱い） */
+  const [standalone] = useState(() => installerProp?.state().standalone ?? false);
   /** 直前のスピン前の総合値と順位（この画面で回したときだけ。差分表示用） */
   const [previous, setPrevious] = useState<Previous | null>(null);
   const [soundOn, setSoundOn] = useState(() => loadSoundEnabled(settingsStorage));
@@ -713,15 +780,18 @@ export function GameScreen({
   /** 𝕏 の投稿画面を開く（ポップアップを止められないよう、クリックの処理の中ですぐ開く） */
   function shareOnX(text: string) {
     sharer.open(tweetUrlOf(text));
+    report({ shared: true });
   }
 
   /** LINE で送る画面を開く（𝕏 と同じく、クリックの処理の中ですぐ開く） */
   function shareOnLine(text: string) {
     sharer.open(lineShareUrlOf(text));
+    report({ shared: true });
   }
 
   /** 共有シートが使えればそれで、使えなければクリップボードにコピーして「コピーしました！」 */
   async function shareOrCopy(text: string) {
+    report({ shared: true });
     if (sharer.canShare()) {
       try {
         await sharer.share(text);
@@ -795,10 +865,11 @@ export function GameScreen({
     let cancelled = false;
     async function run() {
       try {
-        const r = await boot(backend, rng);
+        const r = await boot(backend, rng, collect);
         if (cancelled) return;
         setGame(r.game);
         startRoute(r);
+        startCollection(r, backend);
         setPhase({
           status: 'ready',
           backend,
@@ -810,10 +881,11 @@ export function GameScreen({
           return;
         }
         try {
-          const r = await boot(fallback, rng);
+          const r = await boot(fallback, rng, collect);
           if (cancelled) return;
           setGame(r.game);
           startRoute(r);
+          startCollection(r, fallback);
           setPhase({
             status: 'ready',
             backend: fallback,
@@ -832,14 +904,25 @@ export function GameScreen({
       setLogs([monsterIntroLog(r.game.cycle)]);
       setMonsterIntro(true);
     }
+    /** キャラの解放と演出図鑑：すでに満たしている条件（30 歳を遊び切った・アプリとして開いた・モンスター娘ルート）はここで解放 */
+    function startCollection(r: Booted, b: Backend) {
+      if (r.collection === null) return;
+      const goals = r.collection.goals + (isFinished(r.game) ? 1 : 0);
+      initCollection(r.collection.value, r.collection.writable ? b.collection : null, { goals, app: standalone, inquiries: 0 }, effectsOfGame(r.game));
+    }
     void run();
     return () => {
       cancelled = true;
     };
-  }, [backend, fallback, rng]);
+  }, [backend, fallback, rng, collect, initCollection, standalone]);
 
   // お問い合わせ（成長ログの下と 30 歳のリザルトのボタンで、同じ画面と「●」を使う。開いたらオートを止める）
-  const inquiry = useInquiryCenter(phase.status === 'ready' ? phase.backend.inquiries : null, settingsStorage, () => setAuto('off'));
+  const inquiry = useInquiryCenter(
+    phase.status === 'ready' ? phase.backend.inquiries : null,
+    settingsStorage,
+    () => setAuto('off'),
+    (count) => report({ inquiries: count }),
+  );
 
   // その人生のヒロインの絵とロゴを、すきま時間に先読みしておく（演出が出た瞬間に絵が出るように）
   const heroineNow = game?.heroine ?? null;
@@ -862,9 +945,19 @@ export function GameScreen({
     return () => clearTimeout(id);
   }, [auto, busy, game, phase, album, show, autoPanels]);
 
+  // 解放のお祝いは、回した演出がすべて終わって手が空いてから出す（演出の途中に重ねない）
+  const celebrating =
+    col.celebration !== null && !busy && !inProgress(show, autoPanels) && monsterCurtain === null && !monsterIntro ? col.celebration : null;
+  useEffect(() => {
+    if (celebrating !== null && soundOn) sound.cue(celebrating === 'aurora' ? 'premium' : 'mission-success');
+  }, [celebrating, soundOn, sound]);
+
+  /** テーマカラー（着せ替えている子の色。演出ギャラリー・演出図鑑の見返しは渡された色） */
+  const themeId: CharacterId = collect ? (col.collection?.selected ?? 'brown') : (theme ?? 'brown');
+
   if (phase.status === 'loading' || (phase.status === 'ready' && game === null)) {
     return (
-      <Shell toggle={toggle}>
+      <Shell toggle={toggle} theme={themeId}>
         <p role="status" className="text-center text-sm text-ink-soft">
           読み込み中…
         </p>
@@ -873,7 +966,7 @@ export function GameScreen({
   }
   if (phase.status === 'error' || game === null) {
     return (
-      <Shell toggle={toggle}>
+      <Shell toggle={toggle} theme={themeId}>
         <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
           読み込めませんでした：{phase.status === 'error' ? phase.message : ''}
         </p>
@@ -886,6 +979,23 @@ export function GameScreen({
   const goal = isGoal(current);
   /** 人生を終えた（30 歳で、タイムスリップしないことが決まった） */
   const finished = isFinished(current);
+  /** 着せ替えると、この人生のヒロインもすぐ変わるか（まだ 0 歳で、モンスター娘ルートでない） */
+  const changesNow = current.turn === 0 && current.lastSpin === null && !isMonster(current.heroine) && !busy;
+  /** 🎉 解放のお祝い（画面全体に重ねる） */
+  const celebrationOverlay =
+    celebrating !== null ? (
+      <UnlockDialog
+        id={celebrating}
+        pending={col.pending}
+        art={art}
+        instant={animation === 'instant'}
+        onWear={() => {
+          col.dismiss();
+          void chooseCharacter(celebrating);
+        }}
+        onLater={col.dismiss}
+      />
+    ) : null;
   const nameOf = (id: string): string => categories.find((c) => c.id === id)?.name ?? id;
   const total = totalOf(current.stats);
 
@@ -1065,6 +1175,11 @@ export function GameScreen({
       const delay = revealDelay(nowSeconds() - clickedAt, holdOf(holdPlan));
       setGame(next);
       setPrevious({ total, peerRank: peerRank(total, current.turn) });
+      // 演出図鑑：その回に出会った演出（抽選で選んだもの。高速オート・演出なしでも数える）と、30 歳で人生を終えたか
+      report({
+        effects: effectsOfSpin({ before: current, after: next, presentation: p, buildup: rolledBuildup }),
+        finishedLife: isFinished(next) && !isFinished(current),
+      });
       const last = next.lastSpin;
       if (!last) {
         setShow(null);
@@ -1470,12 +1585,28 @@ export function GameScreen({
     if (soundOn) sound.cue('monster');
   }
 
+  /**
+   * 着せ替え：テーマカラーはすぐ、キャラは次の人生から。いまの人生がまだ 0 歳（1 回も回していない・モンスター娘ルートでない）なら、
+   * この人生のヒロインもすぐ着せ替える（保存してから画面を変える。失敗してもテーマカラーと次の人生の子は変わる）
+   */
+  async function chooseCharacter(id: CharacterId) {
+    col.select(id);
+    if (!changesNow || current.heroine === id) return;
+    const next: GameState = { ...current, heroine: id };
+    try {
+      await active.game.saveHeroine(next);
+      setGame(next);
+    } catch (e) {
+      console.warn('この人生のヒロインを着せ替えられませんでした（次の人生から変わります）', e);
+    }
+  }
+
   async function handleRestart() {
     if (busy || !finished) return;
     setBusy(true);
     setOpError(null);
     try {
-      const next = restart(current, rng);
+      const next = restart(current, rng, collect ? col.collection?.selected : undefined);
       // 終えた人生をアルバムに残してから、次の人生を始める（1 つのトランザクション）
       await active.game.startNewCycle(next, lifeRecordOf(current, resultOf(current, categories), null));
       clearTimers();
@@ -1483,6 +1614,7 @@ export function GameScreen({
       setShow(null);
       setPrevious(null);
       setCopyStatus('idle');
+      report({ effects: effectsOfGame(next) });
       // 次の人生がモンスター娘ルートなら、全画面と音とログで知らせる
       const monster = isMonster(next.heroine);
       setLogs(monster ? [monsterIntroLog(next.cycle)] : []);
@@ -1523,23 +1655,56 @@ export function GameScreen({
           ◀ ゲームに戻る
         </button>
       );
+    if (replaying !== null && replay) return replay(replaying, themeId, () => setReplaying(null));
+    const collection = col.collection;
+    const tabs = collect && collection !== null && album.status !== 'detail';
     return (
-      <Shell stage={lifeStageIdOf(current.turn)} toggle={toggle}>
+      <Shell stage={lifeStageIdOf(current.turn)} toggle={toggle} theme={themeId} overlay={celebrationOverlay}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-ink">📖 成長アルバム</h2>
           {back}
         </div>
-        {album.status === 'loading' && (
+        {tabs && (
+          <div role="tablist" aria-label="アルバムの中身" className="flex gap-1.5">
+            {ALBUM_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={albumTab === t.id}
+                onClick={() => setAlbumTab(t.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-extrabold ring-1 ${
+                  albumTab === t.id ? 'bg-pink-400 text-night-950 ring-pink-200' : 'bg-night-800 text-ink-soft ring-white/15'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {tabs && albumTab === 'chara' && (
+          <CharacterBook
+            collection={collection}
+            facts={{ ...col.facts, shared: collection.shared, seenEffects: collection.seenEffects.length }}
+            art={art}
+            changesNow={changesNow}
+            onSelect={(id) => void chooseCharacter(id)}
+          />
+        )}
+        {tabs && albumTab === 'effects' && (
+          <EffectBook seen={collection.seenEffects} {...(replay ? { onPlay: (id: EffectId) => setReplaying(id) } : {})} />
+        )}
+        {(!tabs || albumTab === 'lives') && album.status === 'loading' && (
           <p role="status" className="text-center text-sm text-ink-soft">
             アルバムを読み込み中…
           </p>
         )}
-        {album.status === 'error' && (
+        {(!tabs || albumTab === 'lives') && album.status === 'error' && (
           <p role="alert" className="rounded-xl bg-red-500/15 p-3 text-sm font-bold text-red-200 ring-1 ring-red-400/40">
             アルバムを読み込めませんでした：{album.message}
           </p>
         )}
-        {album.status === 'list' && (
+        {(!tabs || albumTab === 'lives') && album.status === 'list' && (
           <AlbumView lives={album.lives} categories={categories} art={art} onOpen={(life) => void openLife(album.lives, life)} />
         )}
         {album.status === 'detail' && (
@@ -1602,6 +1767,7 @@ export function GameScreen({
     <Shell
       columns
       stage={stage}
+      theme={themeId}
       toggle={
         <>
           <button
@@ -1624,6 +1790,7 @@ export function GameScreen({
       lamp={!showResult && (show?.presentation.lamp ?? false)}
       overlay={
         <>
+          {celebrationOverlay}
           {awakeningOn && <AwakeningFrame />}
           {aura !== null && <ChanceAura level={aura} />}
           {show && show.zone !== null && !show.celebrated && animation === 'full' && !fastShow && <ZoneStrip level={show.zone} />}
@@ -1926,6 +2093,8 @@ interface ShellProps {
   frozen?: boolean;
   /** PC（lg 以上）で 2 列にする（children は左の列と右の列の 2 つ）。false なら全幅 */
   columns?: boolean;
+  /** テーマカラー（着せ替えている子。index.css の [data-theme] でアクセントの色を差し替える） */
+  theme?: CharacterId;
 }
 
 function Shell({
@@ -1937,9 +2106,11 @@ function Shell({
   overlay = null,
   frozen = false,
   columns = false,
+  theme = 'brown',
 }: ShellProps) {
   return (
-    <>
+    <div data-theme={theme} data-testid="theme-root" className="contents">
+      {theme === 'aurora' && <div aria-hidden="true" className="aurora-veil" />}
       <div data-frozen={frozen ? 'true' : undefined} className={frozen ? 'freeze-all' : undefined}>
         <StageBackdrop stage={stage} />
         <main
@@ -1969,7 +2140,7 @@ function Shell({
         </main>
       </div>
       {overlay}
-    </>
+    </div>
   );
 }
 
