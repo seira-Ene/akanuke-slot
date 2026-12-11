@@ -10,16 +10,17 @@ import { STAT_IDS, type GameState, type Rng } from './types';
  * - kore：「これは…？」のような文字が画面の下のほうに差し込まれる（画面は止めない）
  * - blackout：急に暗転してスポットライト。一瞬の無音のあと、ロゴが光って出る（ガセは何も出ずに明るく戻る）
  * - curtain：劇場のカーテン。半分まで閉まってチラ見せ（予兆）→ ガシャン！と完全に閉まる（本閉鎖。幕の色がそのまま期待度）
- *   → 隙間から光が漏れて幕が震える（最終煽り）→ 一気に開いてロゴ・文字。半分で開き直すガセもある（CurtainPlan）。
+ *   → 隙間から光が漏れて幕が震える（最終煽り）→ 一気に開いてロゴ・文字（CurtainPlan）。
  *   幕の昇格（赤 → 金 → 虹）は「誘惑 VS 垢抜け」の対決の前のカーテンと、30 歳のタイムスリップ抽選（timeslip.ts）だけ
  * - stepup：ステップアップ予告。オーラが 青「おや…？」→ 緑「これは…？」→ 赤「激熱!!」→ 虹「鉄板!!」と昇格する
  * - push：画面の真ん中に「PUSH!!」のデカボタン。押すたびに枠が 白 → 青 → 緑 → 赤 → 虹 と昇格し、最後にロゴが飛び出す
  * - freeze：PREMIUM 専用。押してもリールも画面も動かない完全硬直のあと、虹の閃光で SUPER PREMIUM
- * - battle：カーテンが開くと「😈 誘惑 VS ✨ 垢抜け」の対決。押し合いと火花のあと、勝てば大当たり・確変へ（負け・引き分けもある）
+ * - battle：カーテンが開くと「😈 誘惑 VS ✨ 垢抜け」の対決。押し合いと火花のあと、勝って大当たり・確変へ
  * - comeback：逆転復活。一度ハズレ目で全部止まったあと、ヒビ・「まだ終わらない…！」「RETURN」で回り直して本当の結果へ
  * - glitch：システムバグ。画面がガクガク揺れて色がずれ、ノイズと「ERROR」「システムに異常発生…」がちらつく
  *   → 電源が落ちたように真っ暗 →「REBOOT…」→ 閃光とロゴ。大当たり・確変突入だけ（出たら当たり確定。ガセはない）
- * ロゴ・文字（reveal）と確定のしるし（虹のオーラ・虹の枠・フリーズ）は本当の結果のときだけ出す
+ * 溜めは大当たり級の回（PREMIUM・確変突入・大当たりのカットイン）にだけ出す（ガセなし。出たら必ず大当たり級）。
+ * ロゴ・文字（reveal）と確定のしるし（虹のオーラ・虹の枠・フリーズ）も本当の結果のときだけ
  * （うそをつかない。buildup.test.ts の 10 万回の抽選で保証）
  */
 export type BuildupKind = 'kore' | 'blackout' | 'curtain' | 'battle' | 'stepup' | 'push' | 'freeze' | 'comeback' | 'glitch';
@@ -213,8 +214,7 @@ export function heatOf(h: HeatInput): BuildupHeat {
 
 /**
  * 熱さごとの溜めの出やすさ（1 回の抽選で、上から順に当たりを見る。合計が 1 を超えないこと）。
- * ガセ（cold の溜め）は少しだけ混ぜて期待感を出す。画面全体が切り替わる暗転・カーテンは熱い回が中心。
- * 目安（20 万回）：溜めは全スピンの約 12%、ガセは約 1.5%（演出が出るのがふつうに見えないよう、外れ・小当たりの回は控えめ）。
+ * ガセなし：小当たり（small）・何もない回（cold）には溜めを出さない。溜めが出たら必ず大当たり級。
  * 30 歳のゴールの回は押したときの溜めを出さず、止まったあとにタイムスリップ抽選のカーテン（timeslip.ts）が必ず閉まる。
  * ステップアップの赤以上は大半が大当たり・確変、虹は 100%。PUSH 約 1.1%・逆転復活 約 0.9%・フリーズ 約 0.1%。
  * システムバグ（glitch）は大当たり・確変突入だけ（出たら当たり確定）で、全スピンの約 0.6%（10 人生に 1 回くらい）。
@@ -225,8 +225,8 @@ export const BUILDUP_TABLE: Readonly<Record<BuildupHeat, Readonly<Partial<Record
   goal: {},
   kakuhen: { curtain: 0.2, battle: 0.08, push: 0.12, comeback: 0.08, stepup: 0.2, kore: 0.12, glitch: 0.08 },
   jackpot: { curtain: 0.024, blackout: 0.04, battle: 0.048, push: 0.052, comeback: 0.048, stepup: 0.096, kore: 0.092, glitch: 0.03 },
-  small: { curtain: 0.003, battle: 0.0085, stepup: 0.02, kore: 0.0285 },
-  cold: { curtain: 0.0005, blackout: 0.004, battle: 0.002, stepup: 0.015, kore: 0.016 },
+  small: {},
+  cold: {},
 };
 
 /** 抽選で当たりを見る順（上の表の合計を 1 から下へ積み上げる） */
@@ -291,9 +291,7 @@ export function buildupOf(h: HeatInput, rng: Rng, comebackOk = true): Buildup | 
   if (kind === 'battle')
     return { ...base, battle: battleOf(heat, h.age ?? 0, rText), curtain: curtainOf(BATTLE_CURTAIN_TABLE[heat], false, rLevel) };
   if (kind === 'curtain') {
-    // 小当たり・何もない回のカーテンは半分で開き直すガセ
-    const fake = heat === 'small' || heat === 'cold';
-    return { ...base, curtain: curtainOf(CURTAIN_TABLE[heat], fake, rLevel) };
+    return { ...base, curtain: curtainOf(CURTAIN_TABLE[heat], false, rLevel) };
   }
   return base;
 }

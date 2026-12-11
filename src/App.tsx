@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AdminScreen } from './AdminScreen';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { SoundPlayer } from './audio/soundPlayer';
 import { AdminLoginDialog, type AdminLoginState } from './components/AdminLoginDialog';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
@@ -33,7 +32,12 @@ interface Props {
   preloader?: ArtPreloader;
   /** アクセスログに残す、この訪問（端末の種類・アプリとして開いたか・どこから来たか）。省略時は記録しない */
   visit?: Visit;
+  /** 開いた瞬間に出す「前回の画面」を覚えておく場所（本番は localStorage）。省略時はゲームの読み込みを待つ */
+  cache?: KeyValueStorage | null;
 }
+
+/** 管理画面は運営だけが使うので、開くときに読み込む（遊ぶ人が最初に読み込む量を減らす） */
+const AdminScreen = lazy(() => import('./AdminScreen').then((m) => ({ default: m.AdminScreen })));
 
 /** メンテナンスの設定を読む。読めなかったときは遊べるようにする（くわしくはコンソールだけ） */
 async function loadMaintenanceSafely(backend: Backend): Promise<MaintenanceSettings> {
@@ -45,15 +49,19 @@ async function loadMaintenanceSafely(backend: Backend): Promise<MaintenanceSetti
   }
 }
 
-/** checking：メンテナンスか確かめている／game：ゲーム／maintenance：メンテナンスの画面／admin：管理画面 */
+/**
+ * checking：メンテナンスか確かめている（ゲームの画面は先に出して読み込みも始めるが、確かめ終わるまで回せない）／
+ * game：ゲーム／maintenance：メンテナンスの画面／admin：管理画面
+ */
 type Mode = 'checking' | 'game' | 'maintenance' | 'admin';
 
 /**
- * 画面の切り替え：メンテナンスか確かめて、ゲームかメンテナンスの画面を出す。隠しコマンドで管理者ログイン → 管理画面。
+ * 画面の切り替え：メンテナンスか確かめて、ゲームかメンテナンスの画面を出す（確かめている間もゲームの画面と読み込みは先に進める）。
+ * 隠しコマンドで管理者ログイン → 管理画面。
  * メンテナンスは起動したときと、画面に戻ってきたときに確かめる（管理者としてログイン中はメンテナンス中でもゲームを出す）。
  * 管理者の通行証は、このコンポーネントのメモリだけに持つ（端末には保存しない）
  */
-export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art, installer, preloader, visit }: Props) {
+export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art, installer, preloader, visit, cache }: Props) {
   const [mode, setMode] = useState<Mode>('checking');
   const [settings, setSettings] = useState<MaintenanceSettings>(MAINTENANCE_OFF);
   const [token, setToken] = useState<string | null>(null);
@@ -153,26 +161,27 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
 
   if (mode === 'admin' && token !== null) {
     return (
-      <AdminScreen
-        {...shared}
-        token={token}
-        admin={backend.admin}
-        maintenance={settings}
-        onMaintenanceSaved={setSettings}
-        onExitToGame={() => setMode('game')}
-        onLogout={signOut}
-        onSessionExpired={() => {
-          signOut();
-          setLogin('idle');
-        }}
-      />
-    );
-  }
-  if (mode === 'checking') {
-    return (
-      <main className="flex min-h-dvh items-center justify-center bg-night-950 text-sm text-ink-soft" aria-busy="true">
-        読み込み中…
-      </main>
+      <Suspense
+        fallback={
+          <main className="flex min-h-dvh items-center justify-center bg-night-950 text-sm text-ink-soft" aria-busy="true">
+            管理画面を読み込み中…
+          </main>
+        }
+      >
+        <AdminScreen
+          {...shared}
+          token={token}
+          admin={backend.admin}
+          maintenance={settings}
+          onMaintenanceSaved={setSettings}
+          onExitToGame={() => setMode('game')}
+          onLogout={signOut}
+          onSessionExpired={() => {
+            signOut();
+            setLogin('idle');
+          }}
+        />
+      </Suspense>
     );
   }
   if (mode === 'maintenance') {
@@ -198,6 +207,8 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
         fallback={fallback}
         {...shared}
         {...(installer ? { installer } : {})}
+        {...(cache !== undefined ? { cache } : {})}
+        locked={mode === 'checking'}
         onSecretCommand={openLogin}
         replay={replay}
       />

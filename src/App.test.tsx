@@ -509,11 +509,16 @@ describe('演出ギャラリー（管理画面のタブ）', { timeout: 30_000 }
     expect(screen.getByTestId('heart-lamp')).toHaveAttribute('data-lit', 'true');
   });
 
-  it('モンスター娘ルート解放は、開いた瞬間に「👹 隠しルート解放!!」が出る', async () => {
+  it('モンスター娘ルート解放は、6 歳のデビューの回を回すと「👹 隠しルート解放!!」が出る（開いた瞬間には出ない）', async () => {
     const { user } = setup();
     await openGallery(user);
     await user.click(screen.getByRole('button', { name: /モンスター娘ルート解放/ }));
-    // 全画面とログの両方に出る
+    const spinButton = await screen.findByRole('button', { name: '回す' });
+    expect(screen.queryByText(/隠しルート解放/)).not.toBeInTheDocument();
+    await user.click(spinButton);
+    // カットインを閉じて手が空いたら、全画面とログの両方に出る
+    const cut = screen.queryByTestId('cut-in');
+    if (cut) await user.click(cut);
     expect((await screen.findAllByText(/隠しルート解放/)).length).toBeGreaterThanOrEqual(1);
   });
 

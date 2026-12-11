@@ -33,7 +33,7 @@ const zero = () => 0;
 
 /** 結果の乱数の数：新しい人生で 10 個（初期値 6・得意・苦手・ヒロイン 2）、1 回のスピンで 18 個（6 マスの 12 個・前兆・オーラ・PREMIUM・確変・覚醒ゾーン・タイムスリップの抽選） */
 const NEW_GAME_DRAWS = 10;
-/** 新しい人生の中の位置：モンスター娘ルートの抽選（1 − 7% 以上で当たり） */
+/** 新しい人生の中の位置：以前のモンスター娘ルートの抽選（いまは読み飛ばす。0 歳では隠しルートにならない） */
 const MONSTER_DRAW = 8;
 const SPIN_DRAWS = 18;
 /** そのスピンの中の位置：PREMIUM の抽選と、確変の突入・継続の抽選 */
@@ -58,6 +58,10 @@ const slipAt = (r: number) => zeroExcept((s, k) => (s === 14 && k === SLIP_DRAW 
 
 /** rng = 0 のまま、spinIndex 回目（0 始まり）のスピンで覚醒ゾーンの突入が決まる（次の回から 3 回） */
 const awakenAfter = (spinIndex: number) => zeroExcept((s, k) => (s === spinIndex && k === AWAKENING_DRAW ? 0.99 : null));
+
+/** rng = 0 のまま、6 歳のデビューに届く回（3 回目）でモンスター娘ルートに分かれる（分かれ道の乱数はタイムスリップと同じ位置） */
+const monsterAtSix = (more: (spinIndex: number, k: number) => number | null = () => null) =>
+  zeroExcept((s, k) => (s === 2 && k === SLIP_DRAW ? 0.99 : more(s, k)));
 
 /** 1 回目のスピンが PREMIUM（全マス虹なので出してよい回）。PREMIUM の回は必ず確変に突入する */
 const premiumFirst = () => zeroExcept((s, k) => (s === 0 && k === PREMIUM_DRAW ? 0.99 : null));
@@ -635,7 +639,7 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
 
   it('予告：押した回の予告の色が鳴り、しるしに出る。ナビは対象のマスに「激アツ！」', async () => {
     const { player, calls } = recordingSound();
-    // 虹 5 マス（苦手のヘアは +22 のゴールド。格 3）。予告 0.5 → 赤、ナビ 0.9 → 虹のマスに激アツ！
+    // 虹 5 マス（苦手のヘアは +22 のゴールド。格 3）。予告 0.5 → 赤、ナビ 0.9 → 虹のマスに激アツ！・ゴールドのマスに注目！
     const { user } = await setup(fakeSupabase(), {
       sound: player,
       settingsStorage: bgmOff(),
@@ -646,8 +650,8 @@ describe('スロットの期待度演出（instant：待ちなしでも、その
     expect(calls).toContain('cue:flash-red');
     expect(marks()).toHaveTextContent('予告：赤');
     expect(within(panel('スキンケア')).getByTestId('navi')).toHaveTextContent('激アツ！');
-    expect(within(grid()).getAllByTestId('navi')).toHaveLength(5);
-    expect(within(panel('ヘア')).queryByTestId('navi')).not.toBeInTheDocument();
+    expect(within(grid()).getAllByTestId('navi')).toHaveLength(6);
+    expect(within(panel('ヘア')).getByTestId('navi')).toHaveTextContent('注目！');
   });
 
   it('擬似連：instant では帯を出さず、しるしに「擬似連 ×3」', async () => {
@@ -1937,54 +1941,77 @@ describe('確変モード（第 8 週 ステップ 5 の受入基準）', () => 
       expect(overlay()).not.toBeInTheDocument();
     });
 
-    it('継続の抽選に外れると「確変終了…」と、確変の回数と伸び', async () => {
+    it('継続の抽選に外れた回は、全画面の抽選を出さず（ガセなし）、成長ログに「確変終了」と確変の回数と伸び', async () => {
       await setupFull(premiumFirst());
       for (let i = 0; i < 3; i++) await click(spinButton());
       await click(spinButton());
-      advanceUntil(() => overlay()?.getAttribute('data-phase') === 'result');
-      expect(overlay()).toHaveAttribute('data-kind', 'end');
-      expect(overlay()).toHaveTextContent('確変終了…');
-      expect(overlay()).toHaveTextContent(/3 回で 総合 \+[\d,]+/);
+      advance(10_000);
+      expect(overlay()).not.toBeInTheDocument();
+      expect(screen.queryByTestId('kakuhen-strip')).not.toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent(/確変終了：3 回で 総合 \+[\d,]+/);
     });
   });
 });
 
-describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ステップ 6 の受入基準）', () => {
-  /** 最初の人生がモンスター娘ルート（ほかの乱数は 0 のまま） */
-  function monsterFirst(): Rng {
-    let i = 0;
-    return () => (i++ === MONSTER_DRAW ? 0.99 : 0);
-  }
-  /** 最初の人生はふつうのヒロイン、2 周目（15 回のあと）がモンスター娘ルート */
+describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ステップ 6 の受入基準。本番公開後に 6 歳のデビューで分かれるように）', () => {
+  /** 最初の人生はふつうのヒロイン、2 周目（15 回のあと）の以前のモンスター娘の抽選の乱数だけ当たり（いまは 0 歳で分かれない） */
   function monsterSecond(): Rng {
     let i = 0;
     return () => (i++ === NEW_GAME_DRAWS + 15 * SPIN_DRAWS + MONSTER_DRAW ? 0.99 : 0);
   }
   const log = () => screen.getByRole('list', { name: 'ログ' });
+  /** その回の演出（instant ではカットインがタップまで残る）を閉じて、手が空いた状態にする */
+  async function settle(user: ReturnType<typeof userEvent.setup>) {
+    const cut = screen.queryByTestId('cut-in');
+    if (cut) await user.click(cut);
+  }
 
-  it('はじめての人生がモンスター娘ルートなら、全画面の「👹 隠しルート解放!!」（タップで閉じる）とログ、ステージの札', async () => {
-    const { user } = await setup(fakeSupabase(), { rng: monsterFirst() });
-    const intro = screen.getByTestId('monster-intro');
+  it('新しく始めると 0 歳では隠しルートは出ない。6 歳のデビューで分かれたら、演出のあとに全画面の「👹 隠しルート解放!!」（タップで閉じる）とログ、ステージの札', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix() });
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('route-label')).not.toBeInTheDocument();
+    await spinTimes(user, 2);
+    await settle(user);
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    await user.click(spinButton());
+    // その回の演出が終わるまでは、分かれたことを見せない（札も全画面もまだ）
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('route-label')).not.toBeInTheDocument();
+    expect(log()).not.toHaveTextContent('👹 隠しルート解放!!');
+    await settle(user);
+    const intro = await screen.findByTestId('monster-intro');
     expect(intro).toHaveTextContent('👹 隠しルート解放!!');
     expect(intro).toHaveTextContent('モンスター娘の人生がはじまった…！');
     expect(log()).toHaveTextContent('👹 隠しルート解放!! モンスター娘の人生がはじまった…！');
     expect(screen.getByTestId('route-label')).toHaveTextContent('👹 モンスター娘ルート');
     await user.click(intro);
     expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
-    // 画像がなければ、年代で進化する絵文字（0 歳は 👾）
-    expect(within(screen.getByTestId('period-chara')).getByRole('img', { name: '0〜5歳のわたし' })).toHaveTextContent('👾');
+    // 画像がなければ、年代で進化する絵文字（6 歳は 😈）
+    expect(within(screen.getByTestId('period-chara')).getByRole('img')).toHaveTextContent('😈');
   });
 
-  it('成長ログはモンスター娘専用のストーリー。回すと全画面は閉じる', async () => {
-    const { user } = await setup(fakeSupabase(), { rng: monsterFirst() });
+  it('もう一度人生を始めても、0 歳でモンスター娘ルートにはならない（以前の抽選の位置の乱数が当たっても）', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: monsterSecond() });
+    await spinTimes(user, 15);
+    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('route-label')).not.toBeInTheDocument();
+  }, 30_000);
+
+  it('分かれたあとの成長ログはモンスター娘専用のストーリー（6 歳までは分かれる前の子のストーリー）。回すと全画面は閉じる', async () => {
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix() });
+    await spinTimes(user, 3);
+    await settle(user);
+    expect(await screen.findByTestId('monster-intro')).toBeInTheDocument();
+    expect(log()).not.toHaveTextContent(MONSTER_STORIES.baby.skincare[0] ?? '');
     await user.click(spinButton());
     expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
-    expect(log()).toHaveTextContent(`2歳：${MONSTER_STORIES.baby.skincare[0] ?? ''}`);
-    expect(log()).not.toHaveTextContent('ママに保湿してもらい');
+    const text = log().textContent ?? '';
+    expect(MONSTER_STORIES.child.skincare.some((t) => text.includes(`8歳：${t}`))).toBe(true);
   });
 
   it('30 歳のリザルトはモンスター娘の称号（★10 は『伝説の美モンスター女神』）と決め台詞。アルバムに 👹 のしるし', async () => {
-    const { user } = await setup(fakeSupabase(), { rng: monsterFirst() });
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix() });
     await spinTimes(user, 15);
     const card = screen.getByRole('region', { name: 'リザルト' });
     expect(card).toHaveTextContent('伝説の美モンスター女神');
@@ -1998,22 +2025,27 @@ describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ス
     expect(within(first).getByTestId('album-monster')).toHaveTextContent('👹');
   }, 30_000);
 
-  it('もう一度人生を始めてモンスター娘ルートになったら、全画面と専用の音とログ', async () => {
+  it('6 歳で分かれたら、全画面と専用の音とログ', async () => {
     const { player, calls } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { rng: monsterSecond(), sound: player, settingsStorage: bgmOff() });
-    expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
-    await spinTimes(user, 15);
-    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
-    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix(), sound: player, settingsStorage: bgmOff() });
+    await spinTimes(user, 3);
+    expect(calls).not.toContain('cue:monster');
+    await settle(user);
+    expect(await screen.findByTestId('monster-intro')).toBeInTheDocument();
     expect(calls).toContain('cue:monster');
     expect(log()).toHaveTextContent('👹 隠しルート解放!!');
     expect(screen.getByTestId('route-label')).toBeInTheDocument();
-  }, 30_000);
+  });
 
-  it('モンスター娘ルートは専用の BGM。アルバムを開いている間は通常の曲、戻るとまた専用の曲', async () => {
+  it('モンスター娘ルートは専用の BGM（解放が出た瞬間から。それまでは通常の曲）。アルバムを開いている間は通常の曲、戻るとまた専用の曲', async () => {
     const { player, tracks } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { rng: monsterFirst(), sound: player });
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix(), sound: player });
+    await spinTimes(user, 3);
+    expect(tracks.at(-1)).toBe('normal');
+    await settle(user);
+    await screen.findByTestId('monster-intro');
     expect(tracks.at(-1)).toBe('monster');
+    await user.click(screen.getByTestId('monster-intro'));
     await user.click(screen.getByRole('button', { name: '📖 アルバム' }));
     expect(tracks.at(-1)).toBe('normal');
     await user.click(await screen.findByRole('button', { name: '◀ ゲームに戻る' }));
@@ -2021,13 +2053,15 @@ describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ス
   });
 
   it('モンスター娘ルートの確変（炎のステージ）の間は確変アレンジ、終わるとモンスター娘の曲に戻る', async () => {
-    let i = 0;
-    const rng: Rng = () => {
-      const n = i++;
-      return n === MONSTER_DRAW || n === NEW_GAME_DRAWS + PREMIUM_DRAW ? 0.99 : 0;
-    };
     const { player, tracks } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { rng, sound: player });
+    const { user } = await setup(fakeSupabase(), {
+      // 6 歳の回のあとは前兆に入らず（前兆の乱数は 12 個目。大きいと入らない）、8 歳の回が PREMIUM
+      rng: monsterAtSix((s, k) => (s === 2 && k === 12 ? 0.99 : s === 3 && k === PREMIUM_DRAW ? 0.99 : null)),
+      sound: player,
+    });
+    await spinTimes(user, 3);
+    await settle(user);
+    await screen.findByTestId('monster-intro');
     await user.click(spinButton());
     expect(screen.getByTestId('stage-label')).toHaveAttribute('data-stage', 'kakuhen');
     expect(tracks.at(-1)).toBe('monster-kakuhen');
@@ -2045,7 +2079,7 @@ describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ス
     first.unmount();
 
     const { player, tracks } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { rng: monsterFirst(), sound: player });
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix(), sound: player });
     await spinTimes(user, 15);
     expect(screen.getByRole('region', { name: 'リザルト' })).toBeInTheDocument();
     expect(tracks.at(-1)).toBe('monster');
@@ -2053,20 +2087,17 @@ describe('ヒロインと隠しルート「モンスター娘」（第 8 週 ス
     expect(tracks.at(-1)).toBe('normal');
   }, 30_000);
 
-  it('もう一度人生を始めてモンスター娘ルートになったら、カーテンのあと「👹 隠しルート解放!!」が出た瞬間から専用の曲', async () => {
-    const { player, tracks } = recordingSound();
-    const { user } = await setup(fakeSupabase(), { rng: monsterSecond(), sound: player });
-    await spinTimes(user, 15);
-    expect(tracks.at(-1)).toBe('normal');
-    await user.click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
-    expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
-    expect(tracks.at(-1)).toBe('monster');
-  }, 30_000);
-
-  it('ヒロインのフォルダの絵を使う（画像があれば立ち絵）', async () => {
-    const art: ArtLibrary = { heroines: { monster: { 'chara-1-baby': '/art/monster/baby.webp' } }, logos: {} };
-    await setup(fakeSupabase(), { rng: monsterFirst(), art });
-    expect(within(screen.getByTestId('period-chara')).getByRole('img')).toHaveAttribute('src', '/art/monster/baby.webp');
+  it('ヒロインのフォルダの絵を使う（分かれる前は着せ替えている子の絵、解放が出たらモンスター娘の絵）', async () => {
+    const art: ArtLibrary = {
+      heroines: { monster: { 'chara-2-elementary': '/art/monster/child.webp' }, brown: { 'chara-2-elementary': '/art/brown/child.webp' } },
+      logos: {},
+    };
+    const { user } = await setup(fakeSupabase(), { rng: monsterAtSix(), art });
+    await spinTimes(user, 3);
+    expect(within(screen.getByTestId('period-chara')).getByRole('img')).toHaveAttribute('src', '/art/brown/child.webp');
+    await settle(user);
+    await screen.findByTestId('monster-intro');
+    expect(within(screen.getByTestId('period-chara')).getByRole('img')).toHaveAttribute('src', '/art/monster/child.webp');
   });
 
   it('ロゴがあれば、大当たり・ゴールのカットインと PREMIUM の全画面に文字の代わりにロゴを出す', async () => {
@@ -2483,20 +2514,17 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(curtain()).not.toBeInTheDocument();
   }, 30_000);
 
-  it('タイムスリップ抽選で赤：開いて「タイムスリップならず…」→ ゴールのカットイン・紙吹雪と一緒に 30 歳のリザルト', async () => {
+  it('タイムスリップ抽選で赤（外れ）は、抽選のカーテンを出さずに（ガセなし）ゴールのカットイン・紙吹雪と一緒に 30 歳のリザルト', async () => {
     await setupFull({}, { art: WITH_LOGOS });
     for (let i = 0; i < 15; i++) await click(spinButton());
-    advanceUntil(() => curtain() !== null);
-    advanceUntil(() => curtain()?.getAttribute('data-phase') === 'open');
-    expect(curtain()).toHaveAttribute('data-grade', 'red');
-    expect(curtain()).toHaveTextContent('タイムスリップならず…');
-    expect(screen.queryByRole('region', { name: 'リザルト' })).not.toBeInTheDocument();
-    advanceUntil(() => curtain() === null);
-    expect(screen.getByTestId('cut-in')).toBeInTheDocument();
+    advanceUntil(() => screen.queryByTestId('cut-in') !== null);
+    expect(curtain()).not.toBeInTheDocument();
     expect(screen.getByTestId('confetti')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'リザルト' })).toBeInTheDocument();
     expect(screen.queryByTestId('time-slip')).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'ログ' })).toHaveTextContent('🎉 30歳、ゴール！');
+    advance(8000);
+    expect(curtain()).not.toBeInTheDocument();
   }, 30_000);
 
   it('タイムスリップ抽選のカーテンは、タップで飛ばせる（金なら、飛ばしてもすぐ 6 年前の 24 歳へ）', async () => {
@@ -2563,23 +2591,17 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(screen.queryByTestId('awakening-intro')).not.toBeInTheDocument();
   }, 30_000);
 
-  it('ガセのカーテン：半分まで閉まったところで開き直し、何も出ずにリールが止まる', async () => {
+  it('何もない回は、溜めの乱数がカーテンの位置でも溜めを出さない（ガセなし）。そのままリールが止まる', async () => {
     let i = 0;
     const cold: Rng = () => (i++ < NEW_GAME_DRAWS ? 0 : 0.5);
-    await setupFull({ buildup: 0.9995 }, { rng: cold, art: WITH_LOGOS });
+    await setupFull({ buildup: 0.9995, flash: 0.99, pseudo: 0.99, navi: 0.99 }, { rng: cold, art: WITH_LOGOS });
     await click(spinButton());
-    const curtain = () => screen.queryByTestId('curtain');
-    expect(curtain()).toHaveAttribute('data-phase', 'half');
-    expect(curtain()).toHaveAttribute('data-fake', 'true');
-    advance(1000);
-    expect(curtain()).toHaveAttribute('data-phase', 'reopen');
-    expect(screen.queryByTestId('curtain-grade')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('buildup-reveal')).not.toBeInTheDocument();
-    advance(600);
-    expect(curtain()).not.toBeInTheDocument();
+    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
+    expect(buildup()).not.toBeInTheDocument();
     advance(4000);
     expect(stoppedCount()).toBe(6);
     expect(screen.queryByTestId('cut-in')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
   });
 
   it('カーテンは閉まっている途中でも、タップ・「演出スキップ ▶▶」で飛ばせる', async () => {
@@ -2593,15 +2615,15 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
   }, 30_000);
 
-  it('もう一度人生を始めてモンスター娘ルートになったら、カーテンに「👹 ？？？」が浮かんでから隠しルートの全画面（タップで早送り）', async () => {
+  it('6 歳のデビューでモンスター娘ルートに分かれたら、その回の演出のあとにカーテンが閉まり「👹 ？？？」が浮かんでから隠しルートの全画面', async () => {
     const { player, calls } = recordingSound();
-    let i = 0;
-    const rng: Rng = () => (i++ === NEW_GAME_DRAWS + 15 * SPIN_DRAWS + MONSTER_DRAW ? 0.99 : 0);
-    await setupFull({}, { rng, sound: player });
-    for (let k = 0; k < 15; k++) await click(spinButton());
-    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
-    await click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    await setupFull({}, { rng: monsterAtSix(), sound: player });
+    for (let k = 0; k < 3; k++) await click(spinButton());
     const curtain = () => screen.queryByTestId('curtain');
+    // その回の演出の間は、まだ何も見せない
+    expect(curtain()).not.toBeInTheDocument();
+    expect(screen.queryByTestId('route-label')).not.toBeInTheDocument();
+    advanceUntil(() => curtain() !== null);
     expect(curtain()).toHaveAttribute('data-phase', 'half');
     expect(screen.queryByTestId('monster-intro')).not.toBeInTheDocument();
     expect(calls).toContain('cue:curtain');
@@ -2617,16 +2639,14 @@ describe('溜め（パチスロ風の予兆：「これは…？」・暗転・�
     advance(1200);
     expect(curtain()).not.toBeInTheDocument();
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();
+    expect(screen.getByTestId('route-label')).toBeInTheDocument();
     expect(calls).toContain('cue:monster');
   }, 30_000);
 
   it('モンスター娘のカーテンはタップすると、すぐ隠しルートの全画面になる', async () => {
-    let i = 0;
-    const rng: Rng = () => (i++ === NEW_GAME_DRAWS + 15 * SPIN_DRAWS + MONSTER_DRAW ? 0.99 : 0);
-    await setupFull({}, { rng });
-    for (let k = 0; k < 15; k++) await click(spinButton());
-    await click(screen.getByRole('button', { name: '演出スキップ ▶▶' }));
-    await click(screen.getByRole('button', { name: /もう一度人生を始める/ }));
+    await setupFull({}, { rng: monsterAtSix() });
+    for (let k = 0; k < 3; k++) await click(spinButton());
+    advanceUntil(() => screen.queryByTestId('curtain') !== null);
     await click(screen.getByTestId('curtain'));
     expect(screen.queryByTestId('curtain')).not.toBeInTheDocument();
     expect(screen.getByTestId('monster-intro')).toBeInTheDocument();

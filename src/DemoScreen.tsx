@@ -39,10 +39,8 @@ interface Run {
 async function prepareRun(scenario: DemoScenario, attempt: number, random: Rng): Promise<Run> {
   const backend = createLocalBackend(createMemoryStorage());
   const prepared = demoStartOf(scenario);
-  if (prepared !== null) {
-    await backend.game.create(prepared.start);
-    for (const state of prepared.steps) await backend.game.saveSpin(state);
-  }
+  await backend.game.create(prepared.start);
+  for (const state of prepared.steps) await backend.game.saveSpin(state);
   return { attempt, backend, rng: scriptedRng(demoGameDraws(scenario), random), effectRng: scriptedRng(scenario.effect, random) };
 }
 

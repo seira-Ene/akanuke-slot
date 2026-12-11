@@ -3,6 +3,7 @@ import type { Buildup } from './buildup';
 import { cutInKindOf } from './effects';
 import { isFinished } from './game';
 import { isMonster } from './heroine';
+import { isJackpotSpin } from './jackpot';
 import { kakuhenEventOf } from './kakuhen';
 import { hasPromotion, type Presentation } from './presentation';
 import { shutterOf } from './stage';
@@ -81,7 +82,7 @@ export const EFFECT_BOOK: readonly EffectEntry[] = [
   { id: 'slip-gold', emoji: '⏳', label: 'タイムスリップ（金）', hint: '30 歳の運命の抽選で、金の幕' },
   { id: 'slip-rainbow', emoji: '🌈', label: 'タイムスリップ（虹）', hint: '30 歳の運命の抽選で、虹の幕' },
   { id: 'goal', emoji: '🏆', label: '30 歳のゴールとリザルト', hint: '30 歳まで遊び切ろう' },
-  { id: 'monster', emoji: '👹', label: 'モンスター娘ルート解放', hint: '人生のはじまりに、まれに…' },
+  { id: 'monster', emoji: '👹', label: 'モンスター娘ルート解放', hint: '6 歳のデビューで、まれに…' },
 ];
 
 /** 1 回のスピンで出た演出（演出の抽選で選んだもの。instant でも数える） */
@@ -118,7 +119,7 @@ export function effectsOfSpin({ before, after, presentation: p, buildup: b }: Sp
     'kakuhen-continue': kakuhen?.kind === 'continue',
     premium: p.premium,
     freeze: kind === 'freeze',
-    shutter: shutterOf(before.chance, p.premium),
+    shutter: shutterOf(before.chance, p.premium, isJackpotSpin(before, after)),
     mission: after.mission !== null && after.mission.issuedTurn === after.turn,
     awakening: isAwakeningEntry(before),
     bad: STAT_IDS.some((id) => last.gains[id].rarity === 'bad'),
@@ -130,7 +131,7 @@ export function effectsOfSpin({ before, after, presentation: p, buildup: b }: Sp
   return EFFECT_IDS.filter((id) => seen[id]);
 }
 
-/** 人生の状態だけで分かる演出（モンスター娘ルートの人生を遊んでいる・30 歳で人生を終えている） */
+/** 人生の状態だけで分かる演出（モンスター娘ルートの人生を遊んでいる（6 歳で分かれる）・30 歳で人生を終えている） */
 export function effectsOfGame(game: GameState): EffectId[] {
   return EFFECT_IDS.filter((id) => (id === 'monster' && isMonster(game.heroine)) || (id === 'goal' && isFinished(game)));
 }

@@ -99,8 +99,13 @@
   - メンテナンスモード：`App` が起動したときと画面に戻ってきたとき（visibilitychange）に `app_settings` を読み、ON ならゲームの代わりに `MaintenanceScreen`（設定した文・「もう一度確かめる」）。画面だけの切り替えで、遊んでいる途中の保存は止めない。設定を読めないときは遊べるようにする（`console.warn` だけ）。管理者としてログイン中はメンテナンス中でもゲームを出す。
 - LINE でシェア（DB の変更はなし）：30 歳のリザルトのシェアの並びを 3 つ（「𝕏 でシェア」「LINE で送る」「📤 共有・コピー」。375px では文字を少し小さく）に、神引きの「𝕏 シェア」の横に「LINE」。どちらも 𝕏 と同じ文面で、LINE の公式の送る画面を開く（スマホは LINE のアプリで送る相手を選ぶ、PC は LINE の Web の画面）。開くのは `sharer.open`（クリックの処理の中ですぐ）。
 - 画像を増やした（利用者が作った絵。DB の変更はなし）：ロゴ 5 枚（`logo-kakuhen`・`logo-continue`・`logo-awakening`・`logo-timeslip`・`logo-mission`。確変突入の全画面とカーテンの SUPER KAKUHEN・継続!!・覚醒ゾーン突入・タイムスリップ・ミッション達成で、文字の代わりに出す）と、ヒロイン 7 人の演出用の胸から上の絵（`bust-1-child`〜`bust-5-adult` は年代ごと、`bust-6-special` は PREMIUM・確変の全画面と 17 歳までの PREMIUM のカットイン）。17 歳までのカットイン・発展ビュー・誘惑 VS 垢抜け・デビュー帯は胸から上の絵を枠いっぱいに出す（`bustArt`。なければ今までどおり立ち絵の切り抜き → 絵文字）。18 歳からのカットインはカードのまま、年齢の帯の横・リザルト・アルバムは全身の立ち絵のまま。仕様は `src/assets/art/README.md`。
+- 本番公開後の改善（変更計画は会話で合意。DB は `20261231000000_monster_branch.sql`）。**ここに書いたことは、上の古い記述より優先する**：
+  - いい目 ⇔ 演出の完全連動：いい目（大当たり級）は `src/domain/jackpot.ts` の `isJackpotSpin(before, after)` 1 か所で決める（PREMIUM・確変突入・虹 2 マス以上・S 到達・合計 +160 以上。覚醒ゾーン突入・タイムスリップの当たりは結果の側で必ず演出つき）。演出（予告・ナビ・擬似連・先告知・後告知・溜め・シャッター）は**いい目の回にだけ**出し、いい目の回は**必ず 1 つ以上**出す（ほかに何も選ばれなかったら予告フラッシュ `sureFlashTable`）。ガセはなし（`BUILDUP_TABLE` の small・cold は空、カーテンの半開きのガセ・対決の引き分け／負けは出ない）。シャッターは `shutterOf(zone, premium, jackpot)`。確変の判定の全画面は継続のときだけ（終了はログだけ）。タイムスリップ抽選のカーテンは金・虹に当たったときだけ（赤はそのままゴールのカットイン）。演出が出るスピンは約 60% → 約 22%（＝いい目の割合）。`presentation.test.ts` の 10 万回の抽選で「演出あり ⇔ いい目」を両方向に確かめる。ゴールド・虹 1 マスだけの回はマスの色だけで見せる。
+  - モンスター娘ルートは 6 歳のデビューで分岐（`heroine.ts` の `MONSTER_BRANCH_TURN` = 3・`monsterBranchOf`・`branchedToMonster`）。turn 3 のスピンの 18 個目の乱数（30 歳のタイムスリップ抽選と同じ位置。turn 3 では使わない）で 7%。`rollHeroine` は乱数 2 個のまま、モンスター娘は返さない（人生のはじめ・0 歳は必ず選んでいる子）。分岐した回は、そのスピンの演出が終わるまでヒロインを伏せておき（`veiled`）、金 → 虹のカーテン → 「👹 隠しルート解放!!」とログ。伏せている間に「回す」を押したらログだけで明かす。分岐はオートを必ず止める。保存は `record_cycle_spin` の 18 引数版（`p_heroine`）。0 歳でモンスター娘の古い人生は、読み込むときに選んでいる子（はじめは茶色）に直す。
+  - オートの「🎬 演出で止める」（`hotEventOf(before, after, fresh)`。設定の保存先は `AUTO_STOP_HOT_KEY` のまま）：PREMIUM・確変突入・覚醒ゾーン・タイムスリップ・モンスター娘・確変継続・大当たり（いい目）・演出図鑑に新しく入った演出で止まる。止める回は高速オートでも演出をぜんぶ（full の時間割りで）見せてから止める。
+  - 起動の高速化：Supabase の応答を待たずに、前回の状態（`src/data/snapshot.ts`・`SNAPSHOT_KEY`。壊れていたら無視）か、なければ茶色の 0 歳をすぐ出し、裏で同期する（カテゴリ・コレクションとアルバム・ゲームを並列）。同期が終わるまで「回す」は「準備中…」で押せない（`locked`）、画面下は「同期中…」。メンテナンスの確認も待たない（確認中はゲームを locked で出し、ON ならメンテナンスの画面に替える）。管理画面は `lazy` で読み込む。index.html の Google Fonts は読み込みを止めない形にし、`#root` に読み込み中のスプラッシュ。先読みは茶色（いまの人生の子）と選んでいる子の絵だけ。
 
-マイグレーションは `20261227000000_timeslip_awakening.sql` まで Supabase で実行済み（本番のプロジェクトでは `20261222000000_life_age.sql` の列の部分だけ後から実行した）。`20261228000000_inquiries_maintenance.sql` は、利用者が実行して管理者パスワードを設定してから push する。`20261229000000_access_logs.sql` は利用者が Supabase で実行してから push する。`20261230000000_collections.sql` は利用者が Supabase で実行してから push する。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
+マイグレーションは `20261227000000_timeslip_awakening.sql` まで Supabase で実行済み（本番のプロジェクトでは `20261222000000_life_age.sql` の列の部分だけ後から実行した）。`20261228000000_inquiries_maintenance.sql` は、利用者が実行して管理者パスワードを設定してから push する。`20261229000000_access_logs.sql` は利用者が Supabase で実行してから push する。`20261230000000_collections.sql` は利用者が Supabase で実行してから push する。`20261231000000_monster_branch.sql` は利用者が Supabase で実行してから push する。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -130,13 +135,14 @@ src/
     effects.ts   カットインを出すかの判定と台詞（cutInOf。ゴール > S 到達 > 虹 2 マス以上 > 合計 +160 以上）
     buildup.ts   パチスロ風の溜め（「これは…？」・ステップアップ・暗転・カーテン・PUSH・フリーズ・逆転復活・システムバグ）。結果の熱さ（heatInputOf）から演出の乱数で選ぶ（buildupOf。乱数 3 個）。ロゴ・確定のしるしは本当の結果のときだけ
     presentation.ts  スロットの期待度演出の抽選（先に結果、あとから演出）。予告・ナビ・擬似連・先告知・後告知（プレミアムは結果の lastSpin.premium をそのまま出す）
-    heroine.ts   ヒロイン 8 人の ID（シークレットの aurora を含む）・抽選（rollHeroine。7% でモンスター娘、それ以外は着せ替えで選んでいる子）・モンスター娘の絵文字と文言
+    heroine.ts   ヒロイン 8 人の ID（シークレットの aurora を含む）・はじめの子 DEFAULT_CHARACTER（茶色）・抽選（rollHeroine。着せ替えで選んでいる子）・6 歳のモンスター娘ルートの分岐（monsterBranchOf・branchedToMonster。7%）・モンスター娘の絵文字と文言
+    jackpot.ts   いい目（大当たり級）の判定 isJackpotSpin。演出はこの回にだけ、この回は必ず出す
     awakening.ts ⚡ 覚醒ゾーン（突入 nextAwakening・3 回・確率表 AWAKENING_ODDS・伸び ×1.2・画面に出してよいか awakeningShown）
     timeslip.ts  30 歳のタイムスリップ抽選（rollTimeSlip・1 人生 1 回の timeSlipOf・戻る turn slipTurnOf・applyTimeSlip・抽選のカーテン timeSlipCurtainOf・文字）
     kakuhen.ts   確変（突入・継続の抽選 nextKakuhen、その回の出来事 kakuhenEventOf、読み込むときの組み立て直し restoreKakuhen、PREMIUM の抽選の条件）
     chance.ts    前兆とチャンスゾーン（前兆に入る確率・オーラの色・ゾーンでのレアリティの確率表。rollChance / rarityOddsOf）
     album.ts     成長アルバム（LifeRecord・lifeRecordOf・30 歳から逆にたどる各年齢の軌跡 lifeTrack・並び albumOf）
-    stage.ts     画面のステージ（stageOf・年代のステージ）、節目のデビュー帯で移るステージ（debutStageOf）、シャッターを出す回（shutterOf：赤オーラのゾーンだけ）、発展ビューの種類（developOf：PREMIUM ＞ ×3）と決めの文字。画面全体が切り替わる演出は熱い回だけ（fullScreenOf。第 7 週の約 52% → 約 6%）
+    stage.ts     画面のステージ（stageOf・年代のステージ）、節目のデビュー帯で移るステージ（debutStageOf）、シャッターを出す回（shutterOf：赤オーラのゾーンで、いい目の回だけ）、発展ビューの種類（developOf：PREMIUM ＞ ×3）と決めの文字。画面全体が切り替わる演出は熱い回だけ（fullScreenOf。第 7 週の約 52% → 約 6%）
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（総合値のしきい値で ★1〜★10 と最終称号 10 段階・振り返りのメッセージ・背景・決め台詞。resultOf / starsOf）
     art.ts       イラストのファイル名（ART_KEYS・LOGO_KEYS）、ヒロインごとのカタログ（ArtLibrary・catalogOf）、年代 → 立ち絵、年齢に合わせたカットイン、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからライブラリ（catalogFromFiles）
@@ -161,6 +167,7 @@ src/
     collectionRepository.ts・parseCollection.ts  キャラの解放と演出図鑑の保存（Supabase の collections／localStorage）と検証
     parseInquiry.ts    お問い合わせの行を検証して型にする
     memoryStorage.ts   メモリだけの保存先（演出ギャラリー）
+    snapshot.ts        起動をすぐ出すための前回の状態のキャッシュ（localStorage。読むときに検証し、壊れていたら無視）
     gameRepository.ts  ゲーム状態とアルバムの保存（Supabase 匿名サインイン／localStorage。端末内ではスピンの記録とアルバムも別のキーに残す）
     parseCategories.ts・parseGameState.ts・parseLife.ts  unknown を検証してドメイン型にする
     validate.ts        検証用の小さな関数
@@ -194,7 +201,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - 効果音は `SoundPlayer` インターフェース経由で鳴らす（`AudioContext` を直接触るのは `soundPlayer.ts` だけ）。ブラウザの自動再生制限があるので、`unlock()` は必ずクリックの処理の中（`await` より前）で呼ぶ。BGM は画面の最初のクリック（キャプチャ）か BGM ボタンで流し始める。曲の切り替えは `setBgmTrack`（同じ曲なら何もしない）。音の内容（音程・タイミング）を変えるときは `schedule.ts`・`bgm.ts` を直し、それぞれのテストで確かめる。BGM の 1 音は効果音の主な音より小さくする（`bgm.test.ts`）。
 - シェアは `Sharer` インターフェース経由で行う（`window.open`・`navigator.share`・`navigator.clipboard` を直接触るのは `src/share/sharer.ts` だけ）。ポップアップ止めとクリップボードの制限があるので、開く・コピーはクリックの処理の中で、`await` の前に呼ぶ。文面は `src/domain/share.ts` の純粋関数で作る。
 - 演出（リール・カットイン・紙吹雪など）は `GameScreen` が `revealTimeline` の時刻どおりにタイマーで進める。タイマーはスキップ・次のスピン・アンマウントで必ず片づける。`animation` は `full`（通常）／`instant`（待ちなし。自動テストと「視差効果を減らす」設定の利用者）。画面テストは `instant` で書き、時間の流れは偽のタイマー（`vi.useFakeTimers`）で `full` を確かめる。カットイン・紙吹雪のような画面全体に重ねる要素は、シェイク（transform）の影響を受けないよう `<main>` の外に置く。アニメーションは `src/index.css` の `@theme` に `--animate-*` として定義する（使われない `@keyframes` は出力されないので、変数から参照しないものは `@theme` の外に書く）。
-- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`（1 回 18 個＝`SPIN_DRAWS`：6 マス 12 個・前兆・オーラ・PREMIUM・確変・覚醒ゾーンの突入・30 歳のタイムスリップ抽選）、演出は結果を見て `presentationOf(before, after, effectRng)` と `buildupOf(heatInputOf(before, after), effectRng)` で選ぶ（別の乱数なので結果に影響しない）。PREMIUM と確変の突入・継続、覚醒ゾーンの突入、タイムスリップ抽選の色は結果の側で決める。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス・確変突入／継続）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 26 個を決まった順に使う：presentationOf の 23 個 → 溜めの 3 個（種類・文字・段階）。instant でも使う）。溜めのロゴ・確定のしるし（虹のオーラ・虹の枠・フリーズ）も `buildup.test.ts` の 10 万回の抽選で、本当の結果のときだけ出ることを確かめている。
+- 期待度演出は「先に結果、あとから演出」。結果は `spin(state, rng)`（1 回 18 個＝`SPIN_DRAWS`：6 マス 12 個・前兆・オーラ・PREMIUM・確変・覚醒ゾーンの突入・30 歳のタイムスリップ抽選）、演出は結果を見て `presentationOf(before, after, effectRng)` と `buildupOf(heatInputOf(before, after), effectRng)` で選ぶ（別の乱数なので結果に影響しない）。PREMIUM と確変の突入・継続、覚醒ゾーンの突入、タイムスリップ抽選の色は結果の側で決める。演出はいい目（`isJackpotSpin`）の回にだけ出し、いい目の回は必ず 1 つ以上出す（ガセなし）。**確定演出（虹の予告・先告知・プレミアム・昇格で化けるマス・確変突入／継続）はうそをつかないこと**を `presentation.test.ts` の 10 万回の抽選で保証している。発展ビューも同じく `stage.test.ts` の 10 万回の抽選で、条件どおりにしか出ない（×3 なら必ず激アツ発展、発展の回は後告知なし）ことを確かめている。抽選表を変えたら `npm run sim` で出現率と信頼度を確かめる。画面テストでは `effectRng` を固定する（1 回のスピンで 26 個を決まった順に使う：presentationOf の 23 個 → 溜めの 3 個（種類・文字・段階）。instant でも使う）。溜めのロゴ・確定のしるし（虹のオーラ・虹の枠・フリーズ）も `buildup.test.ts` の 10 万回の抽選で、本当の結果のときだけ出ることを確かめている。
 - 乱数は `Rng` 型の関数を引数で受け取る（テストで固定できるように）。`Math.random` を深い所で直接呼ばない。乱数を使う順番を変えるとテストの期待値が変わるので、変えるときはテストも直す。
 - バランスの数値（ランクのしきい値・確率・成長値の範囲・倍率・時間の進み方・同世代モデル）は `rank.ts`・`growth.ts`・`game.ts`・`life.ts`・`ranking.ts` の定数にまとめる。**変えたら `npm run sim` で確認し、`balance.test.ts` の目標（30 歳のゴール時に中央値で A 以上 2〜3 個、得意は S、8 割以上のスピンでランクアップ、年代の節目ごとに順位が上がる、30 歳の順位は 100 万人中で中央値が数万〜十数万位・上位 10% は数千位以内・上位 0.5% は数十位以内・1 位は 0.1〜0.5%、★ は ★5 を頂点にした山なり（★5 が最頻・両端ほどレア） 等）を満たすこと。**
 

@@ -23,6 +23,7 @@ import { newGame, spin } from './game';
 import { hasPromotion, presentationOf } from './presentation';
 import { developOf, fullScreenOf } from './stage';
 import { kakuhenEventOf } from './kakuhen';
+import { isJackpotSpin } from './jackpot';
 
 const COLD: HeatInput = { premium: false, goal: false, kakuhenEnter: false, jackpot: false, small: false };
 const KAKUHEN: HeatInput = { ...COLD, kakuhenEnter: true };
@@ -129,7 +130,7 @@ describe('溜めの抽選表', () => {
     expect(buildupOf(JACKPOT, sequenceRng([0.8, 0, 0]))).toMatchObject({ kind: 'stepup', level: 1 });
   });
 
-  it('誘惑 VS 垢抜け：大当たり・確変は勝ってロゴ、小当たりは引き分け、何もない回は負け。誘惑と決意は年代に合わせる', () => {
+  it('誘惑 VS 垢抜け：大当たり・確変だけで、必ず勝ってロゴ（小当たり・何もない回には出ない）。誘惑と決意は年代に合わせる', () => {
     expect(buildupOf({ ...JACKPOT, age: 16 }, sequenceRng([0.62, 0, 0]))).toEqual({
       kind: 'battle',
       text: 'なにかが始まる…！？',
@@ -143,16 +144,8 @@ describe('溜めの抽選表', () => {
       reveal: KAKUHEN_REVEAL,
       battle: { outcome: 'win', ...BATTLE_LINES.adult[2] },
     });
-    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.945, 0, 0]))).toMatchObject({
-      kind: 'battle',
-      reveal: null,
-      battle: { outcome: 'draw', ...BATTLE_LINES.child[0] },
-    });
-    expect(buildupOf({ ...COLD, age: 2 }, sequenceRng([0.963, 0.5, 0]))).toMatchObject({
-      kind: 'battle',
-      reveal: null,
-      battle: { outcome: 'lose', ...BATTLE_LINES.baby[1] },
-    });
+    expect(buildupOf({ ...COLD, small: true, age: 8 }, sequenceRng([0.945, 0, 0]))).toBeNull();
+    expect(buildupOf({ ...COLD, age: 2 }, sequenceRng([0.963, 0.5, 0]))).toBeNull();
     expect(BATTLE_RESULT.win.title).toBe('誘惑に打ち勝った！！');
   });
 
@@ -175,14 +168,17 @@ describe('溜めの抽選表', () => {
     expect(buildupOf(JACKPOT, sequenceRng([0.86, 0, 0]), false)?.kind).toBe('kore');
   });
 
-  it('ガセ（何もない回）の暗転は、何も浮かばずに明ける', () => {
-    expect(buildupOf(COLD, sequenceRng([0.997, 0, 0]))).toEqual({ kind: 'blackout', text: '……', reveal: null, level: 0 });
+  it('何もない回・小当たりの回は、乱数によらず溜めを出さない（ガセなし）', () => {
+    for (const r of [0, 0.5, 0.9, 0.97, 0.997, 0.9999]) {
+      expect(buildupOf(COLD, sequenceRng([r, 0, 0]))).toBeNull();
+      expect(buildupOf({ ...COLD, small: true }, sequenceRng([r, 0, 0]))).toBeNull();
+    }
   });
 
   it('「これは…？」の文字は 3 種類から選ぶ', () => {
-    expect(buildupOf(COLD, sequenceRng([0.97, 0, 0]))?.text).toBe(KORE_TEXTS[0]);
-    expect(buildupOf(COLD, sequenceRng([0.97, 0.7, 0]))?.text).toBe(KORE_TEXTS[1]);
-    expect(buildupOf(COLD, sequenceRng([0.97, 0.99, 0]))?.text).toBe(KORE_TEXTS[2]);
+    expect(buildupOf(JACKPOT, sequenceRng([0.7, 0, 0]))?.text).toBe(KORE_TEXTS[0]);
+    expect(buildupOf(JACKPOT, sequenceRng([0.7, 0.3, 0]))?.text).toBe(KORE_TEXTS[1]);
+    expect(buildupOf(JACKPOT, sequenceRng([0.7, 0.99, 0]))?.text).toBe(KORE_TEXTS[2]);
   });
 
   it('画面全体を覆うのは暗転・カーテン・PUSH・フリーズ・逆転復活。逆転復活は止まったあと', () => {
@@ -231,7 +227,8 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     const heat = heatOf(h);
     const b = buildupOf(h, effect, comebackOk);
     kinds[b?.kind ?? 'none']++;
-    if (b !== null && heat === 'cold') gase++;
+    if (b !== null && (heat === 'cold' || heat === 'small')) gase++;
+    if (b !== null && !isJackpotSpin(before, after)) violations.push(`${i}: 大当たり級でないのに溜め`);
     const hot = heat === 'premium' || heat === 'goal' || heat === 'kakuhen' || heat === 'jackpot';
     const r = b?.reveal ?? null;
     if (r !== null && 'logo' in r && r.logo === 'jackpot' && heat !== 'jackpot') violations.push(`${i}: 大当たりでないのに JACKPOT`);
@@ -278,7 +275,7 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     }
     // 30 歳のゴールの回は、もともとリザルトの全画面になるので数えない
     if (!h.goal) {
-      const full = fullScreenOf(before.chance, p, kakuhenEventOf(before, after));
+      const full = fullScreenOf(before.chance, p, kakuhenEventOf(before, after), isJackpotSpin(before, after));
       if (full) fullBefore++;
       if (full || isFullScreenBuildup(b)) fullNow++;
     }
@@ -289,30 +286,28 @@ describe('溜め：10 万回の抽選で、うそをつかない', () => {
     expect(violations.slice(0, 5)).toEqual([]);
   });
 
-  it('どの溜めも出て、ガセもまれに混ざる（溜めは全スピンの 8〜18%、ガセは 0.7〜3%）', () => {
+  it('どの溜めも出て、ガセはない（溜めは全スピンの 5〜15%、溜めが出たら必ず大当たり級）', () => {
     for (const kind of ['kore', 'blackout', 'curtain', 'battle', 'stepup', 'push', 'freeze', 'comeback', 'glitch'] as const) {
       expect(kinds[kind]).toBeGreaterThan(0);
     }
     const any = (N - kinds.none) / N;
-    expect(any).toBeGreaterThan(0.08);
-    expect(any).toBeLessThan(0.18);
-    expect(gase / N).toBeGreaterThan(0.007);
-    expect(gase / N).toBeLessThan(0.03);
+    expect(any).toBeGreaterThan(0.05);
+    expect(any).toBeLessThan(0.15);
+    expect(gase).toBe(0);
   });
 
-  it('カーテンは赤・金・虹の幕と（対決の前の）昇格、半分で開き直すガセがどれも出る', () => {
+  it('カーテンは赤・金・虹の幕と（対決の前の）昇格がどれも出る。半分で開き直すガセはない', () => {
     expect(curtains.red).toBeGreaterThan(0);
     expect(curtains.gold).toBeGreaterThan(0);
     expect(curtains.rainbow).toBeGreaterThan(0);
-    expect(curtains.fake).toBeGreaterThan(0);
+    expect(curtains.fake).toBe(0);
     expect(curtains.promoted).toBeGreaterThan(0);
   });
 
-  it('誘惑 VS 垢抜けは、勝ち・引き分け・負けがどれも出て、勝ちがいちばん多い', () => {
-    expect(outcomes.draw).toBeGreaterThan(0);
-    expect(outcomes.lose).toBeGreaterThan(0);
-    expect(outcomes.win).toBeGreaterThan(outcomes.draw);
-    expect(outcomes.win).toBeGreaterThan(outcomes.lose);
+  it('誘惑 VS 垢抜けは、出たら必ず勝つ（引き分け・負けのガセはない）', () => {
+    expect(outcomes.win).toBeGreaterThan(0);
+    expect(outcomes.draw).toBe(0);
+    expect(outcomes.lose).toBe(0);
   });
 
   it('赤オーラ（激熱!!）以上は 8 割以上が大当たり・確変', () => {

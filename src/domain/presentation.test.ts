@@ -6,6 +6,7 @@ import {
   gradeOf,
   hasPromotion,
   NAVI_TABLE,
+  NO_PRESENTATION,
   pick,
   premiumEligible,
   presentationOf,
@@ -13,6 +14,7 @@ import {
   shownRarity,
   type Presentation,
 } from './presentation';
+import { isJackpotSpin } from './jackpot';
 import { mapStatIds, STAT_IDS, type GameState, type Rarity, type SpinGains } from './types';
 
 /** レアリティの並び（STAT_IDS の順）から成長を作る */
@@ -140,7 +142,7 @@ describe('演出の抽選（決まった乱数での例）', () => {
   });
 
   it('先告知（ランプ）の回は、予告・ナビ・擬似連を出さない', () => {
-    const { before, after } = spinWith([R, N, N, N, N, N]);
+    const { before, after } = spinWith([R, R, N, N, N, N]);
     const p = presentationOf(before, after, rolls({ lamp: 0.05, flash: 0.99, pseudo: 0.99, navi: 0.99 }));
     expect(p).toMatchObject({ premium: false, lamp: true, flash: null, pseudo: 1 });
   });
@@ -158,6 +160,30 @@ describe('演出の抽選（決まった乱数での例）', () => {
     expect(STAT_IDS.map((id) => shownRarity(p, gains, id))).toEqual([G, N, N, N, N, N]);
     // 見せかけは格 0 なので、予告は 0 の表から（虹・赤は出ない）
     expect(p.flash).toBe('yellow');
+  });
+
+  it('大当たり級でない回（虹 1 マス・ゴールドだけ）は、乱数によらず何も出さない（ガセなし）', () => {
+    for (const rarities of [
+      [R, N, N, N, N, N],
+      [G, G, G, N, N, N],
+      [N, N, N, N, N, N],
+    ]) {
+      const { before, after } = spinWith(rarities);
+      expect(isJackpotSpin(before, after)).toBe(false);
+      for (const r of [0, 0.3, 0.6, 0.99]) {
+        expect(presentationOf(before, after, () => r)).toEqual(NO_PRESENTATION);
+      }
+    }
+  });
+
+  it('大当たり級の回は、予告・擬似連・ナビ・後告知がどれも選ばれなくても、予告フラッシュを必ず出す', () => {
+    const { before, after } = spinWith([R, R, N, N, N, N]);
+    expect(isJackpotSpin(before, after)).toBe(true);
+    // 予告の乱数 0 は「なし」、擬似連 0 は ×1、ナビ 0 はなし、後告知 0.99 はなし
+    const p = presentationOf(before, after, rolls({ flash: 0, pseudo: 0, navi: 0 }));
+    expect(Object.values(p.navi).every((n) => n === null)).toBe(true);
+    expect(p.flash).not.toBeNull();
+    expect(p.pseudo).toBe(1);
   });
 
   it('後告知で 1 マスも選ばれなかったら、最初の虹のマスを化けさせる', () => {
@@ -225,17 +251,32 @@ describe('確定演出はうそをつかない（10 万回の抽選で確かめ�
     }
   });
 
-  it('出現率は計画の目安どおり（演出が出るのがふつうに見えないよう控えめ：予告 約 25%・擬似連 約 12%・ナビ 約 34%・先告知 約 5%・昇格 約 5%・プレミアム 1% 未満）', () => {
-    expect(rate(all, (s) => s.p.flash !== null)).toBeGreaterThan(0.18);
-    expect(rate(all, (s) => s.p.flash !== null)).toBeLessThan(0.32);
-    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeGreaterThan(0.07);
-    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeLessThan(0.17);
-    expect(rate(all, (s) => STAT_IDS.some((id) => s.p.navi[id] !== null))).toBeGreaterThan(0.25);
-    expect(rate(all, (s) => STAT_IDS.some((id) => s.p.navi[id] !== null))).toBeLessThan(0.42);
+  it('いい目 ⇔ 演出：演出が出たら必ず大当たり級、大当たり級なら必ず演出が出る（どちら向きも 10 万回で 1 つの例外もない）', () => {
+    const shown = (p: Presentation) =>
+      p.premium || p.lamp || p.flash !== null || p.pseudo > 1 || hasPromotion(p) || STAT_IDS.some((id) => p.navi[id] !== null);
+    const fakes = all.filter((s) => shown(s.p) && !isJackpotSpin(s.before, s.after));
+    const silent = all.filter((s) => !shown(s.p) && isJackpotSpin(s.before, s.after));
+    expect(fakes).toHaveLength(0);
+    expect(silent).toHaveLength(0);
+    // ナビはノーマル・BAD のマスには出ない
+    for (const s of all) {
+      const gains = s.after.lastSpin?.gains;
+      if (!gains) continue;
+      for (const id of STAT_IDS) if (s.p.navi[id] !== null) expect(['gold', 'rainbow']).toContain(shownRarity(s.p, gains, id));
+    }
+  });
+
+  it('出現率の目安（演出は大当たり級の回だけ：予告 約 14%・擬似連 約 10%・ナビ 約 15%・先告知 約 3%・昇格 約 2%・プレミアム 1% 未満）', () => {
+    expect(rate(all, (s) => s.p.flash !== null)).toBeGreaterThan(0.09);
+    expect(rate(all, (s) => s.p.flash !== null)).toBeLessThan(0.2);
+    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeGreaterThan(0.06);
+    expect(rate(all, (s) => s.p.pseudo >= 2)).toBeLessThan(0.15);
+    expect(rate(all, (s) => STAT_IDS.some((id) => s.p.navi[id] !== null))).toBeGreaterThan(0.1);
+    expect(rate(all, (s) => STAT_IDS.some((id) => s.p.navi[id] !== null))).toBeLessThan(0.21);
     expect(rate(all, (s) => s.p.lamp)).toBeGreaterThan(0.015);
-    expect(rate(all, (s) => s.p.lamp)).toBeLessThan(0.07);
-    expect(rate(all, (s) => hasPromotion(s.p))).toBeGreaterThan(0.02);
-    expect(rate(all, (s) => hasPromotion(s.p))).toBeLessThan(0.07);
+    expect(rate(all, (s) => s.p.lamp)).toBeLessThan(0.05);
+    expect(rate(all, (s) => hasPromotion(s.p))).toBeGreaterThan(0.008);
+    expect(rate(all, (s) => hasPromotion(s.p))).toBeLessThan(0.035);
     expect(rate(all, (s) => s.p.premium)).toBeGreaterThan(0.0005);
     expect(rate(all, (s) => s.p.premium)).toBeLessThan(0.01);
   });

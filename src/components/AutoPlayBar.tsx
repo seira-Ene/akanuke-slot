@@ -2,16 +2,16 @@ import { HOT_EVENT_LABEL, type AutoMode, type HotEvent } from '../domain/autopla
 
 interface Props {
   auto: AutoMode;
-  /** 熱い回（PREMIUM・確変突入・覚醒ゾーン・タイムスリップ）でオートを止めるか */
+  /** 演出が出る回（大当たり・PREMIUM・確変・覚醒ゾーン・タイムスリップ・隠しルート・図鑑に新しい演出）でオートを止めるか */
   stopOnHot: boolean;
-  /** 熱い回で止めたとき、その回の出来事（「〇〇！オートを止めました」） */
+  /** 演出で止めたとき、その回の出来事（「〇〇！オートを止めました」） */
   stoppedBy: HotEvent | null;
   onNormal: () => void;
   onFast: () => void;
   onToggleStopOnHot: () => void;
 }
 
-/** オートプレイの操作：「▶ オート」（演出をぜんぶ見る）・「⏩ 高速」（演出を飛ばす）・「🔥で止める」。回している間は押すと止まる */
+/** オートプレイの操作：「▶ オート」（演出をぜんぶ見る）・「⏩ 高速」（演出を飛ばす）・「🎬 演出で止める」。回している間は押すと止まる */
 export function AutoPlayBar({ auto, stopOnHot, stoppedBy, onNormal, onFast, onToggleStopOnHot }: Props) {
   const pill = 'shrink-0 rounded-full px-3 py-1 text-[11px] font-extrabold whitespace-nowrap ring-1 shadow-sm';
   return (
@@ -37,11 +37,11 @@ export function AutoPlayBar({ auto, stopOnHot, stoppedBy, onNormal, onFast, onTo
           type="button"
           onClick={onToggleStopOnHot}
           aria-pressed={stopOnHot}
-          aria-label="熱い演出でオートを止める"
-          title="PREMIUM・確変突入・覚醒ゾーン・タイムスリップでオートを止める"
+          aria-label="演出が出たらオートを止める"
+          title="大当たり・PREMIUM・確変・覚醒ゾーン・タイムスリップ・隠しルート・図鑑に新しい演出が出たら、その演出を最後まで見せてオートを止める"
           className={`${pill} ${stopOnHot ? 'bg-amber-400/25 text-amber-200 ring-amber-300/60' : 'bg-night-900/70 text-ink-soft ring-white/10'}`}
         >
-          🔥で止める {stopOnHot ? 'ON' : 'OFF'}
+          🎬 演出で止める {stopOnHot ? 'ON' : 'OFF'}
         </button>
       </div>
       {stoppedBy !== null && auto === 'off' && (

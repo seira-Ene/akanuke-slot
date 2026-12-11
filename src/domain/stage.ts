@@ -75,9 +75,12 @@ export function debutStageOf(beforeTurn: number, afterTurn: number): LifeStageId
 /** シャッター（全画面）を出すオーラの強さ。いちばん強い赤のオーラのチャンスゾーンだけ。ほかのゾーンは背景と帯だけ */
 export const SHUTTER_LEVEL: ChanceLevel = 4;
 
-/** チャンスゾーン（zone）の回にシャッターを出すか（PREMIUM の回はプレミアムを優先して出さない） */
-export function shutterOf(zone: ChanceLevel | null, premium: boolean): boolean {
-  return zone === SHUTTER_LEVEL && !premium;
+/**
+ * チャンスゾーン（zone）の回にシャッターを出すか。大当たり級の回（jackpot）だけ（ガセなし）。
+ * PREMIUM の回はプレミアムを優先して出さない
+ */
+export function shutterOf(zone: ChanceLevel | null, premium: boolean, jackpot: boolean): boolean {
+  return zone === SHUTTER_LEVEL && !premium && jackpot;
 }
 
 /** 全画面の発展ビューの種類。premium：確定ステージ／hot：激アツ発展 */
@@ -98,17 +101,25 @@ export function developOf(p: Presentation): DevelopKind | null {
   return null;
 }
 
-/** 確変の全画面（突入・継続の抽選）を出す回なら、その種類。30 歳のゴールで終わる回は出さない */
+/**
+ * 確変の全画面（突入・継続）を出す回なら、その種類。継続の抽選の全画面は、継続が決まった回だけ
+ * （ガセなし。終わる回は全画面を出さず、成長ログに残すだけ）
+ */
 export function kakuhenScreenOf(event: KakuhenEvent | null): 'enter' | 'judge' | null {
   if (event === null) return null;
   if (event.kind === 'enter') return 'enter';
-  if (event.kind === 'continue' || event.judged) return 'judge';
+  if (event.kind === 'continue') return 'judge';
   return null;
 }
 
 /** 画面全体が切り替わる演出（シャッター・発展ビュー・確変の突入と継続の抽選）が出る回か（頻度の確認に使う） */
-export function fullScreenOf(zone: ChanceLevel | null, p: Presentation, kakuhen: KakuhenEvent | null = null): boolean {
-  return developOf(p) !== null || shutterOf(zone, p.premium) || kakuhenScreenOf(kakuhen) !== null;
+export function fullScreenOf(
+  zone: ChanceLevel | null,
+  p: Presentation,
+  kakuhen: KakuhenEvent | null,
+  jackpot: boolean,
+): boolean {
+  return developOf(p) !== null || shutterOf(zone, p.premium, jackpot) || kakuhenScreenOf(kakuhen) !== null;
 }
 
 /** 発展ビューの回の演出：後告知（化けるマス）は使わない。結果はビューの中で本当のレアリティで一度に出す */

@@ -19,6 +19,7 @@ import {
   type DevelopKind,
   type StageId,
 } from './stage';
+import { isJackpotSpin } from './jackpot';
 import { mapStatIds, STAT_IDS, type Rarity, type SpinGains } from './types';
 
 const turnOfAge = (age: number) => age / 2;
@@ -48,10 +49,10 @@ describe('ステージ', () => {
     expect(stageLabel('kakuhen')).toBe('🔥 SUPER KAKUHEN 🔥');
   });
 
-  it('確変の全画面は、突入と継続の抽選（継続・終了）の回だけ。30 歳のゴールで終わる回とセットの途中は出さない', () => {
+  it('確変の全画面は、突入と継続が決まった回だけ（終わる回は出さない：ガセなし）。30 歳のゴールで終わる回とセットの途中も出さない', () => {
     expect(kakuhenScreenOf({ kind: 'enter', trigger: 'premium' })).toBe('enter');
     expect(kakuhenScreenOf({ kind: 'continue', set: 2 })).toBe('judge');
-    expect(kakuhenScreenOf({ kind: 'end', spins: 3, gain: 300, judged: true })).toBe('judge');
+    expect(kakuhenScreenOf({ kind: 'end', spins: 3, gain: 300, judged: true })).toBeNull();
     expect(kakuhenScreenOf({ kind: 'end', spins: 2, gain: 200, judged: false })).toBeNull();
     expect(kakuhenScreenOf(null)).toBeNull();
   });
@@ -81,11 +82,12 @@ describe('ステージ', () => {
     ]);
   });
 
-  it('シャッターは赤オーラ（いちばん強い前兆）のチャンスゾーンだけ。PREMIUM の回は出さない', () => {
-    expect(shutterOf(4, false)).toBe(true);
-    expect(shutterOf(4, true)).toBe(false);
-    for (const level of [1, 2, 3] as const) expect(shutterOf(level, false)).toBe(false);
-    expect(shutterOf(null, false)).toBe(false);
+  it('シャッターは赤オーラ（いちばん強い前兆）のチャンスゾーンの大当たり級の回だけ。PREMIUM の回は出さない', () => {
+    expect(shutterOf(4, false, true)).toBe(true);
+    expect(shutterOf(4, false, false)).toBe(false);
+    expect(shutterOf(4, true, true)).toBe(false);
+    for (const level of [1, 2, 3] as const) expect(shutterOf(level, false, true)).toBe(false);
+    expect(shutterOf(null, false, true)).toBe(false);
   });
 });
 
@@ -142,14 +144,14 @@ describe('発展ビュー', () => {
       if (raw.pseudo === 3 && kind !== 'hot') violations.push(`${i}: ×3 なのに激アツ発展がない`);
       const kakuhen = kakuhenEventOf(before, after);
       if (
-        fullScreenOf(before.chance, raw, kakuhen) &&
+        fullScreenOf(before.chance, raw, kakuhen, isJackpotSpin(before, after)) &&
         kind === null &&
-        !shutterOf(before.chance, raw.premium) &&
+        !shutterOf(before.chance, raw.premium, isJackpotSpin(before, after)) &&
         kakuhenScreenOf(kakuhen) === null
       ) {
         violations.push(`${i}: 熱い回でないのに全画面`);
       }
-      if (shutterOf(before.chance, raw.premium) && before.chance !== 4) violations.push(`${i}: 赤オーラでないのにシャッター`);
+      if (shutterOf(before.chance, raw.premium, isJackpotSpin(before, after)) && before.chance !== 4) violations.push(`${i}: 赤オーラでないのにシャッター`);
       const oldFull =
         (before.chance !== null && !raw.premium) ||
         debutOf(before.turn, after.turn) !== null ||
@@ -157,7 +159,7 @@ describe('発展ビュー', () => {
         raw.pseudo === 3 ||
         last.missionResult !== null;
       if (oldFull) fullBefore++;
-      if (fullScreenOf(before.chance, raw, kakuhen)) fullNow++;
+      if (fullScreenOf(before.chance, raw, kakuhen, isJackpotSpin(before, after))) fullNow++;
       // 確変の全画面は、本当に突入した回と、継続の抽選をした回だけ
       const ks = kakuhenScreenOf(kakuhen);
       if (ks === 'enter' && !(before.kakuhen === null && after.kakuhen !== null)) violations.push(`${i}: 突入していないのに確変突入`);

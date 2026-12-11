@@ -1,10 +1,12 @@
+import { isJackpotSpin } from './jackpot';
 import { mapStatIds, STAT_IDS, type GameState, type Rarity, type Rng, type SpinGains, type StatId } from './types';
 
 /**
  * スピンの演出の抽選（先に結果、あとから演出）。
  * 結果（6 マスのレアリティと成長値）は spin() で決まっている。ここでは結果を見て、どの演出で見せるかを選ぶだけ。
- * - 確定演出はうそをつかない：虹の予告・先告知・プレミアムは、条件を満たす回にしか出ない。後告知で化けるマスは本当にレインボー
- * - 煽りのガセ（青や「注目！」なのにノーマル）はあってよい
+ * - ガセなし：予告・ナビ・擬似連・先告知・後告知は、大当たり級の目（isJackpotSpin）の回にだけ出す
+ * - 大当たり級の回には、必ず 1 つ以上出す（何も選ばれなかったら予告フラッシュを出す）
+ * - 色・段数は熱さの目安：虹の予告は虹 2 マス以上、先告知は虹 1 マス以上、後告知で化けるマスは本当にレインボー
  * 演出の抽選は結果の抽選とは別の乱数（effectRng）を使うので、結果には影響しない。
  */
 
@@ -25,20 +27,20 @@ export type Pseudo = 1 | 2 | 3;
 type Table<T> = readonly (readonly [T, number])[];
 
 /**
- * 予告フラッシュ（格ごと）。演出が出るのがふつうに見えないよう、外れ寄りの回（格 0・1）はほとんど出さない。
- * 予告が出るのは全スピンの約 25%（赤の信頼度は約 7 割）
+ * 予告フラッシュ（大当たり級の回の、見せる結果の格ごと）。大当たり級でない回には出さない（ガセなし）。
+ * 格 0・1 は S 到達・大成長・確変突入（ミッション達成から）のような、虹の少ない大当たり
  */
 export const FLASH_TABLE: Readonly<Record<Grade, Table<FlashColor | null>>> = {
   0: [
-    [null, 0.9],
-    ['blue', 0.08],
-    ['yellow', 0.02],
+    [null, 0.5],
+    ['blue', 0.3],
+    ['yellow', 0.2],
   ],
   1: [
-    [null, 0.7],
-    ['blue', 0.12],
-    ['yellow', 0.12],
-    ['red', 0.06],
+    [null, 0.4],
+    ['blue', 0.2],
+    ['yellow', 0.25],
+    ['red', 0.15],
   ],
   2: [
     [null, 0.25],
@@ -55,16 +57,16 @@ export const FLASH_TABLE: Readonly<Record<Grade, Table<FlashColor | null>>> = {
   ],
 };
 
-/** 擬似連（格ごと）。全スピンの約 12% */
+/** 擬似連（大当たり級の回の、格ごと） */
 export const PSEUDO_TABLE: Readonly<Record<Grade, Table<Pseudo>>> = {
   0: [
-    [1, 0.99],
-    [2, 0.01],
+    [1, 0.8],
+    [2, 0.2],
   ],
   1: [
-    [1, 0.9],
-    [2, 0.08],
-    [3, 0.02],
+    [1, 0.6],
+    [2, 0.3],
+    [3, 0.1],
   ],
   2: [
     [1, 0.4],
@@ -78,26 +80,19 @@ export const PSEUDO_TABLE: Readonly<Record<Grade, Table<Pseudo>>> = {
   ],
 };
 
-/** ターゲットナビ（そのマスのレアリティごと）。どこかのマスに出るのは全スピンの約 34% */
+/** ターゲットナビ（大当たり級の回の、そのマスの見せるレアリティごと）。ノーマル・BAD のマスには出さない（ガセなし） */
 export const NAVI_TABLE: Readonly<Record<Rarity, Table<Navi | null>>> = {
-  // BAD のマスには「激アツ！」を出さない（「注目！」のガセはまれにある）
-  bad: [
-    [null, 0.99],
-    ['focus', 0.01],
-  ],
-  normal: [
-    [null, 0.99],
-    ['focus', 0.01],
-  ],
+  bad: [[null, 1]],
+  normal: [[null, 1]],
   gold: [
-    [null, 0.91],
-    ['focus', 0.08],
-    ['hot', 0.01],
+    [null, 0.7],
+    ['focus', 0.27],
+    ['hot', 0.03],
   ],
   rainbow: [
-    [null, 0.55],
-    ['focus', 0.15],
-    ['hot', 0.3],
+    [null, 0.4],
+    ['focus', 0.2],
+    ['hot', 0.4],
   ],
 };
 
@@ -154,6 +149,13 @@ export function gradeOf(gains: SpinGains): Grade {
   return 0;
 }
 
+/** 「なし」を除いた予告フラッシュの表（大当たり級なのにほかに何も選ばれなかった回に使う。重みは足して 1 にし直す） */
+export function sureFlashTable(grade: Grade): Table<FlashColor> {
+  const rows = FLASH_TABLE[grade].flatMap(([color, w]): (readonly [FlashColor, number])[] => (color === null ? [] : [[color, w]]));
+  const sum = rows.reduce((acc, [, w]) => acc + w, 0);
+  return rows.map(([color, w]) => [color, w / sum] as const);
+}
+
 /** 表から 1 つ選ぶ（r は 0 以上 1 未満） */
 export function pick<T>(table: Table<T>, r: number): T {
   let acc = 0;
@@ -172,7 +174,7 @@ export function pick<T>(table: Table<T>, r: number): T {
  * （プレミアムの分は読み飛ばす） → 先告知 → 後告知 → 化けさせるか・見せる色（STAT_IDS の順に 2 個ずつ） → 予告 → 擬似連 → ナビ（STAT_IDS の順）
  * プレミアムは結果（lastSpin.premium）で決まっている
  */
-export function presentationOf(_before: GameState, after: GameState, rng: Rng): Presentation {
+export function presentationOf(before: GameState, after: GameState, rng: Rng): Presentation {
   const last = after.lastSpin;
   rng(); // 以前のプレミアムの抽選の分（数と順番を変えないため）
   const rLamp = rng();
@@ -190,6 +192,8 @@ export function presentationOf(_before: GameState, after: GameState, rng: Rng): 
   if (last.premium) {
     return { ...NO_PRESENTATION, premium: true };
   }
+  // 大当たり級でない回は、何も出さない（ガセなし。金・虹 1 マスはマスの色で見せる）
+  if (!isJackpotSpin(before, after)) return NO_PRESENTATION;
   // 先告知：ランプが光るだけ（予告・ナビ・擬似連は出さない）
   if (rLamp < lampRate(rainbows)) {
     return { ...NO_PRESENTATION, lamp: true };
@@ -217,12 +221,17 @@ export function presentationOf(_before: GameState, after: GameState, rng: Rng): 
     return d === null ? gains[id] : { ...gains[id], rarity: d };
   });
   const grade = gradeOf(shown);
+  const flash = pick(FLASH_TABLE[grade], rFlash);
+  const pseudo = pick(PSEUDO_TABLE[grade], rPseudo);
+  const navi = mapStatIds((id) => pick(NAVI_TABLE[shown[id].rarity], rNavi[STAT_IDS.indexOf(id)] ?? 1));
+  // 大当たり級の回には必ず演出を出す：予告・擬似連・ナビ・後告知のどれも選ばれなかったら、予告フラッシュを出す
+  const quiet = flash === null && pseudo === 1 && STAT_IDS.every((id) => navi[id] === null && disguise[id] === null);
   return {
     premium: false,
     lamp: false,
-    flash: pick(FLASH_TABLE[grade], rFlash),
-    pseudo: pick(PSEUDO_TABLE[grade], rPseudo),
-    navi: mapStatIds((id) => pick(NAVI_TABLE[shown[id].rarity], rNavi[STAT_IDS.indexOf(id)] ?? 1)),
+    flash: quiet ? pick(sureFlashTable(grade), rFlash) : flash,
+    pseudo,
+    navi,
     disguise,
   };
 }

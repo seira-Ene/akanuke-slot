@@ -42,6 +42,7 @@ createRoot(root).render(
       installer={installer}
       preloader={createBrowserPreloader(window)}
       visit={visit}
+      cache={window.localStorage}
     />
   </StrictMode>,
 );

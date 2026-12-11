@@ -12,14 +12,13 @@ import type { GameState, Rng } from '../domain/types';
 
 /** 新しい人生で使う結果の乱数の数（初期値 6・得意・苦手・ヒロイン 2） */
 export const LIFE_DRAWS = 10;
-/** 新しい人生の中の位置：モンスター娘ルートの抽選（1 − 7% 以上で当たり） */
-const MONSTER_DRAW = 8;
 /** 1 回のスピンの中の位置（6 マスは 0〜11：マスごとに レアリティ → 値） */
 const ENTRY_DRAW = 12;
 const LEVEL_DRAW = 13;
 const PREMIUM_DRAW = 14;
 const KAKUHEN_DRAW = 15;
 const AWAKENING_DRAW = 16;
+/** 30 歳の回はタイムスリップ抽選、6 歳のデビューの回はモンスター娘ルートの分かれ道（1 − 7% 以上で当たり） */
 const SLIP_DRAW = 17;
 /** 演出の乱数の数：presentationOf の 23 個（プレミアム・先告知・後告知・化け 12 個・予告・擬似連・ナビ 6 個）＋ 溜めの 3 個 */
 export const EFFECT_DRAWS = 23 + BUILDUP_DRAWS;
@@ -38,8 +37,6 @@ export interface DemoScenario {
   readonly spin: readonly number[];
   /** 見せるスピンの演出の乱数（26 個） */
   readonly effect: readonly number[];
-  /** 保存を用意せず、画面を開いたときに人生を作る（モンスター娘ルートの解放は、人生を作ったときに出る） */
-  readonly fresh?: boolean;
 }
 
 /**
@@ -184,18 +181,16 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
     {},
     plainWarmups(14),
   ),
-  scenario('goal', '🏆', '30 歳のゴールとリザルト', 'タイムスリップならず → ゴールのカットインと★のリザルト', JACKPOT, {}, plainWarmups(14)),
-  {
-    id: 'monster',
-    emoji: '👹',
-    label: 'モンスター娘ルート解放',
-    note: '人生を始めた瞬間に「👹 隠しルート解放!!」と専用 BGM',
-    life: LIFE.map((r, k) => (k === MONSTER_DRAW ? 0.99 : r)),
-    warmups: [],
-    spin: JACKPOT,
-    effect: effectDraws(),
-    fresh: true,
-  },
+  scenario('goal', '🏆', '30 歳のゴールとリザルト', 'ゴールのカットインと★のリザルト（タイムスリップはならず）', JACKPOT, {}, plainWarmups(14)),
+  scenario(
+    'monster',
+    '👹',
+    'モンスター娘ルート解放',
+    '6 歳のデビューのあと、虹の幕が開いて「👹 隠しルート解放!!」と専用 BGM',
+    spinDraws({ [SLIP_DRAW]: 0.99 }),
+    {},
+    plainWarmups(2),
+  ),
 ];
 
 /** 並びを使い切ったら fallback に戻る乱数 */
@@ -208,9 +203,8 @@ export function scriptedRng(draws: readonly number[], fallback: Rng): Rng {
   };
 }
 
-/** 見せるスピンの直前の状態（保存しておく状態）。fresh のシナリオは null（画面を開いたときに人生を作る） */
-export function demoStartOf(s: DemoScenario): { start: GameState; steps: GameState[] } | null {
-  if (s.fresh === true) return null;
+/** 見せるスピンの直前の状態（保存しておく状態） */
+export function demoStartOf(s: DemoScenario): { start: GameState; steps: GameState[] } {
   const start = newGame(scriptedRng(s.life, () => 0.5));
   const steps: GameState[] = [];
   let state = start;
@@ -221,7 +215,7 @@ export function demoStartOf(s: DemoScenario): { start: GameState; steps: GameSta
   return { start, steps };
 }
 
-/** 画面に渡す結果の乱数（fresh は人生の乱数 → 見せるスピン。それ以外は見せるスピンだけ） */
+/** 画面に渡す結果の乱数（見せるスピンの分） */
 export function demoGameDraws(s: DemoScenario): number[] {
-  return s.fresh === true ? [...s.life, ...s.spin] : [...s.spin];
+  return [...s.spin];
 }

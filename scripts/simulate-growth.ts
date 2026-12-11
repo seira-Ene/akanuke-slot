@@ -6,6 +6,7 @@ import { RANKS } from '../src/domain/rank';
 import { peerRank } from '../src/domain/ranking';
 import { median, quantile, simulatePlayer } from '../src/domain/simulate';
 import { kakuhenEventOf, type KakuhenEvent } from '../src/domain/kakuhen';
+import { isJackpotSpin } from '../src/domain/jackpot';
 import { fullScreenOf } from '../src/domain/stage';
 import { STAT_IDS, type ChanceLevel } from '../src/domain/types';
 
@@ -99,7 +100,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
 // スロットの期待度演出：出現率と信頼度（虹 2 マス以上だった割合）
 {
   const lives = players;
-  const samples: { p: Presentation; rainbows: number; bads: number; zone: ChanceLevel | null; kakuhen: KakuhenEvent | null }[] = [];
+  const samples: { p: Presentation; rainbows: number; bads: number; zone: ChanceLevel | null; kakuhen: KakuhenEvent | null; jackpot: boolean }[] = [];
   for (let n = 0; n < lives; n++) {
     let state = newGame(Math.random);
     while (state.turn < GOAL_TURN) {
@@ -111,6 +112,7 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
         bads: gains ? STAT_IDS.filter((id) => gains[id].rarity === 'bad').length : 0,
         zone: state.chance,
         kakuhen: kakuhenEventOf(state, next),
+        jackpot: isJackpotSpin(state, next),
       });
       state = next;
     }
@@ -154,6 +156,6 @@ for (const kind of ['weakRankUp', 'rainbows', 'totalGain', 'newA', 'newS'] as co
     `  BAD のマス: どこかに出るスピン ${pct(of((s) => s.bads > 0).length / samples.length)} / 1 人生あたり ${(sum(samples.map((s) => s.bads)) / lives).toFixed(2)} マス`,
   );
   console.log(
-    `  画面全体が切り替わる回（シャッター・発展ビュー・確変の突入と継続の抽選）: ${pct(of((s) => fullScreenOf(s.zone, s.p, s.kakuhen)).length / samples.length)}`,
+    `  画面全体が切り替わる回（シャッター・発展ビュー・確変の突入と継続の抽選）: ${pct(of((s) => fullScreenOf(s.zone, s.p, s.kakuhen, s.jackpot)).length / samples.length)}`,
   );
 }

@@ -25,7 +25,7 @@ export interface GameRepository {
   create(state: GameState): Promise<void>;
   saveSpin(next: GameState): Promise<void>;
   saveTimeSlip(next: GameState): Promise<void>;
-  /** まだ 0 歳（1 回も回していない）人生のヒロインを着せ替える。モンスター娘ルートの人生・回したあとは変えない */
+  /** まだ 0 歳（1 回も回していない）人生のヒロインを着せ替える（モンスター娘には着せ替えない）。回したあとは変えない */
   saveHeroine(next: GameState): Promise<void>;
   startNewCycle(next: GameState, life: LifeRecord): Promise<void>;
   loadAlbum(): Promise<LifeRecord[]>;
@@ -156,7 +156,7 @@ export function createLocalGameRepository(
     },
     saveHeroine(next) {
       const current = read();
-      if (current === null || current.cycle !== next.cycle || current.turn !== 0 || next.turn !== 0 || current.heroine === 'monster') {
+      if (current === null || current.cycle !== next.cycle || current.turn !== 0 || next.turn !== 0 || next.heroine === 'monster') {
         return Promise.reject(new Error('0 歳の人生だけ着せ替えられます'));
       }
       write({ ...current, heroine: next.heroine });
@@ -275,6 +275,8 @@ export function createSupabaseGameRepository(
         p_spin_awakening: spin.awakening,
         p_lap: spin.loop,
         p_time_slip: spin.timeSlip,
+        // 6 歳のデビューでモンスター娘ルートに分かれたら monster になる
+        p_heroine: next.heroine,
       });
       if (error) throw new Error(`スピンの保存に失敗しました: ${error.message}`);
     },
@@ -292,14 +294,14 @@ export function createSupabaseGameRepository(
     },
 
     async saveHeroine(next) {
+      if (next.heroine === 'monster') throw new Error('モンスター娘には着せ替えられません');
       await ensureSignedIn();
-      // 0 歳（turn 0）でモンスター娘ルートでない、この周の人生だけ（RLS で自分の行だけ）
+      // 0 歳（turn 0）の、この周の人生だけ（RLS で自分の行だけ）。以前の版で 0 歳からモンスター娘ルートになった人生も、ここで着せ替え直す
       const { data, error } = await client
         .from('players')
         .update({ heroine: next.heroine, updated_at: new Date().toISOString() })
         .eq('cycle', next.cycle)
         .eq('turn', 0)
-        .neq('heroine', 'monster')
         .select('cycle');
       if (error) throw new Error(`着せ替えの保存に失敗しました: ${error.message}`);
       if (data.length !== 1) throw new Error('0 歳の人生だけ着せ替えられます');

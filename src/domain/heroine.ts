@@ -3,8 +3,9 @@ import { ageOf, lifeStageOf, type LifeStageName } from './life';
 import type { Rng } from './types';
 
 /**
- * ヒロイン（その人生の女の子）。人生を始めるとき（newGame）に決まり、1 周のあいだは変わらない。
- * 6 人のふつうのヒロインと、隠しルートのモンスター娘。能力の差はなく、違うのは絵・文・称号・演出だけ。
+ * ヒロイン（その人生の女の子）。人生を始めるとき（newGame）は着せ替えで選んでいる子（はじめは茶色の子）で、
+ * 6 歳のデビュー（turn 3 に届いた回）に 7% で隠しルートのモンスター娘に分かれる（0 歳では起きない）。
+ * 能力の差はなく、違うのは絵・文・称号・演出だけ。
  * 名前は付けず「わたし」のまま（変更計画書 docs/plans/week08-thrill-heroines.md の 5 章）
  */
 
@@ -18,14 +19,20 @@ export const NORMAL_HEROINES = ['green', 'pink', 'violet', 'silver', 'blonde', '
 export const HEROINE_IDS = [...NORMAL_HEROINES, 'aurora', 'monster'] as const;
 export type HeroineId = (typeof HEROINE_IDS)[number];
 
-/** 着せ替えで選べるキャラ（モンスター娘は選べない。どのキャラでも人生の 7% で隠しルートになる） */
+/** 着せ替えで選べるキャラ（モンスター娘は選べない。どのキャラでも 6 歳のデビューの 7% で隠しルートになる） */
 export type CharacterId = Exclude<HeroineId, 'monster'>;
 
 /** 第 7 週までの人生・ヒロインの記録がないデータの女の子（茶色のロング） */
 export const DEFAULT_HEROINE: HeroineId = 'brown';
 
-/** モンスター娘ルートに入る確率 */
+/** はじめのキャラ（新しく始める人は必ずこの子：茶色のロング × ナチュラル・ローズ） */
+export const DEFAULT_CHARACTER: CharacterId = 'brown';
+
+/** モンスター娘ルートに入る確率（6 歳のデビューの回） */
 export const MONSTER_RATE = 0.07;
+
+/** モンスター娘ルートに分かれる回（この turn に届いたスピン。6 歳の小学生デビュー） */
+export const MONSTER_BRANCH_TURN = 3;
 
 /** 人生 1 つでヒロインの抽選に使う乱数の数（newGame の 8 個のあと） */
 export const HEROINE_DRAWS = 2;
@@ -39,16 +46,29 @@ export function isMonster(heroine: HeroineId): boolean {
 }
 
 /**
- * ヒロインの抽選（乱数を必ず 2 個使う）。1 個目が当たれば（7%）モンスター娘、
- * そうでなければ着せ替えで選んでいるキャラ（choice）。choice がなければ（演出ギャラリーなど）2 個目で 6 人から等しく 1 人
+ * 人生を始めるときのヒロイン（乱数を必ず 2 個使う。1 個目は以前のモンスター娘の抽選の分で、並びを変えないために読み飛ばす）。
+ * 着せ替えで選んでいるキャラ（choice）。choice がなければ（演出ギャラリーなど）2 個目で 6 人から等しく 1 人。
+ * モンスター娘にはならない（隠しルートは 6 歳のデビューで分かれる：monsterBranchOf）
  */
 export function rollHeroine(rng: Rng, choice?: CharacterId): HeroineId {
-  const rMonster = rng();
+  rng();
   const rPick = rng();
-  if (wins(rMonster, MONSTER_RATE)) return 'monster';
   if (choice !== undefined) return choice;
   const index = Math.min(NORMAL_HEROINES.length - 1, Math.floor(rPick * NORMAL_HEROINES.length));
   return NORMAL_HEROINES[index] ?? DEFAULT_HEROINE;
+}
+
+/**
+ * このスピン（before → turn + 1）で、モンスター娘ルートに分かれるか。6 歳のデビューに届いた回の 7%。
+ * タイムスリップで戻ったあと・すでにモンスター娘のときは分かれない。r はスピンの結果の乱数（game.ts の spin）
+ */
+export function monsterBranchOf(before: { readonly turn: number; readonly heroine: HeroineId; readonly timeSlip: unknown }, r: number): boolean {
+  return before.turn + 1 === MONSTER_BRANCH_TURN && before.timeSlip === null && !isMonster(before.heroine) && wins(r, MONSTER_RATE);
+}
+
+/** その回（before → after）でモンスター娘ルートに分かれたか */
+export function branchedToMonster(before: { readonly heroine: HeroineId }, after: { readonly heroine: HeroineId }): boolean {
+  return !isMonster(before.heroine) && isMonster(after.heroine);
 }
 
 /** モンスター娘ルートの名前（ステージの札・アルバム・シェアに添える） */

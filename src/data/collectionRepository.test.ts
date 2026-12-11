@@ -47,11 +47,13 @@ describe('0 歳の人生の着せ替え（端末内）', () => {
     expect((await repo.load())?.heroine).toBe('green');
   });
 
-  it('モンスター娘ルートの人生は着せ替えない', async () => {
+  it('モンスター娘には着せ替えない。以前の版で 0 歳からモンスター娘になった人生は、着せ替え直せる', async () => {
     const storage = memoryStorage();
     const repo = createLocalGameRepository(storage);
     const s0 = { ...newGame(seededRng(1)), heroine: 'monster' as const };
     await repo.create(s0);
-    await expect(repo.saveHeroine({ ...s0, heroine: 'pink' })).rejects.toThrow();
+    await expect(repo.saveHeroine({ ...s0, heroine: 'monster' })).rejects.toThrow();
+    await repo.saveHeroine({ ...s0, heroine: 'brown' });
+    expect((await repo.load())?.heroine).toBe('brown');
   });
 });

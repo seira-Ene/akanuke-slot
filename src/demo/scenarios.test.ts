@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildupOf, heatInputOf, type Buildup } from '../domain/buildup';
-import { newGame, spin } from '../domain/game';
-import { isMonster } from '../domain/heroine';
+import { spin } from '../domain/game';
+import { branchedToMonster } from '../domain/heroine';
+import { isJackpotSpin } from '../domain/jackpot';
 import { kakuhenEventOf } from '../domain/kakuhen';
 import { ageOf } from '../domain/life';
 import { hasPromotion, presentationOf, type Presentation } from '../domain/presentation';
@@ -23,7 +24,7 @@ interface Outcome {
 function outcomeOf(s: DemoScenario): Outcome {
   const prepared = demoStartOf(s);
   const game = scriptedRng(demoGameDraws(s), () => 0.5);
-  const before = prepared === null ? newGame(game) : (prepared.steps.at(-1) ?? prepared.start);
+  const before = prepared.steps.at(-1) ?? prepared.start;
   const after = spin(before, game);
   const effect = scriptedRng(s.effect, () => 0.5);
   const p = presentationOf(before, after, effect);
@@ -52,14 +53,14 @@ const EXPECT: Readonly<Record<string, (o: Outcome) => boolean>> = {
   'kakuhen-continue': (o) => kakuhenEventOf(o.before, o.after)?.kind === 'continue',
   premium: (o) => o.p.premium && o.b?.kind === 'blackout',
   freeze: (o) => o.p.premium && o.b?.kind === 'freeze',
-  shutter: (o) => shutterOf(o.before.chance, o.p.premium),
+  shutter: (o) => shutterOf(o.before.chance, o.p.premium, isJackpotSpin(o.before, o.after)),
   mission: (o) => ageOf(o.after.turn) === 6 && o.after.mission !== null,
   awakening: (o) => isAwakeningEntry(o.before),
   bad: (o) => STAT_IDS.filter((id) => o.after.lastSpin?.gains[id].rarity === 'bad').length >= 2 && rainbows(o) === 0,
   'slip-gold': (o) => o.after.lastSpin?.timeSlip === 'gold',
   'slip-rainbow': (o) => o.after.lastSpin?.timeSlip === 'rainbow',
   goal: (o) => ageOf(o.after.turn) === 30 && o.after.lastSpin?.timeSlip === 'red',
-  monster: (o) => isMonster(o.before.heroine) && o.before.turn === 0,
+  monster: (o) => branchedToMonster(o.before, o.after) && ageOf(o.after.turn) === 6,
 };
 
 describe('演出ギャラリーのシナリオ', () => {
@@ -89,14 +90,13 @@ describe('演出ギャラリーのシナリオ', () => {
 
   it.each(DEMO_SCENARIOS.map((s) => [s.label, s] as const))('%s：その回を遊ぶと、演出図鑑にその演出が入る', (_label, s) => {
     const o = outcomeOf(s);
-    const seen = [...effectsOfSpin({ before: o.before, after: o.after, presentation: o.p, buildup: o.b }), ...effectsOfGame(o.before)];
+    const seen = [...effectsOfSpin({ before: o.before, after: o.after, presentation: o.p, buildup: o.b }), ...effectsOfGame(o.after)];
     expect(seen).toContain(s.id);
   });
 
   it('下準備のスピンでは、見せたい演出の前に確変・覚醒ゾーン・タイムスリップに入らない（そのシナリオのものを除く）', () => {
     for (const s of DEMO_SCENARIOS) {
       const prepared = demoStartOf(s);
-      if (prepared === null) continue;
       for (const state of prepared.steps.slice(0, -1)) {
         if (s.id !== 'kakuhen-continue') expect(state.kakuhen).toBeNull();
         expect(state.awakening).toBeNull();

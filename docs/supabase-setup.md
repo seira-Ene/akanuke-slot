@@ -22,6 +22,7 @@
    | 11 | `supabase/migrations/20261228000000_inquiries_maintenance.sql` | 第8週の仕上げ：お問い合わせ（`inquiries`。自分の行だけ読める・送るのは `submit_inquiry`）、メンテナンスモード（`app_settings`。誰でも読める）、管理者のログイン（`admin_login`。パスワードのハッシュ・通行証は外から読めない `private` スキーマ）と管理者の関数（`admin_list_inquiries`・`admin_reply_inquiry`・`admin_set_maintenance`・`admin_logout`）。**実行したあと、下の「管理者パスワードを設定する」も行う** |
    | 12 | `supabase/migrations/20261229000000_access_logs.sql` | 第8週の仕上げ：アクセスログ（`access_logs`。開いた日時・匿名プレイヤー ID・スマホ／PC・アプリとして開いたか・どこから来たかのドメインだけ。IP アドレスは残さない。同じ人の 30 分以内の開き直しは数えない・180 日より古い記録は消す）。書くのは `log_visit`、読むのは管理者の `admin_access_stats`（直近 7・30・90 日の日ごとの集計）だけで、表は誰も直接読み書きできない |
    | 13 | `supabase/migrations/20261230000000_collections.sql` | 第8週の仕上げ：👗 キャラ・テーマカラーの解放と 🎬 演出図鑑（`collections`。1 人 1 行：解放したキャラ・選んでいるキャラ・見た演出・シェアしたか。RLS は自分の行だけ select / insert / update）。シークレットキャラ `aurora` をヒロインの制約（`players.heroine`・`lives.heroine`）に足す |
+   | 14 | `supabase/migrations/20261231000000_monster_branch.sql` | 本番公開後の改善：モンスター娘ルートを 0 歳ではなく 6 歳のデビューで分かれるように。スピンといっしょにヒロインも保存する `record_cycle_spin`（18 引数。`p_heroine`）を足す（17 引数の版は公開の切り替えの間だけ残す）。使っていない 13 引数の版を消す。表・RLS の変更はなし |
 
 3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
 

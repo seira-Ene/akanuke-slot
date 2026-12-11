@@ -1,6 +1,6 @@
 import { AWAKENING_MULTIPLIER, AWAKENING_ODDS, nextAwakening } from './awakening';
 import { rarityOddsOf, rollChance } from './chance';
-import { rollHeroine, type CharacterId } from './heroine';
+import { monsterBranchOf, rollHeroine, type CharacterId } from './heroine';
 import { GOAL_TURN } from './life';
 import { addStat, rollGains } from './growth';
 import { KAKUHEN_ODDS, nextKakuhen, PREMIUM_RATE, premiumEligible, wins } from './kakuhen';
@@ -15,8 +15,8 @@ export { totalOf } from './types';
 export const INITIAL_STAT = { min: 5, max: 15 } as const;
 
 /**
- * 新しい人生（0 歳）を始める。初期値・得意・苦手・ヒロインをランダムに決める（乱数 10 個）。
- * choice：着せ替えで選んでいるキャラ（7% のモンスター娘ルートでなければこの子。なければ 6 人から抽選）
+ * 新しい人生（0 歳）を始める。初期値・得意・苦手をランダムに決める（乱数 10 個）。
+ * choice：着せ替えで選んでいるキャラ（はじめは茶色の子。なければ 6 人から抽選）。0 歳でモンスター娘になることはない
  */
 export function newGame(rng: Rng, cycle = 0, choice?: CharacterId): GameState {
   const stats = mapStatIds(() => randomInt(INITIAL_STAT.min, INITIAL_STAT.max, rng));
@@ -95,7 +95,8 @@ export function applySpin(state: GameState, gains: SpinGains): GameState {
  * 4. 覚醒ゾーンの抽選（src/domain/awakening.ts。ゾーン中は残りを減らす）
  * 5. 前兆の抽選（次の 1 回がチャンスゾーンになるか。確変中・覚醒ゾーン中は入らない）
  * 6. 30 歳に届いた回は、タイムスリップ抽選（src/domain/timeslip.ts。結果は lastSpin.timeSlip。戻るのは applyTimeSlip）
- * 乱数は「6 マスの成長（12 個） → 前兆に入るか → オーラの強さ → PREMIUM → 確変 → 覚醒ゾーン → タイムスリップ」の順に、毎回 18 個使う
+ *    6 歳のデビューに届いた回は、同じ乱数でモンスター娘ルートの分かれ道（heroine.ts の monsterBranchOf。7%）
+ * 乱数は「6 マスの成長（12 個） → 前兆に入るか → オーラの強さ → PREMIUM → 確変 → 覚醒ゾーン → タイムスリップ／分かれ道」の順に、毎回 18 個使う
  * （覚醒ゾーン・タイムスリップの乱数は使わない回も引く。並びを固定するため）
  */
 export const SPIN_DRAWS = 18;
@@ -116,12 +117,13 @@ export function spin(state: GameState, rng: Rng): GameState {
   const last = settled.lastSpin;
   const premium = state.kakuhen === null && premiumEligible(state, settled) && wins(rPremium, PREMIUM_RATE);
   const timeSlip = isGoal(settled) ? timeSlipOf(state, rSlip) : null;
+  const heroine = monsterBranchOf(state, rSlip) ? 'monster' : state.heroine;
   const withPremium: GameState = last === null ? settled : { ...settled, lastSpin: { ...last, premium, timeSlip } };
   const kakuhen = nextKakuhen(state, withPremium, rKakuhen);
   const withKakuhen: GameState = { ...withPremium, kakuhen };
   const nextZone = nextAwakening(state, withKakuhen, rAwakening);
   const chance = kakuhen === null && nextZone === null ? rollChance(settled.turn, rEntry, rLevel) : null;
-  return { ...withKakuhen, awakening: nextZone, chance };
+  return { ...withKakuhen, awakening: nextZone, chance, heroine };
 }
 
 /** ゴール後に、もう一度人生を始める（次の周の新しいゲーム） */
