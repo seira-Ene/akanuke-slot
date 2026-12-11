@@ -1,6 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { createLocalGameRepository, createSupabaseGameRepository, type GameRepository, type KeyValueStorage } from './gameRepository';
 import { createSupabaseMenuRepository, sampleMenuRepository, type MenuRepository } from './menuRepository';
+import { createSupabaseAdminRepository, localAdminRepository, type AdminRepository } from './adminRepository';
+import { createSupabaseSettingsRepository, localSettingsRepository, type SettingsRepository } from './settingsRepository';
+import { createSupabaseInquiryRepository, localInquiryRepository, type InquiryRepository } from './inquiryRepository';
+import { createEnsureSignedIn } from './supabaseSession';
 
 /** データの取得元。画面に表示して、本番で DB につながっているか確認できるようにする */
 export type DataSource = 'supabase' | 'local';
@@ -13,20 +17,38 @@ export interface Backend {
   readonly source: DataSource;
   readonly menu: MenuRepository;
   readonly game: GameRepository;
+  /** メンテナンスモードなどの設定（誰でも読める） */
+  readonly settings: SettingsRepository;
+  /** 管理者のログインと操作（照合・権限の確認はサーバー） */
+  readonly admin: AdminRepository;
+  /** 利用者のお問い合わせ（送る・自分の分と返信を見る） */
+  readonly inquiries: InquiryRepository;
 }
 
 export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const client = createClient(normalizeSupabaseUrl(url) ?? url, anonKey);
+  // 匿名サインインはゲームの保存・管理者・お問い合わせで共有する（匿名ユーザーを 2 人作らない）
+  const ensureSignedIn = createEnsureSignedIn(client);
   return {
     source: 'supabase',
     menu: createSupabaseMenuRepository(client),
-    game: createSupabaseGameRepository(client),
+    game: createSupabaseGameRepository(client, ensureSignedIn),
+    settings: createSupabaseSettingsRepository(client),
+    admin: createSupabaseAdminRepository(client, ensureSignedIn),
+    inquiries: createSupabaseInquiryRepository(client, ensureSignedIn),
   };
 }
 
 /** 端末内のサンプルデータと localStorage で動く予備 */
 export function createLocalBackend(storage: KeyValueStorage): Backend {
-  return { source: 'local', menu: sampleMenuRepository, game: createLocalGameRepository(storage) };
+  return {
+    source: 'local',
+    menu: sampleMenuRepository,
+    game: createLocalGameRepository(storage),
+    settings: localSettingsRepository,
+    admin: localAdminRepository,
+    inquiries: localInquiryRepository,
+  };
 }
 
 /**

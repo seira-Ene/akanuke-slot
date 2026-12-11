@@ -19,6 +19,7 @@
    | 8 | `supabase/migrations/20261225000000_kakuhen_heroine_stars10.sql` | 第8週：確変・ヒロイン・★10 段階の列 |
    | 9 | `supabase/migrations/20261226000000_peer_million.sql` | 第8週：順位を同世代 100 万人中に（star_scale ごとの制約） |
    | 10 | `supabase/migrations/20261227000000_timeslip_awakening.sql` | 第8週の仕上げ：覚醒ゾーン（players.awakening・spins.awakening）と 30 歳のタイムスリップ（players.time_slip・spins.lap と time_slip・lives.time_slip）。スピンの一意を (player_id, cycle, lap, turn) にし、`record_cycle_spin`（17 引数）・`apply_time_slip`・`start_new_cycle` を入れ替える |
+   | 11 | `supabase/migrations/20261228000000_inquiries_maintenance.sql` | 第8週の仕上げ：お問い合わせ（`inquiries`。自分の行だけ読める・送るのは `submit_inquiry`）、メンテナンスモード（`app_settings`。誰でも読める）、管理者のログイン（`admin_login`。パスワードのハッシュ・通行証は外から読めない `private` スキーマ）と管理者の関数（`admin_list_inquiries`・`admin_reply_inquiry`・`admin_set_maintenance`・`admin_logout`）。**実行したあと、下の「管理者パスワードを設定する」も行う** |
 
 3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
 
@@ -52,6 +53,24 @@ select pg_get_function_identity_arguments('public.record_cycle_spin'::regproc);
 select id, cycle, turn, age from public.players;
 -- age = turn × 2（最大 30）になっていること
 ```
+
+### 管理者パスワードを設定する（11 のあと・1 回だけ）
+
+管理画面（お問い合わせ・メンテナンス・演出ギャラリー）には、画面下の「データ：」を 5 回タップ → 管理者パスワードで入ります。
+パスワードの照合はサーバーで行い、bcrypt のハッシュだけを `private.admin_credentials` に置きます。**パスワードそのものは、リポジトリにもドキュメントにも書かない。**
+
+SQL Editor で、`ここに管理者パスワード` を英数字 16 文字以上の強いパスワードに書き換えて実行する：
+
+```sql
+insert into private.admin_credentials (id, password_hash)
+values (1, extensions.crypt('ここに管理者パスワード', extensions.gen_salt('bf', 12)))
+on conflict (id) do update set password_hash = excluded.password_hash, updated_at = now();
+```
+
+- 実行したら、SQL Editor のそのスニペット（履歴）を消す（文の中にパスワードが残るため）。
+- 変えたい・忘れたときは、同じ SQL をもう一度実行すれば上書きできる。
+- ログインに 5 回続けて失敗すると、その人は 15 分、全体で 1 時間に 50 回失敗すると全員が 1 時間ログインできなくなる（総当たり対策）。
+- ログインすると 2 時間有効の通行証が出る（画面のメモリだけに持つ。閉じるとログアウト）。
 
 ## 2. 匿名サインインを有効にする（第2週から必須）
 
@@ -109,6 +128,19 @@ VITE_SUPABASE_ANON_KEY=（anon public キー）
    `lives`（第 7 週の成長アルバム）は select / insert の 2 つだけ（`authenticated` のみ）で、update・delete がないこと。
 4. 第 7 週から：通常のウィンドウで 30 歳まで回して「もう一度人生を始める」を押し、「📖 アルバム」に 1 周目が出ることを確認する。
    シークレットウィンドウの「📖 アルバム」には、その人生が出ない（自分の人生しか見えない）ことを確認する。
+5. 第 8 週の仕上げから（お問い合わせ・メンテナンス・管理者）：
+   - 通常のウィンドウで「✉」からお問い合わせを送り、シークレットウィンドウの「✉」の一覧には出ないことを確認する（自分の分しか見えない）。
+   - 3 のクエリで、`inquiries` は select の 1 つだけ（`authenticated`。自分の行）、`app_settings` は select の 1 つだけ（`anon`・`authenticated`）で、insert・update・delete がないこと。
+   - 次のクエリで、表を直接書き換える権限が `anon`・`authenticated` にないこと（`inquiries`・`app_settings` は SELECT だけ）と、`private` スキーマの表が API から見えないことを確認する。
+
+     ```sql
+     select table_schema, table_name, grantee, privilege_type from information_schema.role_table_grants
+      where grantee in ('anon', 'authenticated') and table_name in ('inquiries', 'app_settings', 'admin_credentials', 'admin_sessions', 'admin_login_attempts')
+      order by table_name, grantee, privilege_type;
+     ```
+
+   - 管理者としてログインして返信すると、送った人の「✉」に返信が出る。違うパスワードでは管理画面に入れないことを確認する。
+   - 管理画面でメンテナンスを ON にして、シークレットウィンドウで開くとメンテナンスの画面になることを確認し、OFF に戻す。
 
 ## 6. スロットの項目を変えたいとき
 

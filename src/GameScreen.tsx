@@ -18,8 +18,8 @@ import { HeartLamp } from './components/HeartLamp';
 import { KakuhenOverlay, KakuhenStrip } from './components/KakuhenOverlay';
 import { LifeDetail } from './components/LifeDetail';
 import { MonsterIntroOverlay } from './components/MonsterIntro';
-import { AdminCodeDialog } from './components/AdminCodeDialog';
-import { ADMIN_CODE_HASH, countAdminTap, isAdminCode } from './domain/admin';
+import { countAdminTap } from './domain/admin';
+import { InquiryCenter } from './InquiryCenter';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
@@ -149,12 +149,10 @@ interface Props {
   /** 女の子のイラスト（src/assets/art/ に置かれた画像）。省略時は画像なし（絵文字） */
   art?: ArtLibrary;
   /**
-   * メンテナンス（演出ギャラリー）を開く。画面下の「データ：」を 5 回タップ → 管理者コードが合えば呼ぶ。
+   * 隠しコマンド：画面下の「データ：」を 2 秒以内に 5 回タップしたら呼ぶ（App が管理者ログインの入力画面を出す）。
    * 省略時は隠しコマンドなし（演出ギャラリーの中の画面など）
    */
-  onOpenMaintenance?: () => void;
-  /** 管理者コードの SHA-256（テストでは別のコードのハッシュに差し替える） */
-  adminCodeHash?: string;
+  onSecretCommand?: () => void;
 }
 
 /** 成長アルバムの画面（closed：ゲームの画面） */
@@ -534,13 +532,11 @@ export function GameScreen({
   effectRng = Math.random,
   sharer = noopSharer,
   art = NO_ART,
-  onOpenMaintenance,
-  adminCodeHash = ADMIN_CODE_HASH,
+  onSecretCommand,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
-  /** 隠しコマンド（「データ：」のタップの時刻）と管理者コードの入力画面 */
+  /** 隠しコマンド（「データ：」のタップの時刻） */
   const adminTaps = useRef<number[]>([]);
-  const [adminDialog, setAdminDialog] = useState<'closed' | 'open' | 'wrong'>('closed');
   const [game, setGame] = useState<GameState | null>(null);
   const [busy, setBusy] = useState(false);
   /** この画面で回した直後の演出（なければ静止表示） */
@@ -1529,6 +1525,7 @@ export function GameScreen({
           >
             📖 アルバム
           </button>
+          <InquiryCenter repo={active.inquiries} storage={settingsStorage} />
           {toggle}
         </>
       }
@@ -1769,15 +1766,15 @@ export function GameScreen({
         <StoryLog logs={shownLogs} />
 
         <footer className="mt-auto text-center text-[10px] text-zinc-500">
-          {onOpenMaintenance ? (
-            // 隠しコマンド：2 秒以内に 5 回タップすると管理者コードの入力画面（見た目はただの文字）
+          {onSecretCommand ? (
+            // 隠しコマンド：2 秒以内に 5 回タップすると管理者ログイン（見た目はただの文字）
             <button
               type="button"
               className="cursor-default"
               onClick={() => {
                 const r = countAdminTap(adminTaps.current, Date.now());
                 adminTaps.current = r.taps;
-                if (r.open) setAdminDialog('open');
+                if (r.open) onSecretCommand();
               }}
             >
               データ：<span data-testid="data-source">{active.source === 'supabase' ? 'Supabase' : '端末保存'}</span>
@@ -1788,20 +1785,7 @@ export function GameScreen({
             </>
           )}
         </footer>
-        {onOpenMaintenance && adminDialog !== 'closed' && (
-          <AdminCodeDialog
-            wrong={adminDialog === 'wrong'}
-            onCancel={() => setAdminDialog('closed')}
-            onSubmit={(code) => {
-              if (!isAdminCode(code, adminCodeHash)) {
-                setAdminDialog('wrong');
-                return;
-              }
-              setAdminDialog('closed');
-              onOpenMaintenance();
-            }}
-          />
-        )}
+
       </div>
     </Shell>
   );

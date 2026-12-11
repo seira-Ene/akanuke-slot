@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { SoundPlayer } from './audio/soundPlayer';
 import { createLocalBackend, type Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
@@ -20,6 +20,8 @@ interface Props {
   random?: Rng;
   /** ゲームの画面にもどる */
   onExit: () => void;
+  /** 一覧の上に出す見出し（管理画面の見出しとタブ）。なければ「演出ギャラリー」の見出しと「ゲームにもどる」 */
+  header?: ReactNode;
 }
 
 /** 開いている演出（attempt は「もう一度」で数える。画面を作り直すため） */
@@ -35,7 +37,7 @@ interface Run {
  * メンテナンス：演出ギャラリー。演出を選ぶと、その演出が出る回を用意した本物のゲーム画面を開く（「回す」で流れる）。
  * 保存はメモリだけ（本当の人生・アルバム・DB には触れない）。管理者コードで開く（GameScreen の隠しコマンド）
  */
-export function DemoScreen({ sound, settingsStorage, animation, sharer, art, random = Math.random, onExit }: Props) {
+export function DemoScreen({ sound, settingsStorage, animation, sharer, art, random = Math.random, onExit, header }: Props) {
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,6 +103,7 @@ export function DemoScreen({ sound, settingsStorage, animation, sharer, art, ran
   return (
     <main className="min-h-dvh bg-night-950 px-4 py-5 text-ink">
       <div className="mx-auto max-w-3xl">
+        {header ?? (
         <div className="flex items-center justify-between gap-2">
           <h1 className="font-extrabold">
             <span className="block text-[11px] text-ink-soft">🔧 メンテナンス</span>
@@ -114,6 +117,7 @@ export function DemoScreen({ sound, settingsStorage, animation, sharer, art, ran
             ◀ ゲームにもどる
           </button>
         </div>
+        )}
         <p className="mt-2 text-xs leading-relaxed text-ink-soft">
           演出を選ぶと、その演出が出る回を用意したゲーム画面が開きます。「回す」を押してください。保存はしません（本当の人生・アルバムはそのままです）。
         </p>

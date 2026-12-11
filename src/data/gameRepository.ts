@@ -7,6 +7,7 @@ import type { GameState, SpinRecord } from '../domain/types';
 import { parseGameState, parseSpinRecord } from './parseGameState';
 import { parseLifeRecord, parseLifeSpin } from './parseLife';
 import { isRecord, requireInt } from './validate';
+import { createEnsureSignedIn } from './supabaseSession';
 
 /**
  * ゲームの状態の保存先。
@@ -181,25 +182,11 @@ export function createLocalGameRepository(
 
 /* ---------- Supabase（匿名サインイン） ---------- */
 
-export function createSupabaseGameRepository(client: SupabaseClient): GameRepository {
-  /** 匿名サインイン済みでなければサインインする（セッションは端末の localStorage に保存され、次回も同じユーザーになる） */
-  async function signIn(): Promise<void> {
-    const { data, error } = await client.auth.getSession();
-    if (error) throw new Error(`セッションの確認に失敗しました: ${error.message}`);
-    if (data.session) return;
-    const res = await client.auth.signInAnonymously();
-    if (res.error) throw new Error(`匿名サインインに失敗しました: ${res.error.message}`);
-  }
-
-  // 同時に呼ばれても匿名ユーザーが 2 人作られないよう、実行中のサインインを共有する
-  let signingIn: Promise<void> | null = null;
-  function ensureSignedIn(): Promise<void> {
-    signingIn ??= signIn().catch((e: unknown) => {
-      signingIn = null;
-      throw e;
-    });
-    return signingIn;
-  }
+/** ensureSignedIn：匿名サインイン（管理者のログイン・お問い合わせと共有する。supabaseSession.ts） */
+export function createSupabaseGameRepository(
+  client: SupabaseClient,
+  ensureSignedIn: () => Promise<void> = createEnsureSignedIn(client),
+): GameRepository {
 
   return {
     async load() {

@@ -80,10 +80,15 @@
 - BAD（マイナス）のマスを増やした：1 マス 6% → 10%・チャンスゾーン 3% → 5%（`RARITY_ODDS`・`CHANCE_ODDS`）。BAD が出るスピンは約 24% → 約 37%、1 人生で約 4 マス → 約 7 マス。30 歳の総合値が下がるぶん、★のしきい値（`RESULT_TIERS`。★の割合は前と同じ山なり）と同世代モデル（伸び 89.1 → 83.5・ばらつき 17 → 18）を合わせ直した。30 歳の順位は中央値 約 6.4 万位・上位 10% 約 1,300 位・1 位 約 0.25%。
 - マスの色は値で決める：+0〜9 青・+10〜19 赤（どちらも NORMAL）・+20〜29 ゴールド・+30 以上 虹・マイナスは BAD（`growth.ts` の `rarityOfDelta`・`toneOf`。表示は `StatPanel`・`DevelopView` の `data-tone`）。抽選したレアリティは値の範囲を決めるだけで、マスのレアリティは得意 ×1.5・苦手 ×0.7・覚醒 ×1.2 をかけた最後の値で決め直す（得意のゴールドは必ず虹、苦手の虹はゴールド）。なので虹の予告・先告知・「虹 2 マス」のカットイン・ミッション・確変突入（虹 3 マス）と色が必ず一致する。虹が増えすぎないよう、ふだんの確率を 虹 8% → 5%・ゴールド 22% → 25% にした（確変に入る人生 約 42%）。得意のステータスは崩れにくく、BAD で下がる量は半分（切り上げ。−3〜−8）。★のしきい値と同世代モデル（伸び 80.5・ばらつき 18.5）を合わせ直した（★5 が最頻の山なり・中央値 約 6 万位・1 位 約 0.3%）。
 - バグる演出「システムバグ」（buildup の kind `glitch`。`BuildupOverlay`・index.css の `.glitch-*`・音 `glitch`）：画面がガクガク揺れて色がずれ、ノイズの横線と「ERROR」「システムに異常発生…」がちらつく（1.25 秒）→ 電源が落ちて真っ暗 →「REBOOT…」と読み込みのバー → 閃光とロゴ（合わせて 2.2 秒 `BUILDUP_DURATION.glitch`。明けてからリールが止まる）。大当たり（3%）・確変突入（8%）だけで、出たら当たり確定（ガセなし。全スピンの約 0.6%・10 人生に 1 回くらい。`buildup.test.ts` の 10 万回の抽選で保証）。抽選の順 `KIND_ORDER` の最後に置いたので、ほかの溜めの当たりの範囲は変わらない。PREMIUM の溜め（暗転・フリーズ・カーテン）はそのまま。視差効果を減らす設定では揺れ・ノイズ・閃光を出さない。タップ・「演出スキップ ▶▶」で飛ばせる。
-- メンテナンス（演出ギャラリー）：画面下の「データ：」を 2 秒以内に 5 回タップ（隠しコマンド。見た目はただの文字）→ 管理者コードの入力画面（`AdminCodeDialog`）→ 正しければ「🔧 メンテナンス｜演出ギャラリー」（`App` がゲームと切り替える。`DemoScreen`）。コードはソースにもドキュメントにも書かず、SHA-256 のハッシュ（`src/domain/admin.ts` の `ADMIN_CODE_HASH`。照合は外部パッケージなしの `sha256Hex`）だけを置く。ブラウザで動くので本当の鍵ではないが、メンテナンスの中は保存データ・DB に触れないので害はない。テストは別のコードのハッシュを `adminCodeHash` で渡す。ギャラリーは演出 25 種（`src/demo/scenarios.ts` の `DEMO_SCENARIOS`：予告・擬似連・先告知・後告知・カットイン・溜め 8 種・確変突入と継続・PREMIUM・フリーズ・シャッター・ミッション・覚醒ゾーン・BAD・タイムスリップ金／虹・30 歳のゴール・モンスター娘）。選ぶと、見せるスピンの直前の状態をメモリの保存先（`createMemoryStorage`）に用意し、結果と演出の乱数を決まった並びにした本物の `GameScreen` を開く（「回す」で流れる。並びを使い切ったらふつうの乱数）。下の帯の「↺ もう一度」「◀ 一覧へ」。それぞれの並びで本当にその演出が出ることは `scenarios.test.ts` で確かめる（乱数の順番を変えたらシナリオも直す）。DB の変更はなし。
+- 演出ギャラリー：管理画面のタブ。演出 25 種（`src/demo/scenarios.ts` の `DEMO_SCENARIOS`：予告・擬似連・先告知・後告知・カットイン・溜め 8 種・確変突入と継続・PREMIUM・フリーズ・シャッター・ミッション・覚醒ゾーン・BAD・タイムスリップ金／虹・30 歳のゴール・モンスター娘）。選ぶと、見せるスピンの直前の状態をメモリの保存先（`createMemoryStorage`）に用意し、結果と演出の乱数を決まった並びにした本物の `GameScreen` を開く（「回す」で流れる。並びを使い切ったらふつうの乱数）。下の帯の「↺ もう一度」「◀ 一覧へ」。それぞれの並びで本当にその演出が出ることは `scenarios.test.ts` で確かめる（乱数の順番を変えたらシナリオも直す）。
+- 管理者・お問い合わせ・メンテナンスモード（変更計画書: [docs/plans/week08-inquiries-maintenance.md](docs/plans/week08-inquiries-maintenance.md)。DB は `20261228000000_inquiries_maintenance.sql`）：
+  - 管理者ログイン：画面下の「データ：」（メンテナンス中は画面下の「垢抜けスロット」）を 2 秒以内に 5 回タップ（隠しコマンド。見た目はただの文字）→ 管理者パスワード（`AdminLoginDialog`）。**照合も権限の確認もすべてサーバー**（`admin_login` が bcrypt で照合し、2 時間有効の通行証を返す。通行証は `App` のメモリだけに持ち、端末に保存しない。サーバーにはハッシュだけ）。失敗は 1 人 15 分に 5 回・全体で 1 時間に 50 回でロック。パスワードはリポジトリ・ドキュメントに書かない（利用者が SQL Editor で設定。docs/supabase-setup.md）。第 8 週に作った、ブラウザの中で照合する 8 桁のコードはやめた（ハッシュが本番のファイルに入っていて割り出せるため）。データベースにつながっていないときは管理画面に入れない。
+  - 管理画面（`AdminScreen`）：タブ「✉ お問い合わせ」（未対応の件数のバッジ。一覧を未対応／返信済み／すべてで絞り込み、1 件ずつ返信を保存すると「返信済み」。`AdminInquiries`）・「🛠️ メンテナンス」（ON / OFF と利用者に出す文 1〜300 字）・「🎬 演出ギャラリー」。「◀ ゲームへ」（メンテナンス中でも管理者は動作確認できる）・「ログアウト」。通行証が切れていたらログインし直し（`AdminSessionExpiredError`）。
+  - お問い合わせ（利用者）：上のボタンの並びの「✉」（アイコンだけ。読み上げ・マウスを重ねると「お問い合わせ」。`InquiryCenter`・`InquiryDialog`）。カテゴリ（不具合報告・ご要望・その他）・内容（必須・2000 字まで）・ニックネームや連絡先（任意・100 字まで）。送ったものの状態（未対応／返信済み）と運営からの返信が見られ、まだ見ていない返信があればボタンに「●」（見た返信の id は端末に `INQUIRY_SEEN_KEY`）。送るのはサーバーの関数（10 分に 3 件・1 日 20 件・全体で 1 時間に 200 件まで）。プレイヤー ID（匿名サインインの ID）を自動で記録する。データベースにつながっていないときは送れない。
+  - メンテナンスモード：`App` が起動したときと画面に戻ってきたとき（visibilitychange）に `app_settings` を読み、ON ならゲームの代わりに `MaintenanceScreen`（設定した文・「もう一度確かめる」）。画面だけの切り替えで、遊んでいる途中の保存は止めない。設定を読めないときは遊べるようにする（`console.warn` だけ）。管理者としてログイン中はメンテナンス中でもゲームを出す。
 - 画像を増やした（利用者が作った絵。DB の変更はなし）：ロゴ 5 枚（`logo-kakuhen`・`logo-continue`・`logo-awakening`・`logo-timeslip`・`logo-mission`。確変突入の全画面とカーテンの SUPER KAKUHEN・継続!!・覚醒ゾーン突入・タイムスリップ・ミッション達成で、文字の代わりに出す）と、ヒロイン 7 人の演出用の胸から上の絵（`bust-1-child`〜`bust-5-adult` は年代ごと、`bust-6-special` は PREMIUM・確変の全画面と 17 歳までの PREMIUM のカットイン）。17 歳までのカットイン・発展ビュー・誘惑 VS 垢抜け・デビュー帯は胸から上の絵を枠いっぱいに出す（`bustArt`。なければ今までどおり立ち絵の切り抜き → 絵文字）。18 歳からのカットインはカードのまま、年齢の帯の横・リザルト・アルバムは全身の立ち絵のまま。仕様は `src/assets/art/README.md`。
 
-マイグレーションは `20261226000000_peer_million.sql` まで Supabase で実行済み（第 8 週のステップ 1〜6 はすべて公開済み）。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
+マイグレーションは `20261227000000_timeslip_awakening.sql` まで Supabase で実行済み（本番のプロジェクトでは `20261222000000_life_age.sql` の列の部分だけ後から実行した）。`20261228000000_inquiries_maintenance.sql` は、利用者が実行して管理者パスワードを設定してから push する。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
 
 ## 技術構成
 
@@ -128,10 +133,17 @@ src/
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
     game.ts      newGame / canSpin / spin / applySpin / isGoal / restart（状態遷移）
     menu.ts      カテゴリの並べ替え・6 カテゴリそろっているかの検証
+    admin.ts     管理画面の隠しコマンド（countAdminTap：2 秒以内に 5 回）。パスワードの照合はサーバー
+    inquiry.ts   お問い合わせの型（カテゴリ・状態）・入力と返信の確認・まだ見ていない返信の数
+    maintenance.ts  メンテナンスモードの設定の型・既定の文・文の確認
     random.ts    randomInt / pickOne
   data/        データ取得・保存。外部の値は必ずここで検証してからドメイン型にする
     backend.ts         Backend（カテゴリ取得 + ゲーム保存の組）。Supabase／端末内を環境変数で選ぶ
     menuRepository.ts  カテゴリと項目の取得
+    supabaseSession.ts 匿名サインイン（ゲームの保存・管理者・お問い合わせで共有）
+    settingsRepository.ts・adminRepository.ts・inquiryRepository.ts  メンテナンスの設定を読む／管理者のログインと操作（サーバーの関数）／お問い合わせを送る・自分の分を読む。端末内は「使えない」版
+    parseInquiry.ts    お問い合わせの行を検証して型にする
+    memoryStorage.ts   メモリだけの保存先（演出ギャラリー）
     gameRepository.ts  ゲーム状態とアルバムの保存（Supabase 匿名サインイン／localStorage。端末内ではスピンの記録とアルバムも別のキーに残す）
     parseCategories.ts・parseGameState.ts・parseLife.ts  unknown を検証してドメイン型にする
     validate.ts        検証用の小さな関数
@@ -147,7 +159,7 @@ src/
   share/       シェアに使うブラウザの機能（sharer.ts：Sharer インターフェース。新しいタブ・共有シート・クリップボード。テストでは偽物に差し替える）
   effects/     演出の時間割り（timeline.ts：いつ止めて、いつお祝いを出すか。シャッター・発展ビュー・デビュー帯の時刻、総合値と順位をまとめて更新する時刻 summary も。full / instant）と紙吹雪の配置（confetti.ts：シードから決まる）
   components/  表示用コンポーネント（props だけで描画。状態や DB に触れない）。Reel・BuildupOverlay（溜め）・AwakeningOverlay（画面が割れる突入・ゾーンのふちと帯）・TimeSlipOverlay（TIME SLIP のカットイン）・CutInOverlay・Confetti・ResultCard・HeartLamp・SpinMarks・PresentationOverlays・ChanceAura・MissionCard・MissionBanner・Stage（背景の層と札）・StageTransitions（シャッター・節目のデビュー帯）・DevelopView は演出用。AlbumView・LifeDetail・TotalChart はアルバムの画面。ArtImage はイラストか絵文字を出し分ける（読み込みに失敗したら onError で絵文字に。演出では `bustClassName` の枠で全身の立ち絵を肩から上だけに切り抜く（見せる割合は art.ts の `bustShowOf`）。年齢の帯の横・リザルト・アルバムは全身）
-  App.tsx         ゲームの画面とメンテナンス（演出ギャラリー）の切り替え。DemoScreen.tsx は演出ギャラリー（一覧と、選んだ演出の画面）。demo/scenarios.ts は演出ごとの開始状態と乱数の並び
+  App.tsx         メンテナンスか確かめて、ゲーム・メンテナンスの画面・管理画面を切り替える。隠しコマンドからの管理者ログイン（通行証はここのメモリだけ）。AdminScreen.tsx は管理画面（タブ）、AdminInquiries.tsx はそのお問い合わせ、InquiryCenter.tsx は利用者の「✉」と画面。DemoScreen.tsx は演出ギャラリー（一覧と、選んだ演出の画面）。demo/scenarios.ts は演出ごとの開始状態と乱数の並び
   GameScreen.tsx  画面全体。ゲームの状態を持つのはここだけ（App・DemoScreen は開いている画面だけを持つ）。backend・fallback・rng・sound・settingsStorage・animation・effectRng・sharer・art（画像のカタログ。テストでは画像あり／なしを差し替える）を props で受け取る
   test/        テスト用ヘルパー（sequenceRng・seededRng・memoryStorage）
 supabase/
@@ -183,6 +195,7 @@ legacy/        初期に作ったスロットゲームの試作（ビルド・li
 - テーブル: `categories`・`items`（お題。誰でも読み取りのみ）、`players`（1 ユーザー 1 行：cycle・turn・age・stats jsonb・strong・weak・chance（前兆 1〜4）・mission jsonb（進行中のミッション）・kakuhen（確変の残りの回数）・heroine（この人生のヒロイン）・awakening（覚醒ゾーンの残り 1〜3）・time_slip（この人生でタイムスリップした種類 gold／rainbow））、`spins`（スピンの記録：cycle・turn・age（スピンのあとの年齢）・gains jsonb・chance（ゾーンだった回）・mission_result・bonus・awakening（覚醒ゾーンの回）・lap（道のり：0＝1 回目・1＝タイムスリップのあと。`loop` は PL/pgSQL の予約語なので lap）・time_slip（30 歳に届いた回の抽選の色 red／gold／rainbow）。一意は (player_id, cycle, lap, turn)）、`lives`（成長アルバム：終えた人生 1 周 1 行。cycle・stats・strong・weak・title・stars・star_scale（5 か 10）・total・peer_rank（bigint。star_scale 5 は 41 億人中、10 は 100 万人中）・finished_at・heroine・time_slip。一意は (player_id, cycle)）。年齢はアプリが `turn × 2` で計算して保存し、読み込むときに一致を確かめる。第 3 週までの `players.boost`・`spins.action_item_id`・`action_status`・`boosted` は過去の記録として残っているが、今は使わない。items は第 4 週からゲームでは使っていない。
 - 認証は **匿名サインイン**（ログイン画面なし）。`players.id = auth.uid()`。
 - **全テーブルで RLS を有効にし、必要最小限のポリシーを書く。** players / spins は「自分の行だけ select / insert / update」、lives は「自分の行だけ select / insert」。delete ポリシーは作らない。
+- お問い合わせとメンテナンス・管理者（`20261228000000`）：`inquiries`（player_id・category・body・contact・status open／replied・reply・created_at・replied_at。RLS は「自分の行だけ select」だけで、insert・update は誰にも許さない。送るのは `submit_inquiry`）、`app_settings`（1 行：maintenance・maintenance_message。誰でも select、変えるのは管理者の関数だけ）、`private` スキーマ（API から見えない：`admin_credentials` の bcrypt のハッシュ・`admin_sessions` の通行証の sha256・`admin_login_attempts`）。管理者の関数（`admin_login`・`admin_logout`・`admin_list_inquiries`・`admin_reply_inquiry`・`admin_set_maintenance`）は `security definer`・`set search_path = ''` で、中で `private.require_admin` が通行証（このサインインの人が発行した期限内のもの）を確かめる。
 - 複数の表を同時に更新するときは Postgres 関数（`security invoker`・`set search_path = ''`）で 1 トランザクションにする（`record_cycle_spin`：周と turn による楽観的ロック／`apply_time_slip`：30 歳でまだタイムスリップしていないときだけ、戻った turn・年齢にする／`start_new_cycle`：周による楽観的ロック。終えた人生を lives に残してから次の周にする。称号・★・順位はアプリが計算して渡す）。ゲームのルール（ゴールの判定・年齢の計算など）は SQL に書かない。
 - スキーマ変更は `supabase/migrations/` に新しいファイル（`YYYYMMDDHHMMSS_説明.sql`）を追加する。
 - スロットの項目を変えるときは `src/data/sampleData.ts` を編集 → `npm run db:seed`。`seed.sql` がずれているとテストが失敗する。

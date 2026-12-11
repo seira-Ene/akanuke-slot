@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AdminScreen } from './AdminScreen';
 import type { SoundPlayer } from './audio/soundPlayer';
+import { AdminLoginDialog, type AdminLoginState } from './components/AdminLoginDialog';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
 import type { Backend } from './data/backend';
 import type { KeyValueStorage } from './data/gameRepository';
-import { DemoScreen } from './DemoScreen';
+import { countAdminTap } from './domain/admin';
 import type { ArtLibrary } from './domain/art';
+import { MAINTENANCE_OFF, type MaintenanceSettings } from './domain/maintenance';
 import type { AnimationMode } from './effects/timeline';
 import { GameScreen } from './GameScreen';
 import type { Sharer } from './share/sharer';
@@ -16,16 +20,97 @@ interface Props {
   animation?: AnimationMode;
   sharer?: Sharer;
   art?: ArtLibrary;
-  /** 管理者コードの SHA-256（テストでは別のコードのハッシュに差し替える） */
-  adminCodeHash?: string;
 }
 
+/** メンテナンスの設定を読む。読めなかったときは遊べるようにする（くわしくはコンソールだけ） */
+async function loadMaintenanceSafely(backend: Backend): Promise<MaintenanceSettings> {
+  try {
+    return await backend.settings.loadMaintenance();
+  } catch (e) {
+    console.warn('メンテナンスの設定を読めなかったため、そのまま遊べるようにします', e);
+    return MAINTENANCE_OFF;
+  }
+}
+
+/** checking：メンテナンスか確かめている／game：ゲーム／maintenance：メンテナンスの画面／admin：管理画面 */
+type Mode = 'checking' | 'game' | 'maintenance' | 'admin';
+
 /**
- * ゲームの画面と、メンテナンス（演出ギャラリー）を切り替える。
- * メンテナンスは隠しコマンド（「データ：」を 5 回タップ → 管理者コード）で開く。もどるとゲームを読み込み直す
+ * 画面の切り替え：メンテナンスか確かめて、ゲームかメンテナンスの画面を出す。隠しコマンドで管理者ログイン → 管理画面。
+ * メンテナンスは起動したときと、画面に戻ってきたときに確かめる（管理者としてログイン中はメンテナンス中でもゲームを出す）。
+ * 管理者の通行証は、このコンポーネントのメモリだけに持つ（端末には保存しない）
  */
-export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art, adminCodeHash }: Props) {
-  const [mode, setMode] = useState<'game' | 'maintenance'>('game');
+export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art }: Props) {
+  const [mode, setMode] = useState<Mode>('checking');
+  const [settings, setSettings] = useState<MaintenanceSettings>(MAINTENANCE_OFF);
+  const [token, setToken] = useState<string | null>(null);
+  const [login, setLogin] = useState<AdminLoginState | null>(null);
+  /** 画面に戻ってきたときの確認で使う、いまの通行証（ログイン中はメンテナンスの画面にしない） */
+  const tokenRef = useRef<string | null>(null);
+  /** メンテナンスの画面の隠しコマンドのタップの時刻 */
+  const taps = useRef<number[]>([]);
+
+  /** 読んだ設定で、ゲームとメンテナンスの画面を切り替える（管理画面・ログイン中はそのまま） */
+  const apply = useCallback((next: MaintenanceSettings) => {
+    setSettings(next);
+    setMode((m) => (m === 'admin' ? m : next.maintenance && tokenRef.current === null ? 'maintenance' : 'game'));
+  }, []);
+
+  const check = useCallback(async () => apply(await loadMaintenanceSafely(backend)), [apply, backend]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function run() {
+      const next = await loadMaintenanceSafely(backend);
+      if (!cancelled) apply(next);
+    }
+    void run();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void run();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [apply, backend]);
+
+  function openLogin() {
+    // ログイン中なら、入力画面を出さずにそのまま管理画面へ
+    if (tokenRef.current !== null) {
+      setMode('admin');
+      return;
+    }
+    setLogin('idle');
+  }
+
+  async function submitLogin(password: string) {
+    setLogin('busy');
+    try {
+      const r = await backend.admin.login(password);
+      if (r.status !== 'ok') {
+        setLogin(r.status);
+        return;
+      }
+      tokenRef.current = r.token;
+      setToken(r.token);
+      setLogin(null);
+      setMode('admin');
+    } catch (e) {
+      console.warn('管理者のログインに失敗しました', e);
+      setLogin('error');
+    }
+  }
+
+  function signOut() {
+    if (token !== null) {
+      backend.admin.logout(token).catch((e: unknown) => console.warn('ログアウトに失敗しました', e));
+    }
+    tokenRef.current = null;
+    setToken(null);
+    setMode(settings.maintenance ? 'maintenance' : 'game');
+  }
+
   const shared = {
     ...(sound ? { sound } : {}),
     ...(settingsStorage !== undefined ? { settingsStorage } : {}),
@@ -33,14 +118,55 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
     ...(sharer ? { sharer } : {}),
     ...(art ? { art } : {}),
   };
-  if (mode === 'maintenance') return <DemoScreen {...shared} onExit={() => setMode('game')} />;
+
+  const dialog = login !== null && (
+    <AdminLoginDialog state={login} onSubmit={(p) => void submitLogin(p)} onCancel={() => setLogin(null)} />
+  );
+
+  if (mode === 'admin' && token !== null) {
+    return (
+      <AdminScreen
+        {...shared}
+        token={token}
+        admin={backend.admin}
+        maintenance={settings}
+        onMaintenanceSaved={setSettings}
+        onExitToGame={() => setMode('game')}
+        onLogout={signOut}
+        onSessionExpired={() => {
+          signOut();
+          setLogin('idle');
+        }}
+      />
+    );
+  }
+  if (mode === 'checking') {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-night-950 text-sm text-ink-soft" aria-busy="true">
+        読み込み中…
+      </main>
+    );
+  }
+  if (mode === 'maintenance') {
+    return (
+      <>
+        <MaintenanceScreen
+          message={settings.message}
+          onRecheck={() => void check()}
+          onSecretTap={() => {
+            const r = countAdminTap(taps.current, Date.now());
+            taps.current = r.taps;
+            if (r.open) openLogin();
+          }}
+        />
+        {dialog}
+      </>
+    );
+  }
   return (
-    <GameScreen
-      backend={backend}
-      fallback={fallback}
-      {...shared}
-      {...(adminCodeHash ? { adminCodeHash } : {})}
-      onOpenMaintenance={() => setMode('maintenance')}
-    />
+    <>
+      <GameScreen backend={backend} fallback={fallback} {...shared} onSecretCommand={openLogin} />
+      {dialog}
+    </>
   );
 }
