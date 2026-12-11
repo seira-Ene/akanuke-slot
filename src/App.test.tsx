@@ -7,6 +7,8 @@ import { createLocalBackend, type Backend } from './data/backend';
 import { LOCAL_GAME_KEY } from './data/gameRepository';
 import { InquiryLimitError, type InquiryRepository } from './data/inquiryRepository';
 import type { SettingsRepository } from './data/settingsRepository';
+import type { AccessRepository } from './data/accessRepository';
+import type { AccessPeriod, AccessStats, Visit } from './domain/access';
 import type { Inquiry } from './domain/inquiry';
 import { DEFAULT_MAINTENANCE_MESSAGE, type MaintenanceSettings } from './domain/maintenance';
 import { INQUIRY_SEEN_KEY } from './InquiryCenter';
@@ -27,6 +29,14 @@ function fakeServer(initial: MaintenanceSettings = { maintenance: false, message
   let validToken: string | null = null;
   let inquiries: Inquiry[] = [];
   let serial = 0;
+  const visits: Visit[] = [];
+  const statsRequests: AccessPeriod[] = [];
+  const accessRepo: AccessRepository = {
+    logVisit(visit) {
+      visits.push(visit);
+      return Promise.resolve();
+    },
+  };
   const settingsRepo: SettingsRepository = { loadMaintenance: () => Promise.resolve(settings) };
   const checkToken = (token: string) => (token === validToken ? null : new AdminSessionExpiredError());
   const inquiryRepo: InquiryRepository = {
@@ -83,11 +93,20 @@ function fakeServer(initial: MaintenanceSettings = { maintenance: false, message
       inquiries = inquiries.map((q) => (q.id === id ? { ...q, status: 'replied', reply: reply.trim(), repliedAt: '2026-12-20T09:00:00.000Z' } : q));
       return Promise.resolve();
     },
+    accessStats(token, days) {
+      const err = checkToken(token);
+      if (err) return Promise.reject(err);
+      statsRequests.push(days);
+      return Promise.resolve(fakeAccessStats(days));
+    },
   };
   return {
     settingsRepo,
     admin,
     inquiryRepo,
+    accessRepo,
+    visits,
+    statsRequests,
     get inquiries() {
       return inquiries;
     },
@@ -101,6 +120,26 @@ function fakeServer(initial: MaintenanceSettings = { maintenance: false, message
   };
 }
 
+/** 集計の応答の代わり：毎日 訪問 d+1 回・人 1・新規 1・回した 10・人生 0（最後の日だけ 1） */
+function fakeAccessStats(days: AccessPeriod): AccessStats {
+  return {
+    days: Array.from({ length: days }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+      visits: i + 1,
+      visitors: 1,
+      newPlayers: 1,
+      spins: 10,
+      lives: i === days - 1 ? 1 : 0,
+    })),
+    visitors: days === 7 ? 5 : 20,
+    devices: { mobile: 6, desktop: 3, app: 1 },
+    referrers: [
+      { host: null, visits: 7 },
+      { host: 't.co', visits: 3 },
+    ],
+  };
+}
+
 function setup(
   opts: {
     server?: ReturnType<typeof fakeServer>;
@@ -109,6 +148,7 @@ function setup(
     animation?: 'instant' | 'full';
     local?: boolean;
     installer?: Installer;
+    visit?: Visit;
   } = {},
 ) {
   const server = opts.server ?? fakeServer();
@@ -116,7 +156,7 @@ function setup(
   const local = createLocalBackend(storage);
   const backend: Backend = opts.local
     ? local
-    : { ...local, source: 'supabase', settings: server.settingsRepo, admin: server.admin, inquiries: server.inquiryRepo };
+    : { ...local, source: 'supabase', settings: server.settingsRepo, admin: server.admin, inquiries: server.inquiryRepo, access: server.accessRepo };
   const user = userEvent.setup();
   const settingsStorage = opts.settingsStorage ?? memoryStorage();
   const utils = render(
@@ -126,6 +166,7 @@ function setup(
       animation={opts.animation ?? 'instant'}
       settingsStorage={settingsStorage}
       {...(opts.installer ? { installer: opts.installer } : {})}
+      {...(opts.visit ? { visit: opts.visit } : {})}
     />,
   );
   return { user, storage, server, settingsStorage, unmount: utils.unmount };
@@ -484,5 +525,49 @@ describe('演出ギャラリー（管理画面のタブ）', { timeout: 30_000 }
     expect(glitch).toHaveTextContent('ERROR');
     expect(glitch).toHaveTextContent('REBOOT…');
     expect(screen.getByTestId('buildup-reveal')).toHaveTextContent('JACKPOT!!');
+  });
+});
+
+describe('アクセスログ（開いたら記録 → 管理画面の「📊 アクセス」で集計を見る）', { timeout: 30_000 }, () => {
+  const VISIT: Visit = { device: 'mobile', standalone: false, referrer: 't.co' };
+
+  it('開いたときに 1 回だけ記録する（画面を切り替えても増えない）', async () => {
+    const { user, server } = setup({ visit: VISIT });
+    await screen.findByRole('list', { name: 'ステータス' });
+    expect(server.visits).toEqual([VISIT]);
+    await loginAsAdmin(user);
+    await user.click(screen.getByRole('button', { name: '◀ ゲームへ' }));
+    await screen.findByRole('list', { name: 'ステータス' });
+    expect(server.visits).toHaveLength(1);
+  });
+
+  it('管理画面のタブで、合計・日ごとのグラフ・端末・どこから来たかが見られ、期間を切り替えられる', async () => {
+    const { user, server } = setup();
+    await loginAsAdmin(user);
+    await user.click(screen.getByRole('tab', { name: '📊 アクセス' }));
+    // 直近 7 日：訪問 1+2+…+7 = 28・人 5（サーバーが重ならないように数えた数）・人生 1
+    expect(await screen.findByTestId('total-訪問数')).toHaveTextContent('28');
+    expect(screen.getByTestId('total-訪問した人')).toHaveTextContent('5');
+    expect(screen.getByTestId('total-新しく始めた人')).toHaveTextContent('7');
+    expect(screen.getByTestId('total-回した回数')).toHaveTextContent('70');
+    expect(screen.getByTestId('total-遊び切った人生')).toHaveTextContent('1');
+    expect(screen.getAllByTestId('access-bar')).toHaveLength(7);
+    expect(screen.getByRole('button', { name: '直近 7 日' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('📱 スマホ')).toBeInTheDocument();
+    expect(screen.getByText('直接（ブックマーク・アプリなど）')).toBeInTheDocument();
+    expect(screen.getByText('X（Twitter）')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '直近 30 日' }));
+    expect(await screen.findByTestId('total-訪問数')).toHaveTextContent('465');
+    expect(screen.getAllByTestId('access-bar')).toHaveLength(30);
+    expect(server.statsRequests).toEqual([7, 30]);
+  });
+
+  it('通行証が切れていたら、もう一度ログインを求める', async () => {
+    const { user, server } = setup();
+    await loginAsAdmin(user);
+    server.expire();
+    await user.click(screen.getByRole('tab', { name: '📊 アクセス' }));
+    expect(await screen.findByRole('dialog', { name: '🔧 管理者ログイン' })).toBeInTheDocument();
   });
 });

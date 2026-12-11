@@ -20,6 +20,7 @@
    | 9 | `supabase/migrations/20261226000000_peer_million.sql` | 第8週：順位を同世代 100 万人中に（star_scale ごとの制約） |
    | 10 | `supabase/migrations/20261227000000_timeslip_awakening.sql` | 第8週の仕上げ：覚醒ゾーン（players.awakening・spins.awakening）と 30 歳のタイムスリップ（players.time_slip・spins.lap と time_slip・lives.time_slip）。スピンの一意を (player_id, cycle, lap, turn) にし、`record_cycle_spin`（17 引数）・`apply_time_slip`・`start_new_cycle` を入れ替える |
    | 11 | `supabase/migrations/20261228000000_inquiries_maintenance.sql` | 第8週の仕上げ：お問い合わせ（`inquiries`。自分の行だけ読める・送るのは `submit_inquiry`）、メンテナンスモード（`app_settings`。誰でも読める）、管理者のログイン（`admin_login`。パスワードのハッシュ・通行証は外から読めない `private` スキーマ）と管理者の関数（`admin_list_inquiries`・`admin_reply_inquiry`・`admin_set_maintenance`・`admin_logout`）。**実行したあと、下の「管理者パスワードを設定する」も行う** |
+   | 12 | `supabase/migrations/20261229000000_access_logs.sql` | 第8週の仕上げ：アクセスログ（`access_logs`。開いた日時・匿名プレイヤー ID・スマホ／PC・アプリとして開いたか・どこから来たかのドメインだけ。IP アドレスは残さない。同じ人の 30 分以内の開き直しは数えない・180 日より古い記録は消す）。書くのは `log_visit`、読むのは管理者の `admin_access_stats`（直近 7・30・90 日の日ごとの集計）だけで、表は誰も直接読み書きできない |
 
 3. **Table Editor** で `categories` に 6 行、`items` に 48 行、`players` と `spins` が存在することを確認する。
 
@@ -141,6 +142,15 @@ VITE_SUPABASE_ANON_KEY=（anon public キー）
 
    - 管理者としてログインして返信すると、送った人の「✉」に返信が出る。違うパスワードでは管理画面に入れないことを確認する。
    - 管理画面でメンテナンスを ON にして、シークレットウィンドウで開くとメンテナンスの画面になることを確認し、OFF に戻す。
+6. アクセスログ（12 のあと）：
+   - 次のクエリが 0 行であること（`access_logs` は `anon`・`authenticated` から直接読み書きできない。ポリシーもない）。
+
+     ```sql
+     select grantee, privilege_type from information_schema.role_table_grants
+      where grantee in ('anon', 'authenticated') and table_name = 'access_logs';
+     ```
+
+   - 本番を開いてから、管理画面の「📊 アクセス」で今日の訪問数が 1 以上になっていることを確認する（同じ人が 30 分以内に開き直しても増えない）。
 
 ## 6. スロットの項目を変えたいとき
 

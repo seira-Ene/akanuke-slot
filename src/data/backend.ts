@@ -4,6 +4,7 @@ import { createSupabaseMenuRepository, sampleMenuRepository, type MenuRepository
 import { createSupabaseAdminRepository, localAdminRepository, type AdminRepository } from './adminRepository';
 import { createSupabaseSettingsRepository, localSettingsRepository, type SettingsRepository } from './settingsRepository';
 import { createSupabaseInquiryRepository, localInquiryRepository, type InquiryRepository } from './inquiryRepository';
+import { createSupabaseAccessRepository, localAccessRepository, type AccessRepository } from './accessRepository';
 import { createEnsureSignedIn } from './supabaseSession';
 
 /** データの取得元。画面に表示して、本番で DB につながっているか確認できるようにする */
@@ -23,6 +24,8 @@ export interface Backend {
   readonly admin: AdminRepository;
   /** 利用者のお問い合わせ（送る・自分の分と返信を見る） */
   readonly inquiries: InquiryRepository;
+  /** 開いたことの記録（アクセスログ） */
+  readonly access: AccessRepository;
 }
 
 export function createSupabaseBackend(url: string, anonKey: string): Backend {
@@ -36,6 +39,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     settings: createSupabaseSettingsRepository(client),
     admin: createSupabaseAdminRepository(client, ensureSignedIn),
     inquiries: createSupabaseInquiryRepository(client, ensureSignedIn),
+    access: createSupabaseAccessRepository(client, ensureSignedIn),
   };
 }
 
@@ -48,6 +52,7 @@ export function createLocalBackend(storage: KeyValueStorage): Backend {
     settings: localSettingsRepository,
     admin: localAdminRepository,
     inquiries: localInquiryRepository,
+    access: localAccessRepository,
   };
 }
 

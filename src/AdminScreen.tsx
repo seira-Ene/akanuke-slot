@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { AdminInquiries } from './AdminInquiries';
+import { AdminAccess } from './AdminAccess';
 import type { SoundPlayer } from './audio/soundPlayer';
 import { AdminSessionExpiredError, type AdminRepository } from './data/adminRepository';
 import type { KeyValueStorage } from './data/gameRepository';
@@ -11,14 +12,15 @@ import type { Sharer } from './share/sharer';
 import type { ArtPreloader } from './art/preload';
 
 /** 管理画面のタブ */
-export type AdminTab = 'inquiries' | 'maintenance' | 'gallery';
+export type AdminTab = 'inquiries' | 'access' | 'maintenance' | 'gallery';
 
 const TAB_LABEL: Readonly<Record<AdminTab, string>> = {
   inquiries: '✉ お問い合わせ',
+  access: '📊 アクセス',
   maintenance: '🛠️ メンテナンス',
   gallery: '🎬 演出ギャラリー',
 };
-const TABS: readonly AdminTab[] = ['inquiries', 'maintenance', 'gallery'];
+const TABS: readonly AdminTab[] = ['inquiries', 'access', 'maintenance', 'gallery'];
 
 interface Props {
   /** 管理者の通行証（サーバーが発行。画面のメモリだけに持つ） */
@@ -143,6 +145,17 @@ export function AdminScreen({
         {...(art ? { art } : {})}
         {...(preloader ? { preloader } : {})}
       />
+    );
+  }
+
+  if (tab === 'access') {
+    return (
+      <main className="min-h-dvh bg-night-950 px-4 py-5 text-ink">
+        <div className="mx-auto max-w-3xl">
+          {header}
+          <AdminAccess token={token} admin={admin} onSessionExpired={onSessionExpired} />
+        </div>
+      </main>
     );
   }
 

@@ -7,6 +7,7 @@ import { createBackendFromEnv, createLocalBackend } from './data/backend';
 import { createBrowserSharer } from './share/sharer';
 import { createBrowserInstaller, registerServiceWorker } from './install/installer';
 import { createBrowserPreloader } from './art/preload';
+import { deviceOf, referrerHostOf } from './domain/access';
 import './index.css';
 
 const root = document.getElementById('root');
@@ -20,6 +21,13 @@ const animation = window.matchMedia('(prefers-reduced-motion: reduce)').matches 
 // 「📲 アプリとして保存」：ブラウザのインストールの案内（beforeinstallprompt）を早めに受け取っておく
 const installer = createBrowserInstaller(window);
 if (import.meta.env.PROD) registerServiceWorker(window);
+// アクセスログに残す、この訪問（IP アドレスや端末の名乗りの全文は残さない）
+const installState = installer.state();
+const visit = {
+  device: deviceOf(installState.platform),
+  standalone: installState.standalone,
+  referrer: referrerHostOf(document.referrer, window.location.hostname),
+};
 
 createRoot(root).render(
   <StrictMode>
@@ -33,6 +41,7 @@ createRoot(root).render(
       art={artLibrary}
       installer={installer}
       preloader={createBrowserPreloader(window)}
+      visit={visit}
     />
   </StrictMode>,
 );

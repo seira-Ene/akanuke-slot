@@ -13,6 +13,7 @@ import { GameScreen } from './GameScreen';
 import type { Sharer } from './share/sharer';
 import type { Installer } from './install/installer';
 import type { ArtPreloader } from './art/preload';
+import type { Visit } from './domain/access';
 
 interface Props {
   backend: Backend;
@@ -26,6 +27,8 @@ interface Props {
   installer?: Installer;
   /** 画像の先読み（ブラウザ版は main.tsx で作る） */
   preloader?: ArtPreloader;
+  /** アクセスログに残す、この訪問（端末の種類・アプリとして開いたか・どこから来たか）。省略時は記録しない */
+  visit?: Visit;
 }
 
 /** メンテナンスの設定を読む。読めなかったときは遊べるようにする（くわしくはコンソールだけ） */
@@ -46,7 +49,7 @@ type Mode = 'checking' | 'game' | 'maintenance' | 'admin';
  * メンテナンスは起動したときと、画面に戻ってきたときに確かめる（管理者としてログイン中はメンテナンス中でもゲームを出す）。
  * 管理者の通行証は、このコンポーネントのメモリだけに持つ（端末には保存しない）
  */
-export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art, installer, preloader }: Props) {
+export function App({ backend, fallback, sound, settingsStorage, animation, sharer, art, installer, preloader, visit }: Props) {
   const [mode, setMode] = useState<Mode>('checking');
   const [settings, setSettings] = useState<MaintenanceSettings>(MAINTENANCE_OFF);
   const [token, setToken] = useState<string | null>(null);
@@ -63,6 +66,14 @@ export function App({ backend, fallback, sound, settingsStorage, animation, shar
   }, []);
 
   const check = useCallback(async () => apply(await loadMaintenanceSafely(backend)), [apply, backend]);
+
+  // アクセスログ：開いたときに 1 回だけ記録する（失敗しても遊ぶのには困らないので、コンソールだけ）
+  const visitLogged = useRef(false);
+  useEffect(() => {
+    if (visit === undefined || visitLogged.current) return;
+    visitLogged.current = true;
+    backend.access.logVisit(visit).catch((e: unknown) => console.warn('アクセスを記録できませんでした', e));
+  }, [backend, visit]);
 
   useEffect(() => {
     let cancelled = false;

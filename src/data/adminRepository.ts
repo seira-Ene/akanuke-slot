@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Inquiry, InquiryStatus } from '../domain/inquiry';
 import type { MaintenanceSettings } from '../domain/maintenance';
 import { parseInquiries } from './parseInquiry';
+import type { AccessPeriod, AccessStats } from '../domain/access';
+import { parseAccessStats } from './parseAccessStats';
 
 /**
  * 管理者のログイン結果。ok：通行証（2 時間有効。画面のメモリだけに持ち、端末には保存しない）／wrong：パスワードが違う／
@@ -33,6 +35,8 @@ export interface AdminRepository {
   listInquiries(token: string, status: InquiryStatus | null): Promise<Inquiry[]>;
   /** 返信を保存して「返信済み」にする（書き直しもできる） */
   replyInquiry(token: string, id: string, reply: string): Promise<void>;
+  /** アクセスの集計（直近 7・30・90 日。日本時間の日ごと） */
+  accessStats(token: string, days: AccessPeriod): Promise<AccessStats>;
 }
 
 /** Supabase の関数のエラーを、通行証切れかどうかで分ける */
@@ -77,6 +81,12 @@ export function createSupabaseAdminRepository(client: SupabaseClient, ensureSign
       const { error } = await client.rpc('admin_reply_inquiry', { p_token: token, p_id: id, p_reply: reply.trim() });
       if (error) throw adminErrorOf(error.message, '返信の保存');
     },
+    async accessStats(token, days) {
+      await ensureSignedIn();
+      const { data, error } = await client.rpc('admin_access_stats', { p_token: token, p_days: days });
+      if (error) throw adminErrorOf(error.message, 'アクセスの集計の取得');
+      return parseAccessStats(data);
+    },
   };
 }
 
@@ -87,4 +97,5 @@ export const localAdminRepository: AdminRepository = {
   setMaintenance: () => Promise.reject(new Error('データベースにつながっていないため、保存できません')),
   listInquiries: () => Promise.resolve([]),
   replyInquiry: () => Promise.reject(new Error('データベースにつながっていないため、保存できません')),
+  accessStats: () => Promise.reject(new Error('データベースにつながっていないため、集計できません')),
 };
