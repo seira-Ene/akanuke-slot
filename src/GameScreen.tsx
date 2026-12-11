@@ -132,6 +132,7 @@ import {
   type AnimationMode,
 } from './effects/timeline';
 import { noopSharer, type Sharer } from './share/sharer';
+import { useShareReturn } from './share/shareReturn';
 import { SAMPLE_CATEGORIES } from './data/sampleData';
 import { readSnapshot, writeSnapshot } from './data/snapshot';
 
@@ -687,6 +688,8 @@ export function GameScreen({
   /** 👗 キャラの解放と 🎬 演出図鑑（新しく解放したらオートを止めて、お祝いを見せる） */
   const col = useCollection(() => setAuto('off'));
   const { init: initCollection, report } = col;
+  /** シェアの解放：外のアプリ・タブへ出て戻ってきてから 1.5 秒後に（押しただけ・コピーでは解放しない） */
+  const shareWatch = useShareReturn(() => report({ shared: true }));
   const installer = installerProp ?? noopInstaller;
   /** アプリとして開いているか（ホーム画面・デスクトップから。開いている間は変わらない。installer がなければ開いていない扱い） */
   const [standalone] = useState(() => installerProp?.state().standalone ?? false);
@@ -829,27 +832,32 @@ export function GameScreen({
     }, COPY_STATUS_MS);
   }
 
-  /** 𝕏 の投稿画面を開く（ポップアップを止められないよう、クリックの処理の中ですぐ開く） */
+  /**
+   * 𝕏 の投稿画面を開く（ポップアップを止められないよう、クリックの処理の中ですぐ開く）。
+   * シェアの解放は押したときではなく、外へ出て戻ってきてから（shareWatch）
+   */
   function shareOnX(text: string) {
+    shareWatch.arm();
     sharer.open(tweetUrlOf(text));
-    report({ shared: true });
   }
 
   /** LINE で送る画面を開く（𝕏 と同じく、クリックの処理の中ですぐ開く） */
   function shareOnLine(text: string) {
+    shareWatch.arm();
     sharer.open(lineShareUrlOf(text));
-    report({ shared: true });
   }
 
-  /** 共有シートが使えればそれで、使えなければクリップボードにコピーして「コピーしました！」 */
+  /** 共有シートが使えればそれで、使えなければクリップボードにコピーして「コピーしました！」（コピーでは解放しない） */
   async function shareOrCopy(text: string) {
-    report({ shared: true });
     if (sharer.canShare()) {
+      shareWatch.arm();
       try {
-        await sharer.share(text);
+        // 送り先を選ぶと、外のアプリへ出て戻ってきたときに解放する（閉じたときは待つのをやめる）
+        if ((await sharer.share(text)) === 'cancelled') shareWatch.cancel();
         return;
       } catch {
         // 共有シートが開けなかったときはコピーにする
+        shareWatch.cancel();
       }
     }
     try {

@@ -89,8 +89,16 @@ export function UnlockDialog({ id, pending, art, instant, onWear, onLater }: Pro
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="unlock-title" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 px-4">
-      <div className="w-full max-w-sm animate-pop rounded-3xl bg-night-900 p-6 text-center ring-2 ring-pink-300/60 motion-reduce:animate-none">{body}</div>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="unlock-title"
+      className="fixed inset-0 z-[120] flex animate-fade-in items-center justify-center bg-black/70 px-4 motion-reduce:animate-none"
+    >
+      {/* ふわっと浮かび上がる（視差効果を減らす設定では動かさない） */}
+      <div className="w-full max-w-sm animate-float-in rounded-3xl bg-night-900 p-6 text-center ring-2 ring-pink-300/60 motion-reduce:animate-none">
+        {body}
+      </div>
     </div>
   );
 }

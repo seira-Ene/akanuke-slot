@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLocalBackend, type Backend } from './data/backend';
 import { LOCAL_COLLECTION_KEY } from './data/collectionRepository';
 import { LOCAL_GAME_KEY, livesKeyOf } from './data/gameRepository';
@@ -86,6 +86,35 @@ async function settle(user: ReturnType<typeof userEvent.setup>) {
   if (cutIn) await user.click(cutIn);
 }
 
+const result = () => screen.getByRole('region', { name: 'リザルト' });
+
+/** 30 歳まで遊び切って、30 歳のお祝い（エレガント・パープル）は「あとで」にし、リザルトのシェアの並びを出す */
+async function toResult(user: ReturnType<typeof userEvent.setup>) {
+  await spinTimes(user, 15);
+  await settle(user);
+  await user.click(within(await screen.findByRole('dialog', { name: /解放されました/ })).getByRole('button', { name: 'あとで' }));
+}
+
+/** 画面の見え方を変えて知らせる（外のアプリ・タブへ出た／戻ってきた） */
+function setVisibility(state: 'hidden' | 'visible') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+/** 偽のタイマーを進める */
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+});
+
 async function openAlbumTab(user: ReturnType<typeof userEvent.setup>, tab: '👗 キャラ' | '🎬 演出図鑑' | '📖 人生') {
   await user.click(screen.getByRole('button', { name: '📖 アルバム' }));
   await user.click(await screen.findByRole('tab', { name: tab }));
@@ -129,15 +158,24 @@ describe('キャラ・テーマカラーの解放（👗 着せ替え）', { tim
     expect(theme()).toHaveAttribute('data-theme', 'violet');
   });
 
-  it('結果をシェアすると「フレッシュ・ミント」。「あとで」なら色は変わらず、一覧から着せ替えられる', async () => {
+  it('結果をシェアして外のアプリから戻ると、1.5 秒後に「フレッシュ・ミント」（押しただけでは出ない）。「あとで」なら色は変わらず、一覧から着せ替えられる', async () => {
     const sharer = recordingSharer();
     const { user, storage } = await setup({ sharer });
-    await spinTimes(user, 15);
-    await settle(user);
-    // 30 歳のお祝いは「あとで」
-    await user.click(within(await screen.findByRole('dialog', { name: /解放されました/ })).getByRole('button', { name: 'あとで' }));
-    await user.click(within(screen.getByRole('region', { name: 'リザルト' })).getByRole('button', { name: 'LINE で送る' }));
+    await toResult(user);
+    vi.useFakeTimers();
+    fireEvent.click(within(result()).getByRole('button', { name: 'LINE で送る' }));
     expect(sharer.opened).toHaveLength(1);
+    // 押しただけ（外へ出ていない）では、待っても解放しない
+    advance(5_000);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(savedCollection(storage)).toMatchObject({ shared: false });
+    // LINE のアプリへ出て、戻ってくる
+    setVisibility('hidden');
+    setVisibility('visible');
+    advance(1_499);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    advance(1);
+    vi.useRealTimers();
     expect(within(unlockDialog()).getByTestId('unlock-theme')).toHaveTextContent('フレッシュ・ミント');
     await user.click(within(unlockDialog()).getByRole('button', { name: 'あとで' }));
     expect(theme()).toHaveAttribute('data-theme', 'brown');
@@ -147,6 +185,48 @@ describe('キャラ・テーマカラーの解放（👗 着せ替え）', { tim
     await user.click(screen.getByRole('button', { name: 'フレッシュ・ミントに着せ替える' }));
     expect(theme()).toHaveAttribute('data-theme', 'green');
     expect(within(screen.getByTestId('character-green')).getByText('👗 着せ替え中')).toBeInTheDocument();
+  });
+
+  it('「📤 共有・コピー」でコピーしただけ（共有シートなし）では、画面を出入りしても解放しない', async () => {
+    const sharer = recordingSharer();
+    const { user, storage } = await setup({ sharer });
+    await toResult(user);
+    vi.useFakeTimers();
+    fireEvent.click(within(result()).getByRole('button', { name: '📤 共有・コピー' }));
+    await act(async () => {});
+    expect(within(result()).getByText('コピーしました！')).toBeInTheDocument();
+    // コピーしてから、ほかのアプリへ貼りに行って戻ってきても解放しない
+    setVisibility('hidden');
+    setVisibility('visible');
+    advance(5_000);
+    vi.useRealTimers();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(savedCollection(storage)).toMatchObject({ unlocked: ['brown', 'violet'], shared: false });
+  });
+
+  it('共有シートで外のアプリへ送って戻ると、1.5 秒後に「フレッシュ・ミント」。共有シートを閉じただけなら解放しない', async () => {
+    let answer: 'shared' | 'cancelled' = 'cancelled';
+    const shareSheet: Sharer = { ...recordingSharer(), canShare: () => true, share: () => Promise.resolve(answer) };
+    const { user, storage } = await setup({ sharer: shareSheet });
+    await toResult(user);
+    vi.useFakeTimers();
+    // 共有シートを閉じた：そのあとタブを切り替えても解放しない
+    fireEvent.click(within(result()).getByRole('button', { name: '📤 共有・コピー' }));
+    await act(async () => {});
+    setVisibility('hidden');
+    setVisibility('visible');
+    advance(5_000);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // 送り先のアプリを選んで、戻ってくる
+    answer = 'shared';
+    fireEvent.click(within(result()).getByRole('button', { name: '📤 共有・コピー' }));
+    setVisibility('hidden');
+    await act(async () => {});
+    setVisibility('visible');
+    advance(1_500);
+    vi.useRealTimers();
+    expect(within(unlockDialog()).getByTestId('unlock-theme')).toHaveTextContent('フレッシュ・ミント');
+    await waitFor(() => expect(savedCollection(storage)).toMatchObject({ unlocked: ['brown', 'violet', 'green'], shared: true }));
   });
 
   it('アプリとして開くと「ロイヤル・ブルー」。まだ 0 歳なら、着せ替えるとこの人生の子もすぐ変わる', async () => {

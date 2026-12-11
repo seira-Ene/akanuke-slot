@@ -18,6 +18,9 @@
   --color-ink: #f4efff;
   --color-ink-soft: #bdb2dc;
   --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  /* 解放のお祝いのカードがふわっと浮かび上がる（背景はゆっくり暗くなる） */
+  --animate-float-in: float-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.5s ease-out both;
   /* リールの数字が回る */
   --animate-reel: reel 0.14s linear infinite;
   /* ゴールドのマスの輝き */
@@ -829,6 +832,24 @@
     to {
       opacity: 1;
       transform: scale(1);
+    }
+  }
+  @keyframes float-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
   @keyframes reel {
