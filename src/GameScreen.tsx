@@ -66,7 +66,7 @@ import { isRankUp, toRank } from './domain/rank';
 import { hasPromotion, presentationOf, shownRarity, type FlashColor, type Presentation, type Pseudo } from './domain/presentation';
 import { peerRank } from './domain/ranking';
 import { resultOf, STAR_SCALE } from './domain/result';
-import { luckyShareText, resultShareText, tweetUrlOf, type LuckyMoment } from './domain/share';
+import { lineShareUrlOf, luckyShareText, resultShareText, tweetUrlOf, type LuckyMoment } from './domain/share';
 import {
   debutStageOf,
   developFinish,
@@ -713,6 +713,11 @@ export function GameScreen({
   /** 𝕏 の投稿画面を開く（ポップアップを止められないよう、クリックの処理の中ですぐ開く） */
   function shareOnX(text: string) {
     sharer.open(tweetUrlOf(text));
+  }
+
+  /** LINE で送る画面を開く（𝕏 と同じく、クリックの処理の中ですぐ開く） */
+  function shareOnLine(text: string) {
+    sharer.open(lineShareUrlOf(text));
   }
 
   /** 共有シートが使えればそれで、使えなければクリップボードにコピーして「コピーしました！」 */
@@ -1790,6 +1795,16 @@ export function GameScreen({
                 𝕏 シェア
               </button>
             )}
+            {lucky && (
+              <button
+                type="button"
+                aria-label="この神引きをLINEで送る"
+                onClick={() => shareOnLine(luckyShareText(lucky, ageOf(current.turn), total))}
+                className="rounded-full bg-[#06C755] px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm ring-1 ring-white/30"
+              >
+                LINE
+              </button>
+            )}
           </div>
         )}
 
@@ -1800,6 +1815,7 @@ export function GameScreen({
             busy={busy}
             onRestart={() => void handleRestart()}
             onShareX={() => shareOnX(resultText)}
+            onShareLine={() => shareOnLine(resultText)}
             onShareOther={() => void shareOrCopy(resultText)}
             copyStatus={copyStatus}
             art={resultArt(heroineArt, result.stars, STAR_SCALE, current.heroine)}

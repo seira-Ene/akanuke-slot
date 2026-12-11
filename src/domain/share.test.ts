@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_CATEGORIES } from '../data/sampleData';
 import type { LifeResult } from './result';
-import { luckyShareText, resultShareText, SHARE_HASHTAG, SHARE_URL, tweetUrlOf } from './share';
+import { lineShareUrlOf, luckyShareText, resultShareText, SHARE_HASHTAG, SHARE_URL, tweetUrlOf } from './share';
 
 const result: LifeResult = {
   stars: 3,
@@ -60,5 +60,15 @@ describe('tweetUrlOf', () => {
     expect(`${url.origin}${url.pathname}`).toBe('https://twitter.com/intent/tweet');
     expect(url.searchParams.get('text')).toBe(text);
     expect(tweetUrlOf('#a\nb&c')).toBe('https://twitter.com/intent/tweet?text=%23a%0Ab%26c');
+  });
+});
+
+describe('lineShareUrlOf', () => {
+  it('LINE で送る画面の URL で、文面は URL エンコードする（# や改行もそのまま戻せる）', () => {
+    const text = resultShareText(result, skincare);
+    const url = new URL(lineShareUrlOf(text));
+    expect(`${url.origin}${url.pathname}`).toBe('https://line.me/R/share');
+    expect(url.searchParams.get('text')).toBe(text);
+    expect(lineShareUrlOf('#a\nb&c')).toBe('https://line.me/R/share?text=%23a%0Ab%26c');
   });
 });

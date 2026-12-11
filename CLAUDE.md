@@ -90,6 +90,7 @@
 - 画像のラグ対策：その人生のヒロインの絵とロゴを、すきま時間に先読みして decode しておく（`preloadUrlsOf`：ロゴ → 胸から上・カットイン・最高ランク → 立ち絵。ほかの子の絵は読まない。ブラウザを触るのは `src/art/preload.ts` だけ）。`vercel.json` で `/assets/` に `Cache-Control: public, max-age=31536000, immutable`（ファイル名に中身のハッシュが付くので、新しい版は名前が変わる）。
 - 「📲 アプリとして保存」（PWA。DB の変更・新しいパッケージはなし）：上のボタンの並びの「📲」（`InstallCenter`）。Android の Chrome・PC の Chrome / Edge は、押すとブラウザの「インストールしますか？」（`beforeinstallprompt` を `main.tsx` の `createBrowserInstaller` で早めに受け取っておき、クリックの処理の中で `prompt()`）。iPhone・iPad（外から追加する仕組みがない）とそのほかのブラウザは、端末に合った追加の手順（`InstallGuideDialog`・`INSTALL_GUIDE`）。すでにアプリとして開いている（display-mode: standalone）・追加したあとは出さない。端末の見分けと押したときの動きは `src/domain/install.ts`、ブラウザを触るのは `src/install/installer.ts` だけ（`Installer`。テストでは偽物。`state()` は状態が変わらない間は同じオブジェクトを返す：useSyncExternalStore のため）。`public/manifest.webmanifest`（名前・全画面・テーマの色・アイコン）・`public/icons/`（192・512・maskable 512・iPhone 用 180。今は仮に、ピンクの子の胸から上の絵の顔のあたり。利用者が作ったら同じ名前で差し替える）・`public/sw.js`（何も覚えない・fetch も横取りしないサービスワーカー。本番だけ登録。古い版が残って更新されない、を起こさない）・index.html の manifest・apple-touch-icon・apple-mobile-web-app-*。ボタンの並び（アルバム・📲・効果音・BGM）が 1 行に入るよう、効果音・BGM はスマホと lg〜xl では名前を隠して「🔊 ON」「🎵 ON」（読み上げの名前は aria-label のまま）。
   - メンテナンスモード：`App` が起動したときと画面に戻ってきたとき（visibilitychange）に `app_settings` を読み、ON ならゲームの代わりに `MaintenanceScreen`（設定した文・「もう一度確かめる」）。画面だけの切り替えで、遊んでいる途中の保存は止めない。設定を読めないときは遊べるようにする（`console.warn` だけ）。管理者としてログイン中はメンテナンス中でもゲームを出す。
+- LINE でシェア（DB の変更はなし）：30 歳のリザルトのシェアの並びを 3 つ（「𝕏 でシェア」「LINE で送る」「📤 共有・コピー」。375px では文字を少し小さく）に、神引きの「𝕏 シェア」の横に「LINE」。どちらも 𝕏 と同じ文面で、LINE の公式の送る画面を開く（スマホは LINE のアプリで送る相手を選ぶ、PC は LINE の Web の画面）。開くのは `sharer.open`（クリックの処理の中ですぐ）。
 - 画像を増やした（利用者が作った絵。DB の変更はなし）：ロゴ 5 枚（`logo-kakuhen`・`logo-continue`・`logo-awakening`・`logo-timeslip`・`logo-mission`。確変突入の全画面とカーテンの SUPER KAKUHEN・継続!!・覚醒ゾーン突入・タイムスリップ・ミッション達成で、文字の代わりに出す）と、ヒロイン 7 人の演出用の胸から上の絵（`bust-1-child`〜`bust-5-adult` は年代ごと、`bust-6-special` は PREMIUM・確変の全画面と 17 歳までの PREMIUM のカットイン）。17 歳までのカットイン・発展ビュー・誘惑 VS 垢抜け・デビュー帯は胸から上の絵を枠いっぱいに出す（`bustArt`。なければ今までどおり立ち絵の切り抜き → 絵文字）。18 歳からのカットインはカードのまま、年齢の帯の横・リザルト・アルバムは全身の立ち絵のまま。仕様は `src/assets/art/README.md`。
 
 マイグレーションは `20261227000000_timeslip_awakening.sql` まで Supabase で実行済み（本番のプロジェクトでは `20261222000000_life_age.sql` の列の部分だけ後から実行した）。`20261228000000_inquiries_maintenance.sql` は、利用者が実行して管理者パスワードを設定してから push する。`20261229000000_access_logs.sql` は利用者が Supabase で実行してから push する。`20261227000000_timeslip_awakening.sql` は利用者が Supabase で実行してから push する。新しいマイグレーションを足したときは、利用者が実行してから push する。第 5 週以降の予定は docs/plan.md。
@@ -132,7 +133,7 @@ src/
     mission.ts   特別ミッション（節目で発生・2 回以内の達成判定・ごほうび +15。settleMission / missionText）
     result.ts    30 歳のリザルト（総合値のしきい値で ★1〜★10 と最終称号 10 段階・振り返りのメッセージ・背景・決め台詞。resultOf / starsOf）
     art.ts       イラストのファイル名（ART_KEYS・LOGO_KEYS）、ヒロインごとのカタログ（ArtLibrary・catalogOf）、年代 → 立ち絵、年齢に合わせたカットイン、使う所 → 画像の候補（なければ次の候補 → 絵文字）、フォルダのファイルからライブラリ（catalogFromFiles）
-    share.ts     シェアの文面（resultShareText / luckyShareText）と 𝕏 の投稿画面の URL（tweetUrlOf）
+    share.ts     シェアの文面（resultShareText / luckyShareText）と 𝕏 の投稿画面の URL（tweetUrlOf）・LINE で送る画面の URL（lineShareUrlOf：line.me/R/share?text=）
     ranking.ts   同世代 100 万人中の順位（正規分布モデル。第 7 週の 41 億人中は OLD_PEER_*。上側確率は erfc の近似で、1 位の近くでも精度が落ちない）
     simulate.ts  バランス確認用のシミュレーション（npm run sim・balance.test.ts）
     game.ts      newGame / canSpin / spin / applySpin / isGoal / restart（状態遷移）

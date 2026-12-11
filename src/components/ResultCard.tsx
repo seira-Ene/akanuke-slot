@@ -12,9 +12,11 @@ interface Props {
   categories: readonly Category[];
   busy: boolean;
   onRestart: () => void;
-  /** 「𝕏 で結果をシェア」 */
+  /** 「𝕏 でシェア」 */
   onShareX: () => void;
-  /** 「📤 結果を共有 / コピー」 */
+  /** 「LINE で送る」 */
+  onShareLine: () => void;
+  /** 「📤 共有・コピー」 */
   onShareOther: () => void;
   copyStatus: CopyStatus;
   /** 30 歳のわたしの絵（★8 以上は最高ランクのイラスト。なければ 👩） */
@@ -89,7 +91,7 @@ function SceneDecor({ stage }: { stage: ResultStage }) {
 }
 
 /** 30 歳のゴール時のリザルト（最終称号・★・背景・決め台詞・30 年の振り返り・シェア） */
-export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareOther, copyStatus, art, onInquiry, inquiryUnread = 0 }: Props) {
+export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareLine, onShareOther, copyStatus, art, onInquiry, inquiryUnread = 0 }: Props) {
   const top = categories.find((c) => c.id === result.top.statId);
   const scene = SCENE[result.stage];
   return (
@@ -183,26 +185,33 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
               いちばん輝いたのは {top ? `${top.emoji} ${top.name}` : ''}（{result.top.rank}ランク）
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 lg-short:mt-2">
+            <div className="mt-4 grid grid-cols-3 gap-1.5 lg-short:mt-2">
               <button
                 type="button"
                 onClick={onShareX}
-                className="rounded-full bg-zinc-900 px-2 py-2 text-xs font-extrabold text-white shadow-[0_3px_0_#000] active:translate-y-0.5"
+                className="rounded-full bg-zinc-900 px-1 py-2 text-[11px] font-extrabold whitespace-nowrap min-[400px]:text-xs text-white shadow-[0_3px_0_#000] active:translate-y-0.5"
               >
-                𝕏 で結果をシェア
+                𝕏 でシェア
+              </button>
+              <button
+                type="button"
+                onClick={onShareLine}
+                className="rounded-full bg-[#06C755] px-1 py-2 text-[11px] font-extrabold whitespace-nowrap min-[400px]:text-xs text-white shadow-[0_3px_0_#04903d] active:translate-y-0.5"
+              >
+                LINE で送る
               </button>
               <button
                 type="button"
                 onClick={onShareOther}
-                className="rounded-full bg-white px-2 py-2 text-xs font-extrabold text-plum-900 shadow-[0_3px_0_#e9d5ff] ring-1 ring-violet-200 active:translate-y-0.5"
+                className="rounded-full bg-white px-1 py-2 text-[11px] font-extrabold whitespace-nowrap min-[400px]:text-xs text-plum-900 shadow-[0_3px_0_#e9d5ff] ring-1 ring-violet-200 active:translate-y-0.5"
               >
-                📤 結果を共有 / コピー
+                📤 共有・コピー
               </button>
               {onInquiry && (
                 <InquiryButton
                   unread={inquiryUnread}
                   onClick={onInquiry}
-                  className="col-span-2 bg-white py-1.5 text-plum-900 shadow-[0_3px_0_#bae6fd] ring-1 ring-sky-200"
+                  className="col-span-3 bg-white py-1.5 text-plum-900 shadow-[0_3px_0_#bae6fd] ring-1 ring-sky-200"
                 />
               )}
             </div>

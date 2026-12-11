@@ -3,7 +3,7 @@
  * 画面はこのインターフェースにだけ依存する（効果音の SoundPlayer と同じ形。テストでは偽物に差し替える）
  */
 export interface Sharer {
-  /** URL を新しいタブで開く（𝕏 の投稿画面） */
+  /** URL を新しいタブで開く（𝕏 の投稿画面・LINE で送る画面） */
   open(url: string): void;
   /** OS の共有シートが使えるか（主にスマホ） */
   canShare(): boolean;

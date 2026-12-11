@@ -1338,6 +1338,13 @@ function recordingSharer(opts: { canShare?: boolean; shareFails?: boolean; copyF
   return { sharer, calls };
 }
 
+/** LINE で送る画面の URL から文面を取り出す */
+function lineText(url: string | undefined): string {
+  const u = new URL(url ?? '');
+  expect(`${u.origin}${u.pathname}`).toBe('https://line.me/R/share');
+  return u.searchParams.get('text') ?? '';
+}
+
 /** 𝕏 の投稿画面の URL から文面を取り出す */
 function tweetText(url: string | undefined): string {
   const u = new URL(url ?? '');
@@ -1373,11 +1380,11 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     expect(within(result()).getByRole('button', { name: /もう一度人生を始める/ })).toBeEnabled();
   }, 30_000);
 
-  it('「𝕏 で結果をシェア」で、最終称号・★・総合値・順位・いちばん育ったステータス・ハッシュタグ・URL 入りの投稿画面を開く', async () => {
+  it('「𝕏 でシェア」「LINE で送る」で、最終称号・★・総合値・順位・いちばん育ったステータス・ハッシュタグ・URL 入りの投稿画面を開く', async () => {
     const { sharer, calls } = recordingSharer();
     const { user } = await setup(fakeSupabase(), { sharer });
     await spinTimes(user, 15);
-    await user.click(within(result()).getByRole('button', { name: '𝕏 で結果をシェア' }));
+    await user.click(within(result()).getByRole('button', { name: '𝕏 でシェア' }));
 
     expect(calls.opened).toHaveLength(1);
     const text = tweetText(calls.opened[0]);
@@ -1388,15 +1395,18 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     expect(text).toContain('#垢抜け人生スロット');
     expect(text).toContain('https://akanuke-slot.vercel.app');
     expect(calls.copied).toHaveLength(0);
+    // 「LINE で送る」は同じ文面で LINE の画面を開く
+    await user.click(within(result()).getByRole('button', { name: 'LINE で送る' }));
+    expect(lineText(calls.opened[1])).toBe(text);
   }, 30_000);
 
-  it('「📤 結果を共有 / コピー」：共有シートが使えないときはコピーして「コピーしました！」を 2 秒出す', async () => {
+  it('「📤 共有・コピー」：共有シートが使えないときはコピーして「コピーしました！」を 2 秒出す', async () => {
     const { sharer, calls } = recordingSharer();
     const { user } = await setup(fakeSupabase(), { sharer });
     await spinTimes(user, 15);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      fireEvent.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
+      fireEvent.click(within(result()).getByRole('button', { name: '📤 共有・コピー' }));
       await act(async () => {});
       expect(calls.copied).toHaveLength(1);
       expect(calls.copied[0]).toContain('『頂点に立つ伝説の垢抜け女神』');
@@ -1415,7 +1425,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     const { sharer, calls } = recordingSharer({ canShare: true });
     const { user } = await setup(fakeSupabase(), { sharer });
     await spinTimes(user, 15);
-    await user.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
+    await user.click(within(result()).getByRole('button', { name: '📤 共有・コピー' }));
     expect(calls.shared).toHaveLength(1);
     expect(calls.shared[0]).toContain('#垢抜け人生スロット');
     expect(calls.copied).toHaveLength(0);
@@ -1426,7 +1436,7 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     const { sharer, calls } = recordingSharer({ canShare: true, shareFails: true, copyFails: true });
     const { user } = await setup(fakeSupabase(), { sharer });
     await spinTimes(user, 15);
-    await user.click(within(result()).getByRole('button', { name: '📤 結果を共有 / コピー' }));
+    await user.click(within(result()).getByRole('button', { name: '📤 共有・コピー' }));
     expect(calls.shared).toHaveLength(1);
     expect(calls.copied).toHaveLength(1);
     expect(within(result()).getByRole('status')).toHaveTextContent('コピーできませんでした');
@@ -1442,6 +1452,15 @@ describe('30 歳のリザルトの背景・決め台詞とシェア（第 6 週 
     expect(text.split('\n')[0]).toBe('2歳で「👑 PREMIUM 確定!!」を引きました！');
     expect(text).toContain('総合垢抜け値 228');
     expect(text).toContain('#垢抜け人生スロット');
+  });
+
+  it('神引きのシェア：PREMIUM 確定の回は、しるしの横の「LINE」で同じ文面の LINE で送る画面を開く', async () => {
+    const { sharer, calls } = recordingSharer();
+    const { user } = await setup(fakeSupabase(), { sharer, rng: premiumFirst() });
+    await user.click(spinButton());
+    await user.click(screen.getByTestId('premium'));
+    await user.click(screen.getByRole('button', { name: 'この神引きをLINEで送る' }));
+    expect(lineText(calls.opened[0]).split('\n')[0]).toBe('2歳で「👑 PREMIUM 確定!!」を引きました！');
   });
 
   it('神引きのシェア：S ランク到達の回にも出て、ふつうの回には出ない', async () => {

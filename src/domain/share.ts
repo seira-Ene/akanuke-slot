@@ -4,7 +4,7 @@ import { STAR_SCALE, type LifeResult } from './result';
 import type { Category } from './types';
 
 /**
- * 結果をシェアするときの文面（𝕏 の投稿・OS の共有シート・コピーで共通）。
+ * 結果をシェアするときの文面（𝕏 の投稿・LINE・OS の共有シート・コピーで共通）。
  * ブラウザの API には触れない（開く・共有する・コピーするのは src/share/sharer.ts）
  */
 
@@ -43,4 +43,9 @@ export function luckyShareText(moment: LuckyMoment, age: number, total: number):
 /** 𝕏 の投稿画面の URL（文面は URL エンコードする） */
 export function tweetUrlOf(text: string): string {
   return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+}
+
+/** LINE で送る画面の URL（スマホは LINE のアプリで送る相手を選ぶ、PC は LINE の Web の画面。文面は URL エンコードする） */
+export function lineShareUrlOf(text: string): string {
+  return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
 }
