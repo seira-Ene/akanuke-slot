@@ -9,7 +9,7 @@ import { AwakeningFrame, AwakeningIntro, AwakeningStrip, type AwakeningPhase } f
 import { BattleOverlay, type BattlePhase } from './components/BattleOverlay';
 import { BuildupBand, BuildupOverlay, ComebackOverlay, CurtainOverlay, PushOverlay, StepAura } from './components/BuildupOverlay';
 import { albumOf, lifeRecordOf, lifeTrack, type LifeRecord, type LifeTrack } from './domain/album';
-import { bustArt, catalogOf, charaArt, cutInArt, logoOf, logoUrlOf, NO_ART, resultArt, specialBustArt, type ArtLibrary } from './domain/art';
+import { bustArt, catalogOf, charaArt, cutInArt, logoOf, logoUrlOf, NO_ART, preloadUrlsOf, resultArt, specialBustArt, type ArtLibrary } from './domain/art';
 import { ChanceAura, ZoneStrip } from './components/ChanceAura';
 import { Confetti } from './components/Confetti';
 import { CutInOverlay } from './components/CutInOverlay';
@@ -19,9 +19,13 @@ import { KakuhenOverlay, KakuhenStrip } from './components/KakuhenOverlay';
 import { LifeDetail } from './components/LifeDetail';
 import { MonsterIntroOverlay } from './components/MonsterIntro';
 import { countAdminTap } from './domain/admin';
-import { InquiryCenter } from './InquiryCenter';
+import { useInquiryCenter } from './InquiryCenter';
+import { InquiryButton } from './components/InquiryButton';
 import { InstallCenter } from './InstallCenter';
+import { AutoPlayBar } from './components/AutoPlayBar';
+import { AUTO_DELAY, hotEventOf, type AutoMode, type HotEvent } from './domain/autoplay';
 import { noopInstaller, type Installer } from './install/installer';
+import { noopPreloader, type ArtPreloader } from './art/preload';
 import { MissionBanner } from './components/MissionBanner';
 import { MissionCard } from './components/MissionCard';
 import { PremiumOverlay, PromoteOverlay, PseudoBanner } from './components/PresentationOverlays';
@@ -157,6 +161,8 @@ interface Props {
   onSecretCommand?: () => void;
   /** 「📲 アプリとして保存」（ホーム画面・デスクトップに追加）。省略時はボタンを出さない */
   installer?: Installer;
+  /** 画像の先読み（その人生のヒロインの絵とロゴ）。省略時は先読みしない */
+  preloader?: ArtPreloader;
 }
 
 /** 成長アルバムの画面（closed：ゲームの画面） */
@@ -166,6 +172,9 @@ type Album =
   | { status: 'error'; message: string }
   | { status: 'list'; lives: readonly LifeRecord[] }
   | { status: 'detail'; lives: readonly LifeRecord[]; life: LifeRecord; track: LifeTrack | null; error: string | null };
+
+/** 「🔥で止める」（熱い回でオートを止める）の設定を覚えておく場所 */
+export const AUTO_STOP_HOT_KEY = 'akanuke-slot:auto-stop-hot';
 
 /** 「コピーしました！」を出している長さ（ミリ秒） */
 const COPY_STATUS_MS = 2000;
@@ -538,10 +547,20 @@ export function GameScreen({
   art = NO_ART,
   onSecretCommand,
   installer = noopInstaller,
+  preloader = noopPreloader,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' });
   /** 隠しコマンド（「データ：」のタップの時刻） */
   const adminTaps = useRef<number[]>([]);
+  /** オートプレイ（次に開いたときは止まっている）と「🔥で止める」（端末に覚える）、熱い回で止めたときの出来事 */
+  const [auto, setAuto] = useState<AutoMode>('off');
+  const [stopOnHot, setStopOnHot] = useState(() => readAutoStopHot(settingsStorage));
+  const [stoppedBy, setStoppedBy] = useState<HotEvent | null>(null);
+  /** いまの演出が高速オートの回（演出なし）か */
+  const [fastShow, setFastShow] = useState(false);
+  /** オートで次を回す・高速オートで残った重ね表示を片づける（処理は描くたびに作り直すので、最新を ref で呼ぶ） */
+  const spinRef = useRef<((mode: Exclude<AutoMode, 'off'>) => void) | null>(null);
+  const skipRef = useRef<(() => void) | null>(null);
   const [game, setGame] = useState<GameState | null>(null);
   const [busy, setBusy] = useState(false);
   /** この画面で回した直後の演出（なければ静止表示） */
@@ -814,6 +833,30 @@ export function GameScreen({
     };
   }, [backend, fallback, rng]);
 
+  // お問い合わせ（成長ログの下と 30 歳のリザルトのボタンで、同じ画面と「●」を使う。開いたらオートを止める）
+  const inquiry = useInquiryCenter(phase.status === 'ready' ? phase.backend.inquiries : null, settingsStorage, () => setAuto('off'));
+
+  // その人生のヒロインの絵とロゴを、すきま時間に先読みしておく（演出が出た瞬間に絵が出るように）
+  const heroineNow = game?.heroine ?? null;
+  useEffect(() => {
+    if (heroineNow !== null) preloader.preload(preloadUrlsOf(art, heroineNow));
+  }, [heroineNow, art, preloader]);
+
+  // オートプレイ：前の回の演出が終わって手が空いたら、少し間をおいて次を回す（アルバムを開いている間・人生を終えたら回さない）
+  const autoPanels = phase.status === 'ready' ? phase.categories.length : 0;
+  useEffect(() => {
+    if (auto === 'off' || busy || game === null || phase.status !== 'ready' || album.status !== 'closed') return;
+    // 高速オートは演出なしで回すが、カットインなどの重ね表示はタップするまで残るので、すぐ片づけて次へ
+    const playingNow = inProgress(show, autoPanels);
+    if (playingNow && auto !== 'fast') return;
+    if (!playingNow && (!canSpin(game) || isFinished(game))) return;
+    const id = setTimeout(
+      () => (playingNow ? skipRef.current?.() : spinRef.current?.(auto)),
+      playingNow ? 0 : AUTO_DELAY[auto] * 1000,
+    );
+    return () => clearTimeout(id);
+  }, [auto, busy, game, phase, album, show, autoPanels]);
+
   if (phase.status === 'loading' || (phase.status === 'ready' && game === null)) {
     return (
       <Shell toggle={toggle}>
@@ -875,7 +918,29 @@ export function GameScreen({
     setShow((s) => s && { ...s, slipVisible: false, slipDone: true, shake: false });
   }
 
-  async function handleSpin() {
+  /** オートを始める・止める（同じボタンをもう一度押すと止まる）。始めたらすぐ 1 回目を回す */
+  function toggleAuto(mode: Exclude<AutoMode, 'off'>) {
+    if (auto === mode) {
+      setAuto('off');
+      return;
+    }
+    setAuto(mode);
+    setStoppedBy(null);
+    if (!busy && !playing) void handleSpin({ instant: mode === 'fast', auto: mode });
+  }
+
+  function toggleStopOnHot() {
+    const next = !stopOnHot;
+    setStopOnHot(next);
+    try {
+      settingsStorage?.setItem(AUTO_STOP_HOT_KEY, next ? 'on' : 'off');
+    } catch {
+      // 覚えられなくても、この画面の間は使える
+    }
+  }
+
+  /** opts.instant：高速オートの回（演出を飛ばして結果だけ）。opts.auto：オートで回した回（押した瞬間はまだ state が変わっていないので渡す） */
+  async function handleSpin(opts: { instant?: boolean; auto?: AutoMode } = {}) {
     if (busy || !canSpin(current)) return;
     // 前の回の演出が残っていれば飛ばして、そのまま次を回す
     clearTimers();
@@ -888,7 +953,15 @@ export function GameScreen({
     try {
       // 先に結果を抽選し、結果に合わせて演出を選ぶ（演出は別の乱数なので結果に影響しない）
       const next = spin(current, rng);
-      const instant = animation === 'instant';
+      const instant = animation === 'instant' || opts.instant === true;
+      setFastShow(opts.instant === true);
+      // オート：人生を終えたら止める。「🔥で止める」なら熱い回でも止める（その回の演出は最後まで見せる）
+      const autoMode = opts.auto ?? auto;
+      if (autoMode !== 'off') {
+        const hot = stopOnHot ? hotEventOf(current, next) : null;
+        if (hot !== null) setStoppedBy(hot);
+        if (hot !== null || isFinished(next)) setAuto('off');
+      }
       // 発展ビュー（確定ステージ・激アツ発展）の回は、後告知を使わずビューの中で結果を一度に出す
       const raw = presentationOf(current, next, effectRng);
       const develop = developOf(raw);
@@ -1154,7 +1227,7 @@ export function GameScreen({
       );
       /** 停止・お祝いの時間割りを組んで、タイマーに入れる（delay は最初のマスが止まり始められるまで） */
       const runTimeline = (delay: number) => {
-        const t = revealTimeline(categories.length, delay, animation, {
+        const t = revealTimeline(categories.length, delay, instant ? 'instant' : animation, {
           premium: p.premium,
           pseudo: p.pseudo,
           promote,
@@ -1343,6 +1416,7 @@ export function GameScreen({
       }
     } catch (e) {
       setShow(null);
+      setAuto('off');
       setOpError(errorMessage(e));
     } finally {
       setBusy(false);
@@ -1351,6 +1425,7 @@ export function GameScreen({
 
   /** アルバムを開く（演出の途中なら飛ばしてから）。ゴールしたまま始め直していない人生も、いちばん上に出す */
   async function openAlbum() {
+    setAuto('off');
     if (busy) return;
     skipShow();
     setAlbum({ status: 'loading' });
@@ -1485,6 +1560,8 @@ export function GameScreen({
     : { total, peerRank: rank, previous };
   const shownLogs = held ? logs.slice(0, show.logsBefore) : logs;
   const playing = inProgress(show, categories.length);
+  spinRef.current = (mode) => void handleSpin({ instant: mode === 'fast', auto: mode });
+  skipRef.current = skipShow;
   // ゴールの回は、お祝いの時刻（タイムスリップ抽選のある回は、抽選で赤が出たあと）になってからリザルトを出す
   const showResult = finished && (show === null || (show.celebrated && show.slipDone));
   const result = showResult ? resultOf(current, categories) : null;
@@ -1506,7 +1583,7 @@ export function GameScreen({
   const stage = show ? show.stage : stageOf(current.turn, false, current.kakuhen !== null, awakeningShown(current));
   // 年齢の帯の立ち絵：光のカーテンで新しいステージに切り替わるまでは、前の年代のまま（ネタばらししない）
   const charaTurn =
-    show && animation === 'full' && show.debut !== null && show.stage !== show.debut && !show.auraVisible ? show.before.turn : current.turn;
+    show && animation === 'full' && !fastShow && show.debut !== null && show.stage !== show.debut && !show.auraVisible ? show.before.turn : current.turn;
   const lastSpin = current.lastSpin;
   // 確変の帯：回している間は回す前の残りの回数、演出が終わったら新しい残りの回数
   const kakuhenNow = show !== null && !show.auraVisible ? show.before.kakuhen : current.kakuhen;
@@ -1533,8 +1610,7 @@ export function GameScreen({
             {/* PC の狭い右の列（lg〜xl）ではボタンの並びが 1 行に入るよう「📖」だけ */}
             📖<span className="lg:max-xl:hidden"> アルバム</span>
           </button>
-          <InquiryCenter repo={active.inquiries} storage={settingsStorage} />
-          <InstallCenter installer={installer} />
+          <InstallCenter installer={installer} onOpen={() => setAuto('off')} />
           {toggle}
         </>
       }
@@ -1545,7 +1621,7 @@ export function GameScreen({
         <>
           {awakeningOn && <AwakeningFrame />}
           {aura !== null && <ChanceAura level={aura} />}
-          {show && show.zone !== null && !show.celebrated && animation === 'full' && <ZoneStrip level={show.zone} />}
+          {show && show.zone !== null && !show.celebrated && animation === 'full' && !fastShow && <ZoneStrip level={show.zone} />}
           {show?.confetti && <Confetti seed={show.seed} />}
           {show?.buildup && show.buildupVisible && (
             <BuildupOverlay buildup={show.buildup} logoUrl={buildupLogoOf(art, show.buildup)} onSkip={skipShow} />
@@ -1727,9 +1803,21 @@ export function GameScreen({
             onShareOther={() => void shareOrCopy(resultText)}
             copyStatus={copyStatus}
             art={resultArt(heroineArt, result.stars, STAR_SCALE, current.heroine)}
+            inquiryUnread={inquiry.unread}
+            onInquiry={inquiry.open}
           />
         ) : (
-          <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />
+          <>
+            <SpinButton onSpin={() => void handleSpin()} disabled={busy || goal} />
+            <AutoPlayBar
+              auto={auto}
+              stopOnHot={stopOnHot}
+              stoppedBy={stoppedBy}
+              onNormal={() => toggleAuto('normal')}
+              onFast={() => toggleAuto('fast')}
+              onToggleStopOnHot={toggleStopOnHot}
+            />
+          </>
         )}
         {!result && (
           <div className="-mt-2 flex h-7 justify-center">
@@ -1763,7 +1851,7 @@ export function GameScreen({
           total={shownSummary.total}
           peerRank={shownSummary.peerRank}
           previous={shownSummary.previous}
-          popKey={held || show === null || animation === 'instant' ? null : `${current.cycle}-${current.turn}`}
+          popKey={held || show === null || animation === 'instant' || fastShow ? null : `${current.cycle}-${current.turn}`}
         />
 
         {opError && (
@@ -1773,6 +1861,14 @@ export function GameScreen({
         )}
 
         <StoryLog logs={shownLogs} />
+        <div className="flex justify-center">
+          <InquiryButton
+            unread={inquiry.unread}
+            onClick={inquiry.open}
+            className="bg-night-800 text-sky-200 shadow-[0_2px_8px_rgba(0,0,0,0.3)] ring-1 ring-sky-300/40"
+          />
+        </div>
+        {inquiry.dialog}
 
         <footer className="mt-auto text-center text-[10px] text-zinc-500">
           {onSecretCommand ? (
@@ -1859,4 +1955,13 @@ function Shell({
       {overlay}
     </>
   );
+}
+
+/** 「🔥で止める」の設定（なければ OFF：熱い回でも止めずに続ける） */
+function readAutoStopHot(storage: KeyValueStorage | null): boolean {
+  try {
+    return storage?.getItem(AUTO_STOP_HOT_KEY) === 'on';
+  } catch {
+    return false;
+  }
 }

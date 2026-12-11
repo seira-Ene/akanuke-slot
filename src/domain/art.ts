@@ -221,6 +221,20 @@ export function resultArt(catalog: ArtCatalog, stars: number, scale = 10, heroin
   return pickArt(catalog, keys, emoji, best ? '最高ランクを達成した30歳のわたし' : '30歳のわたし');
 }
 
+/**
+ * 先に読み込んでおく画像（その人生のヒロインの絵とロゴ）。演出が出た瞬間に絵が出るよう、すきま時間に読んでおく。
+ * 並びは出るのが急な順：ロゴ → 胸から上の絵・カットイン・最高ランク → 立ち絵（年齢の帯の横は先に出ている）
+ */
+export function preloadUrlsOf(library: ArtLibrary, heroine: HeroineId): string[] {
+  const catalog = catalogOf(library, heroine);
+  const order: readonly ArtKey[] = [...BUST_KEYS, 'cutin-jackpot', 'cutin-premium', 'cutin-goal', 'result-best', ...CHARA_KEYS];
+  const urls = [
+    ...LOGO_KEYS.map((k) => library.logos[k]),
+    ...order.map((k) => catalog[k]),
+  ].filter((u): u is string => u !== undefined);
+  return [...new Set(urls)];
+}
+
 const isArtKey = (name: string): name is ArtKey => ART_KEYS.some((k) => k === name);
 const isLogoKey = (name: string): name is LogoKey => LOGO_KEYS.some((k) => k === name);
 

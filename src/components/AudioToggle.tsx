@@ -10,7 +10,7 @@ const LABEL = {
 } as const;
 
 /**
- * 効果音・BGM の ON/OFF 切り替え。ボタンの並び（アルバム・✉・📲・効果音・BGM）が 1 行に入るよう、
+ * 効果音・BGM の ON/OFF 切り替え。ボタンの並び（アルバム・📲・効果音・BGM）が 1 行に入るよう、
  * スマホと PC の狭い列（lg〜xl）では名前を隠して「🔊 ON」「🎵 ON」にする（読み上げの名前は aria-label）
  */
 export function AudioToggle({ kind, enabled, onToggle }: Props) {

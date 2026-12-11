@@ -9,6 +9,7 @@ import type { Rng } from './domain/types';
 import type { AnimationMode } from './effects/timeline';
 import { GameScreen } from './GameScreen';
 import type { Sharer } from './share/sharer';
+import type { ArtPreloader } from './art/preload';
 
 interface Props {
   sound?: SoundPlayer;
@@ -16,6 +17,7 @@ interface Props {
   animation?: AnimationMode;
   sharer?: Sharer;
   art?: ArtLibrary;
+  preloader?: ArtPreloader;
   /** 並びを使い切ったあとの乱数（テストでは固定する） */
   random?: Rng;
   /** ゲームの画面にもどる */
@@ -37,7 +39,7 @@ interface Run {
  * メンテナンス：演出ギャラリー。演出を選ぶと、その演出が出る回を用意した本物のゲーム画面を開く（「回す」で流れる）。
  * 保存はメモリだけ（本当の人生・アルバム・DB には触れない）。管理者コードで開く（GameScreen の隠しコマンド）
  */
-export function DemoScreen({ sound, settingsStorage, animation, sharer, art, random = Math.random, onExit, header }: Props) {
+export function DemoScreen({ sound, settingsStorage, animation, sharer, art, preloader, random = Math.random, onExit, header }: Props) {
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,6 +79,7 @@ export function DemoScreen({ sound, settingsStorage, animation, sharer, art, ran
           {...(animation ? { animation } : {})}
           {...(sharer ? { sharer } : {})}
           {...(art ? { art } : {})}
+          {...(preloader ? { preloader } : {})}
         />
         <div
           data-testid="demo-bar"

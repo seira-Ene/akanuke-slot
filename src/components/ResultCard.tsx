@@ -1,3 +1,4 @@
+import { InquiryButton } from './InquiryButton';
 import type { Art } from '../domain/art';
 import { STAR_SCALE, starsLabel, type LifeResult, type ResultStage } from '../domain/result';
 import type { Category } from '../domain/types';
@@ -18,6 +19,10 @@ interface Props {
   copyStatus: CopyStatus;
   /** 30 歳のわたしの絵（★8 以上は最高ランクのイラスト。なければ 👩） */
   art: Art;
+  /** 「✉ お問い合わせ」（シェアの並び）。なければ出さない */
+  onInquiry?: () => void;
+  /** まだ見ていない返信の数（「●」） */
+  inquiryUnread?: number;
 }
 
 const fmt = (n: number) => n.toLocaleString('ja-JP');
@@ -84,7 +89,7 @@ function SceneDecor({ stage }: { stage: ResultStage }) {
 }
 
 /** 30 歳のゴール時のリザルト（最終称号・★・背景・決め台詞・30 年の振り返り・シェア） */
-export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareOther, copyStatus, art }: Props) {
+export function ResultCard({ result, categories, busy, onRestart, onShareX, onShareOther, copyStatus, art, onInquiry, inquiryUnread = 0 }: Props) {
   const top = categories.find((c) => c.id === result.top.statId);
   const scene = SCENE[result.stage];
   return (
@@ -193,6 +198,13 @@ export function ResultCard({ result, categories, busy, onRestart, onShareX, onSh
               >
                 📤 結果を共有 / コピー
               </button>
+              {onInquiry && (
+                <InquiryButton
+                  unread={inquiryUnread}
+                  onClick={onInquiry}
+                  className="col-span-2 bg-white py-1.5 text-plum-900 shadow-[0_3px_0_#bae6fd] ring-1 ring-sky-200"
+                />
+              )}
             </div>
             <p role="status" className="mt-1 h-4 text-[11px] font-extrabold text-pink-500">
               {copyStatus === 'copied' && 'コピーしました！'}

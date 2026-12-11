@@ -6,6 +6,7 @@ import { App } from './App';
 import { createBackendFromEnv, createLocalBackend } from './data/backend';
 import { createBrowserSharer } from './share/sharer';
 import { createBrowserInstaller, registerServiceWorker } from './install/installer';
+import { createBrowserPreloader } from './art/preload';
 import './index.css';
 
 const root = document.getElementById('root');
@@ -31,6 +32,7 @@ createRoot(root).render(
       sharer={createBrowserSharer()}
       art={artLibrary}
       installer={installer}
+      preloader={createBrowserPreloader(window)}
     />
   </StrictMode>,
 );

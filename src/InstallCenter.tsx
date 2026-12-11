@@ -7,7 +7,7 @@ import type { Installer } from './install/installer';
  * 「📲」（アプリとして保存）のボタン。押すと、使えるブラウザではすぐ「インストールしますか？」、
  * そうでなければ端末に合った追加の手順を出す。すでにアプリとして開いている・追加したあとは出さない
  */
-export function InstallCenter({ installer }: { installer: Installer }) {
+export function InstallCenter({ installer, onOpen }: { installer: Installer; onOpen?: () => void }) {
   const state = useSyncExternalStore(installer.subscribe, installer.state);
   const [guide, setGuide] = useState(false);
   const action = installActionOf(state);
@@ -18,6 +18,7 @@ export function InstallCenter({ installer }: { installer: Installer }) {
         <button
           type="button"
           onClick={() => {
+            onOpen?.();
             if (action === 'guide') {
               setGuide(true);
               return;

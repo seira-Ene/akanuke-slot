@@ -18,17 +18,12 @@ function readSeen(storage: KeyValueStorage | null): Set<string> {
 
 const EMPTY_DRAFT: InquiryDraft = { category: 'bug', body: '', contact: '' };
 
-interface Props {
-  repo: InquiryRepository;
-  /** 見た返信を覚えておく場所（本番は localStorage）。null なら覚えない */
-  storage: KeyValueStorage | null;
-}
-
 /**
- * 「✉」（お問い合わせ）のボタンと画面。PC の狭い右の列でもほかのボタンと並ぶよう、ボタンはアイコンだけ（読み上げ・マウスを重ねると「お問い合わせ」）。開くと送る画面と自分の送ったもの（状態・返信）を出し、返信を見たことを覚える。
- * まだ見ていない返信があれば、ボタンに「●」を付ける（開いたときに読み込み直す）
+ * お問い合わせの状態（開く・自分の送ったものと返信・まだ見ていない返信・送信）。
+ * ボタンは置き場所ごとに出し（成長ログの下・30 歳のリザルトのシェアの並び）、画面と「●」はここで 1 つにまとめる。
+ * repo が null（まだ読み込み中）なら何もしない
  */
-export function InquiryCenter({ repo, storage }: Props) {
+export function useInquiryCenter(repo: InquiryRepository | null, storage: KeyValueStorage | null, onOpen?: () => void) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<InquiryDraft>(EMPTY_DRAFT);
   const [send, setSend] = useState<InquirySendState>({ status: 'idle' });
@@ -38,11 +33,12 @@ export function InquiryCenter({ repo, storage }: Props) {
 
   // 起動したときに、まだ見ていない返信があるかだけ確かめる（つながっていなければ何もしない）
   useEffect(() => {
-    if (!repo.available) return;
+    if (repo === null || !repo.available) return;
+    const r = repo;
     let cancelled = false;
     async function run() {
       try {
-        const list = await repo.listMine();
+        const list = await r.listMine();
         if (!cancelled) setUnread(unreadReplies(list, readSeen(storage)));
       } catch (e) {
         console.warn('お問い合わせの返信を確かめられませんでした', e);
@@ -55,10 +51,10 @@ export function InquiryCenter({ repo, storage }: Props) {
   }, [repo, storage]);
 
   /** 自分の送ったものを読み込み直し、返信を見たことを覚える */
-  async function reload() {
+  async function reload(r: InquiryRepository) {
     setListError(null);
     try {
-      const list = await repo.listMine();
+      const list = await r.listMine();
       setMine(list);
       const seen = readSeen(storage);
       for (const q of list) if (q.status === 'replied') seen.add(q.id);
@@ -75,15 +71,17 @@ export function InquiryCenter({ repo, storage }: Props) {
   }
 
   function openDialog() {
+    if (repo === null) return;
+    onOpen?.();
     setOpen(true);
     setSend({ status: 'idle' });
     if (repo.available) {
       setMine(null);
-      void reload();
+      void reload(repo);
     }
   }
 
-  async function submit() {
+  async function submit(r: InquiryRepository) {
     const invalid = inquiryDraftError(draft);
     if (invalid !== null) {
       setSend({ status: 'error', message: invalid });
@@ -91,10 +89,10 @@ export function InquiryCenter({ repo, storage }: Props) {
     }
     setSend({ status: 'sending' });
     try {
-      await repo.submit(draft);
+      await r.submit(draft);
       setDraft(EMPTY_DRAFT);
       setSend({ status: 'sent' });
-      await reload();
+      await reload(r);
     } catch (e) {
       console.warn('お問い合わせを送れませんでした', e);
       setSend({
@@ -104,35 +102,22 @@ export function InquiryCenter({ repo, storage }: Props) {
     }
   }
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={openDialog}
-        aria-label={unread > 0 ? `お問い合わせ（新しい返信 ${unread} 件）` : 'お問い合わせ'}
-        title="お問い合わせ"
-        className="relative shrink-0 rounded-full bg-night-800 px-3 py-1.5 text-xs font-extrabold text-sky-200 shadow-[0_2px_8px_rgba(0,0,0,0.3)] ring-1 ring-sky-300/40"
-      >
-        ✉
-        {unread > 0 && (
-          <span data-testid="inquiry-unread" className="absolute -top-1 -right-1 size-2.5 rounded-full bg-rose-400 ring-2 ring-night-950" />
-        )}
-      </button>
-      {open && (
-        <InquiryDialog
-          available={repo.available}
-          draft={draft}
-          onDraftChange={(d) => {
-            setDraft(d);
-            if (send.status !== 'sending') setSend({ status: 'idle' });
-          }}
-          onSubmit={() => void submit()}
-          send={send}
-          mine={mine}
-          listError={listError}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
-  );
+  const dialog =
+    open && repo !== null ? (
+      <InquiryDialog
+        available={repo.available}
+        draft={draft}
+        onDraftChange={(d) => {
+          setDraft(d);
+          if (send.status !== 'sending') setSend({ status: 'idle' });
+        }}
+        onSubmit={() => void submit(repo)}
+        send={send}
+        mine={mine}
+        listError={listError}
+        onClose={() => setOpen(false)}
+      />
+    ) : null;
+
+  return { unread, open: openDialog, dialog };
 }

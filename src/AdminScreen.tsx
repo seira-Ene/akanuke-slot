@@ -8,6 +8,7 @@ import type { ArtLibrary } from './domain/art';
 import { MAINTENANCE_MESSAGE_MAX, maintenanceMessageError, type MaintenanceSettings } from './domain/maintenance';
 import type { AnimationMode } from './effects/timeline';
 import type { Sharer } from './share/sharer';
+import type { ArtPreloader } from './art/preload';
 
 /** 管理画面のタブ */
 export type AdminTab = 'inquiries' | 'maintenance' | 'gallery';
@@ -37,6 +38,7 @@ interface Props {
   animation?: AnimationMode;
   sharer?: Sharer;
   art?: ArtLibrary;
+  preloader?: ArtPreloader;
 }
 
 type SaveState = { readonly status: 'idle' } | { readonly status: 'saving' } | { readonly status: 'saved' } | { readonly status: 'error'; readonly message: string };
@@ -58,6 +60,7 @@ export function AdminScreen({
   animation,
   sharer,
   art,
+  preloader,
 }: Props) {
   const [tab, setTab] = useState<AdminTab>('inquiries');
   /** 未対応のお問い合わせの件数（お問い合わせのタブを開いたときに数える） */
@@ -138,6 +141,7 @@ export function AdminScreen({
         {...(animation ? { animation } : {})}
         {...(sharer ? { sharer } : {})}
         {...(art ? { art } : {})}
+        {...(preloader ? { preloader } : {})}
       />
     );
   }
