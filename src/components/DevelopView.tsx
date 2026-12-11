@@ -100,7 +100,7 @@ export function DevelopView({ kind, phase, categories, gains, finish, art, onSki
         {phase === 'finish' && (
           <span
             data-testid="develop-finish"
-            className={`animate-rank-up rounded-full bg-white/95 px-5 py-1.5 font-extrabold whitespace-nowrap text-pink-600 shadow-[0_0_24px_rgba(255,255,255,0.8)] motion-reduce:animate-none ${
+            className={`animate-pop rounded-full bg-white/95 px-5 py-1.5 font-extrabold whitespace-nowrap text-pink-600 shadow-[0_0_24px_rgba(255,255,255,0.8)] motion-reduce:animate-none ${
               finish.length > 10 ? 'text-lg' : 'text-2xl'
             }`}
           >
