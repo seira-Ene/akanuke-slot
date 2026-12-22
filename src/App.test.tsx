@@ -14,6 +14,8 @@ import { DEFAULT_MAINTENANCE_MESSAGE, type MaintenanceSettings } from './domain/
 import { INQUIRY_SEEN_KEY } from './InquiryCenter';
 import type { Installer } from './install/installer';
 import { memoryStorage } from './test/helpers';
+// 管理画面は App で lazy に読み込む。全体を並列で流して重いときに初回の読み込みが findBy の待ち時間（1 秒）を超えないよう、先に読み込んでおく
+import './AdminScreen';
 
 /** テスト用の管理者パスワード（本番のパスワードはサーバーにハッシュだけがあり、ソースには置かない） */
 const PASSWORD = 'test-password';

@@ -9,6 +9,8 @@ import { memoryStorage } from './test/helpers';
 const NEW_GAME_DRAWS = 10;
 const SPIN_DRAWS = 18;
 const PREMIUM_DRAW = 14;
+/** そのスピンの中の位置：覚醒ゾーンの突入の抽選（次の回から 3 回） */
+const AWAKENING_DRAW = 16;
 
 /** rng = 0 のまま（全マス虹）、pick が値を返した位置だけ変える */
 function zeroExcept(pick: (spinIndex: number, k: number) => number | null): Rng {
@@ -73,6 +75,19 @@ describe('オートプレイ', { timeout: 30_000 }, () => {
     expect(screen.getByRole('button', { name: '▶ オート' })).toHaveAttribute('aria-pressed', 'false');
     await advance(30_000);
     expect(age()).toBe(reached);
+  });
+
+  it('「▶ オート」：覚醒ゾーンに入る回（画面が割れる演出）のあとも止まらずに次を回す', async () => {
+    // 1 回目で突入が決まり、2 回目（4 歳）が画面が割れる回
+    await setup({ rng: zeroExcept((s, k) => (s === 0 && k === AWAKENING_DRAW ? 0.99 : null)) });
+    await click('▶ オート');
+    await advanceUntil(() => screen.queryByTestId('awakening-intro') !== null, 300, 200);
+    expect(screen.getByTestId('awakening-intro')).toBeInTheDocument();
+    expect(age()).toContain('4歳');
+    // 割れる演出と、その回の停止・お祝いが終わったら、オートのまま 6 歳へ
+    await advanceUntil(() => !age().includes('4歳'), 500, 120);
+    expect(age()).toContain('6歳');
+    expect(screen.getByRole('button', { name: '⏸ オート中' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('「⏩ 高速オート」：演出を飛ばして結果だけを次々に出し、30 歳のゴールで止まる', async () => {

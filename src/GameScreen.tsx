@@ -339,7 +339,8 @@ function rollingShow(
     confetti: false,
     barFlash: false,
     buildup,
-    buildupVisible: lead,
+    // 溜めの表示は本当の溜めの回だけ（覚醒ゾーンの突入は awakeningPhase で出す。立てたままだとオートが止まる）
+    buildupVisible: isLeadBuildup(buildup),
     stepLevel: buildup?.kind === 'stepup' ? 1 : 0,
     pushLevel: 0,
     pushRevealed: false,
